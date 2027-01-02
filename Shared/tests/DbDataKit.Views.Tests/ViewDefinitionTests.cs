@@ -110,6 +110,19 @@ public sealed class ViewDefinitionTests : IDisposable
     }
 
     [Fact]
+    public void A_store_query_s_model_is_an_entity_model_not_a_semantic_model()
+    {
+        var text = "schema: page/1\nkind: report\ntitle: Summary\nwidgets:\n  revenue:\n    type: metric\n    label: Revenue\n    encodings: {value: orders.net_revenue}\n    query: {model: sales_catalog}\n"
+            + "  tbl:\n    type: table\n    encodings: {columns: [{field: name}]}\n    query: {mode: explicit, store: {model: territories, entity: territory, columns: [name]}}\n"
+            + "layouts:\n  - name: print\n    type: flow\n    default: true\n    sections:\n      - title: Summary\n        blocks:\n          - {widget: revenue}\n          - {widget: tbl}\n";
+        Assert.Equal(["semantic-model:sales_catalog@3", "entity-model:territories"], ViewDefinitions.DependsOn(ViewDefinitions.Page, "sales", text, m => m == Model ? 3 : null));
+        var document = ViewsLoader.Load(text, "page/sales.yaml").Document!;
+        Assert.Equal([Model], ViewDefinitions.Models(document));
+        Assert.Equal(["territories"], ViewDefinitions.EntityModels(document));
+        Assert.Contains(ViewDefinitions.Uses(document), u => u is { Kind: "entity-model", Model: "territories" });
+    }
+
+    [Fact]
     public void A_document_that_does_not_load_is_refused_with_file_line_and_code()
     {
         var said = Check(ViewDefinitions.Page, Dashboard().Replace("schema: page/1", "schemaVersion: 1"))!;

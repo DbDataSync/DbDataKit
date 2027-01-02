@@ -11,12 +11,12 @@ public sealed record ContractPlanReading(ContractPlan? Plan, string? Refusal, bo
 
 /// <summary>
 /// The checks before a Store model's contract runs on a Runner. A person reads the plan (a run of contract without an approval, whose report has a hash) and approves that hash. Before contract runs with it, the plan's report must be a dry
-/// run with exactly that hash and nothing a contract does not do, and every column it drops is checked against the lineage of the Gateways: a published consumer that reads one, in any channel, refuses the step by name until it is
-/// published without it, or a person allows it as <c>&lt;name&gt;@&lt;channel&gt;</c>; a Gateway that does not answer refuses it too, and <c>gateway:&lt;name&gt;</c> allows that.
+/// run with exactly that hash and nothing a contract does not do, and every column it drops is asked of the compatibility check (<see cref="CompatibilityCheck"/>) with the nodes the Runner's group and the Gateways serve: a node that reads
+/// one, in any channel, holds the step with a warning until a person confirms it in <see cref="AllowField"/>, which is recorded.
 /// </summary>
 public static class ContractPlans
 {
-    /// <summary>The field of a request that carries the person's allowances, as the refusal names it.</summary>
+    /// <summary>The field of a request that carries the person's confirmations, as the warning names it.</summary>
     public const string AllowField = "allow";
 
     /// <summary>The manual task of a Store model's deploy package that reads a contract's plan (without an approval) or runs it (with the approved hash).</summary>
@@ -40,9 +40,8 @@ public static class ContractPlans
         return new ContractPlanReading(new ContractPlan(dropped, (string?)report["schema"] ?? "", (string?)report["statementText"] ?? ""), null);
     }
 
-    /// <summary>Whether the Gateways' lineage lets <paramref name="plan"/> drop its columns: the consumers that still read one refuse it, unless <paramref name="allowed"/> names them; a Gateway in <paramref name="unreachable"/> refuses it too.</summary>
-    public static ContractVerdict CheckConsumers(ContractPlan plan, IReadOnlyList<(string Server, LineageGraph Graph)> graphs, IReadOnlyList<(string Server, string Why)> unreachable, IReadOnlyCollection<string> allowed) =>
-        ContractGuard.Check(plan.Dropped, graphs, unreachable, allowed, AllowField);
+    /// <summary>The changes <paramref name="plan"/> makes, as the compatibility check takes them.</summary>
+    public static IReadOnlyList<ColumnChange> Changes(ContractPlan plan) => [.. plan.Dropped.Select(c => c.AsChange())];
 
     /// <summary>The inputs of the run of contract that applies <paramref name="plan"/>: the approved hash and the schema.</summary>
     public static Dictionary<string, string> Inputs(ContractPlan plan, string approve) =>

@@ -15,8 +15,8 @@ public sealed record ModelContractInput(string Approve = "", string Schema = "",
 public sealed record ModelContractStep(string Object, string Description, string Text, bool RequiresEveryRowToHaveAValue);
 
 /// <summary>
-/// A column a contract drops, as the lineage graph names it (<see cref="LineageIdentity"/>, from the address of the connection bound to the slot, never a login): what a caller asks the paired Gateways about before it approves the plan
-/// (plan 21 CH06, <see cref="ContractGuard"/>), since a task on the Runner reaches no Gateway.
+/// A column a contract drops, as the lineage graph names it (<see cref="LineageIdentity"/>, from the address of the connection bound to the slot, never a login): what a caller asks the compatibility check about before it approves the plan
+/// (<see cref="CompatibilityCheck"/>), since a task on the Runner reaches no Gateway.
 /// </summary>
 public sealed record ModelContractColumn(string Description, string ColumnId, string DatasetId);
 
@@ -34,7 +34,7 @@ public static class ModelContractSteps
 /// The contract step of expand-then-contract on the Runner (plan 33 SC24; plan 26 Z13b, plan 21 decision 4): the manual-only task <c>contract</c> of a model's definition package. With no approval it reads the schema and reports the plan (the
 /// columns the model no longer has are dropped, the columns it requires are made required), its hash and the dropped columns as the lineage graph names them; with <see cref="ModelContractInput.Approve"/> it runs exactly the plan of that hash in one
 /// transaction (<see cref="ModelStorage.ApplyContractAsync"/>), or nothing: a plan that changed since it was read, a blocked plan or a column made required that has rows without a value fail the run and change nothing. Who reads a dropped column is
-/// asked by the caller before it approves (the console's contract route asks the Gateways it manages); the task itself reaches no Gateway.
+/// asked by the caller before it approves (the console's contract route asks the compatibility check with the nodes of the Runner's group and the Gateways it manages); the task itself reaches no Gateway.
 /// </summary>
 [RunnerTask("contract")]
 [RunnerDeclarations(typeof(ModelContractSteps))]
@@ -57,7 +57,7 @@ public sealed class ModelContractJob : RunnerJob<ModelContractInput, NoProgress,
         // a run without the hash, or the runner's dry run, reads the plan; only a run with both the hash and the person's approval of the statements changes the tables
         var approve = Input.Approve.Trim();
         var report = new ModelContractReport(model.Name, schema, engine, plan.Hash, approve.Length == 0 || Run.DryRun, false,
-            [.. plan.Steps.Select(s => new ModelContractStep(s.Object, s.Description, s.Text, s.NullCheck is not null))], [.. plan.Blocked], [.. plan.Notes], dropped, RunnerProtocol.StatementsText(plan.Steps.Select(s => s.Text)));
+            [.. plan.Steps.Select(s => new ModelContractStep(s.Step.Object, s.Step.Description, s.Step.Text, s.NullCheck is not null))], [.. plan.Blocked], [.. plan.Notes], dropped, RunnerProtocol.StatementsText(plan.Steps.Select(s => s.Step.Text)));
 
         if (!report.DryRun)
         {

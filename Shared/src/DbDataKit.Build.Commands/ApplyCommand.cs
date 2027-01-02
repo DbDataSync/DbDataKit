@@ -264,23 +264,23 @@ internal static class ApplyCommand
             return CommandExit.Findings;
         }
 
-        // plan 21 CH06: a column a published consumer reads is not dropped or retyped. The Gateways' lineage is asked when the run is given it (a dry run too, so it says what the apply would refuse); an allowance given by name is in the document
+        // a column another node reads is dropped or retyped only once the person confirms each reader: the serving groups' nodes are asked when the run is given them (a dry run too, so it says what the apply would hold); a confirmation is in the document
         if (!mode.Refresh)
         {
-            // what the plan takes away, recorded for the control service, which asks the linked Gateways before it starts the approved run
-            output.Payload(ApplyPlanContract.Property, ApplyPlanContract.Write(new ApplyPlanContractReport(dryRun, DbDataKit.Runner.RunnerProtocol.StatementsDigest(planText), BuildContractGuard.Changes(plan, config, env))));
-            var guard = BuildContractGuard.CheckAsync(plan, config, env, mode.AllowConsumers ?? []).GetAwaiter().GetResult();
-            if (guard.Note is { } guardNote) error.WriteLine("note: " + guardNote);
-            if (guard.Refusals.Count > 0)
+            // what the plan takes away, recorded for the control service, which asks the compatibility check before it starts the approved run
+            output.Payload(ApplyPlanContract.Property, ApplyPlanContract.Write(new ApplyPlanContractReport(dryRun, DbDataKit.Runner.RunnerProtocol.StatementsDigest(planText), BuildCompatibility.Changes(plan, config, env))));
+            var check = BuildCompatibility.CheckAsync(plan, config, env, mode.AllowConsumers ?? []).GetAwaiter().GetResult();
+            if (check.Note is { } checkNote) error.WriteLine("note: " + checkNote);
+            if (check.Held.Count > 0)
             {
-                foreach (var d in guard.Refusals) error.Diag(d);
+                foreach (var d in check.Held) error.Diag(d);
                 output.WriteLine("Nothing was executed.");
                 return CommandExit.Findings;
             }
-            if (guard.AllowancesUsed.Count > 0)
+            if (check.ConfirmationsUsed.Count > 0)
             {
-                output.Payload("consumers_allowed", guard.AllowancesUsed);
-                output.WriteLine($"Allowed to lose a column they read: {string.Join(", ", guard.AllowancesUsed)}.");
+                output.Payload("consumers_allowed", check.ConfirmationsUsed);
+                output.WriteLine($"Confirmed to lose a column they read: {string.Join(", ", check.ConfirmationsUsed)}.");
             }
         }
 

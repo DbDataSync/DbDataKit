@@ -95,7 +95,7 @@ public sealed partial class DefinitionStore(StateDatabase database) : IDefinitio
             return (IReadOnlyList<DefinitionVersion>)found;
         });
 
-    /// <summary>The channels something of <paramref name="kind"/> is served in (production first, the rest by name): what a question about every channel (the contract guard, plan 21 CH06) iterates.</summary>
+    /// <summary>The channels something of <paramref name="kind"/> is served in (production first, the rest by name): what a question about every channel (the compatibility check of a step that drops columns) iterates.</summary>
     public IReadOnlyList<string> ChannelsOfKind(string kind) =>
         database.Retry(() =>
         {

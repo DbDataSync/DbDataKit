@@ -19,7 +19,7 @@
 .github/workflows/shared-ci.yml: 3
 .github/workflows/suite-release.yml: 3
 CLAUDE.md: 10
-DbDataBuild/DESIGN.md: 30
+DbDataBuild/DESIGN.md: 29
 DbDataBuild/README.md: 1
 DbDataBuild/docs/keys.md: 3
 DbDataBuild/docs/operations.md: 6
@@ -37,7 +37,7 @@ DbDataBuild/scripts/runtime-manifest.sh: 2
 DbDataBuild/scripts/runtime-sizes.sh: 1
 Shared/src/DbDataKit.Build.Apply/RefreshEngine.cs: 1
 Shared/src/DbDataKit.Build.Commands/Actor.cs: 1
-Shared/src/DbDataKit.Build.Commands/ApplyCommand.cs: 3
+Shared/src/DbDataKit.Build.Commands/ApplyCommand.cs: 2
 Shared/src/DbDataKit.Build.Commands/BuildLineage.cs: 4
 Shared/src/DbDataKit.Build.Commands/BuildSemantic.cs: 1
 Shared/src/DbDataKit.Build.Commands/BuildState.cs: 2
@@ -129,7 +129,6 @@ DbDataBuild/tests/DbDataBuild.Tests.Conformance/RefreshParallelConformanceTests.
 DbDataBuild/tests/DbDataBuild.Tests.Conformance/SemanticChecksConformanceTests.cs: 1
 DbDataBuild/tests/DbDataBuild.Tests.Conformance/StateFirstTrackingConformanceTests.cs: 1
 DbDataBuild/tests/DbDataBuild.Tests.Conformance/ViewsOnRunnerConformanceTests.cs: 1
-DbDataBuild/tests/DbDataBuild.Tests.Unit/BuildContractGuardTests.cs: 1
 DbDataBuild/tests/DbDataBuild.Tests.Unit/BuildLineageTests.cs: 2
 DbDataBuild/tests/DbDataBuild.Tests.Unit/BuildOperationsTests.cs: 1
 DbDataBuild/tests/DbDataBuild.Tests.Unit/BuildSemanticNounTests.cs: 1
@@ -218,9 +217,9 @@ DbDataGateway/src/DbDataGateway.Server/Management/GatewayEntityModels.Hook.cs: 5
 DbDataGateway/src/DbDataGateway.Server/Management/GatewayEntityModels.cs: 3
 DbDataGateway/src/DbDataGateway.Server/Management/GatewayExportManagement.cs: 1
 DbDataGateway/src/DbDataGateway.Server/Management/GatewayIdentities.cs: 2
-DbDataGateway/src/DbDataGateway.Server/Management/GatewayLineage.cs: 6
+DbDataGateway/src/DbDataGateway.Server/Management/GatewayLineage.cs: 5
 DbDataGateway/src/DbDataGateway.Server/Management/GatewayManagement.cs: 7
-DbDataGateway/src/DbDataGateway.Server/Management/GatewayManagementHost.cs: 16
+DbDataGateway/src/DbDataGateway.Server/Management/GatewayManagementHost.cs: 15
 DbDataGateway/src/DbDataGateway.Server/Management/GatewaySecrets.cs: 3
 DbDataGateway/src/DbDataGateway.Server/Management/GatewaySemanticModels.Hook.cs: 3
 DbDataGateway/src/DbDataGateway.Server/Management/GatewaySemanticModels.cs: 10
@@ -348,7 +347,7 @@ DbDataGateway/tests/DbDataGateway.Tests/Flight/ServingConformanceTests.cs: 1
 DbDataGateway/tests/DbDataGateway.Tests/Flight/SqlServerFlightTests.cs: 1
 DbDataGateway/tests/DbDataGateway.Tests/Flight/SqlServerMetadataTests.cs: 1
 DbDataGateway/tests/DbDataGateway.Tests/GatewayCacheTests.cs: 4
-DbDataGateway/tests/DbDataGateway.Tests/GatewayLineageTests.cs: 3
+DbDataGateway/tests/DbDataGateway.Tests/GatewayLineageTests.cs: 2
 DbDataGateway/tests/DbDataGateway.Tests/GroupMaskKeyTests.cs: 1
 DbDataGateway/tests/DbDataGateway.Tests/Hosting/CliGrammarTests.cs: 2
 DbDataGateway/tests/DbDataGateway.Tests/Hosting/ExportCommandTests.cs: 1
@@ -998,7 +997,7 @@ Shared/src/DbDataKit.Connections/LoginResolver.cs: 1
 Shared/src/DbDataKit.Connections/ParameterStyleAdapter.cs: 1
 Shared/src/DbDataKit.Connections/README.md: 2
 Shared/src/DbDataKit.DataModel.Runner/DbDataKit.DataModel.Runner.csproj: 1
-Shared/src/DbDataKit.DataModel.Runner/ModelContractJob.cs: 4
+Shared/src/DbDataKit.DataModel.Runner/ModelContractJob.cs: 3
 Shared/src/DbDataKit.DataModel.Runner/ModelDeployJob.cs: 1
 Shared/src/DbDataKit.DataModel.Runner/ModelDeployPackage.cs: 1
 Shared/src/DbDataKit.DataModel.Runner/README.md: 2
@@ -1095,7 +1094,6 @@ Shared/src/DbDataKit.Knowledge/VerifiedRecheck.cs: 1
 Shared/src/DbDataKit.Knowledge/schemas/knowledge.schema.json: 2
 Shared/src/DbDataKit.Lineage.Cli/LineageNoun.cs: 1
 Shared/src/DbDataKit.Lineage.Cli/README.md: 2
-Shared/src/DbDataKit.Lineage/ContractGuard.cs: 3
 Shared/src/DbDataKit.Lineage/DeploymentLineage.cs: 2
 Shared/src/DbDataKit.Lineage/ExternalSystemLineage.cs: 2
 Shared/src/DbDataKit.Lineage/LineageDescriptions.cs: 1
@@ -1105,7 +1103,7 @@ Shared/src/DbDataKit.Lineage/LineageJson.cs: 2
 Shared/src/DbDataKit.Lineage/LineageQuality.cs: 2
 Shared/src/DbDataKit.Lineage/LineageStore.cs: 3
 Shared/src/DbDataKit.Lineage/PackageLineage.cs: 2
-Shared/src/DbDataKit.Lineage/README.md: 3
+Shared/src/DbDataKit.Lineage/README.md: 2
 Shared/src/DbDataKit.Lineage/RunTables.cs: 2
 Shared/src/DbDataKit.Metadata.Abstractions/README.md: 1
 Shared/src/DbDataKit.Metadata/README.md: 2
@@ -1406,7 +1404,7 @@ Shared/src/DbDataKit.State/Agents/EvaluationStore.cs: 2
 Shared/src/DbDataKit.State/Audit/AuditLog.cs: 2
 Shared/src/DbDataKit.State/Backlog/BacklogModule.cs: 7
 Shared/src/DbDataKit.State/DefinitionFollower.cs: 4
-Shared/src/DbDataKit.State/DefinitionStore.cs: 5
+Shared/src/DbDataKit.State/DefinitionStore.cs: 4
 Shared/src/DbDataKit.State/Definitions/ActivationHolds.cs: 2
 Shared/src/DbDataKit.State/Definitions/DefinitionExceptions.cs: 3
 Shared/src/DbDataKit.State/Definitions/DefinitionFormats.cs: 2
@@ -1777,7 +1775,6 @@ Shared/tests/DbDataKit.Knowledge.Tests/SubjectTests.cs: 2
 Shared/tests/DbDataKit.Knowledge.Tests/VerifiedQueryTests.cs: 1
 Shared/tests/DbDataKit.Knowledge.Tests/VerifiedRecheckTests.cs: 1
 Shared/tests/DbDataKit.Lineage.Cli.Tests/DeploymentVerbsTests.cs: 1
-Shared/tests/DbDataKit.Lineage.Tests/ContractGuardTests.cs: 1
 Shared/tests/DbDataKit.Lineage.Tests/ExternalSystemLineageTests.cs: 2
 Shared/tests/DbDataKit.Lineage.Tests/LineageDescriptionTests.cs: 1
 Shared/tests/DbDataKit.Lineage.Tests/LineageQualityTests.cs: 1
@@ -1921,7 +1918,7 @@ Shared/tests/DbDataKit.State.Tests/DbDataKit.State.Tests.csproj: 1
 Shared/tests/DbDataKit.State.Tests/DefinitionFormatTests.cs: 1
 Shared/tests/DbDataKit.State.Tests/DefinitionPruneTests.cs: 1
 Shared/tests/DbDataKit.State.Tests/DefinitionPublisherTests.cs: 2
-Shared/tests/DbDataKit.State.Tests/DefinitionStoreTests.cs: 3
+Shared/tests/DbDataKit.State.Tests/DefinitionStoreTests.cs: 2
 Shared/tests/DbDataKit.State.Tests/EngineFeatureTests.cs: 1
 Shared/tests/DbDataKit.State.Tests/EvaluationStoreTests.cs: 1
 Shared/tests/DbDataKit.State.Tests/GeneratedKnowledgeSyncTests.cs: 1
@@ -2394,7 +2391,7 @@ docs/excel-addin-spike.md: 21
 docs/formats.json: 77
 docs/integrations.md: 57
 docs/knowledge.md: 34
-docs/lineage.md: 2
+docs/lineage.md: 1
 docs/locale-data.md: 2
 docs/observability.md: 3
 docs/publishing.md: 15

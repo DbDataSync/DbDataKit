@@ -194,7 +194,7 @@ public sealed class DeploysController(DeployOperations operations, ConsoleDeploy
     public Task<IActionResult> Contract(string id, [FromBody] DeployContractBody body, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(body.Approve) || !Guid.TryParse(body.PlanRun, out _))
-            return Task.FromResult<IActionResult>(BadRequest(new { error = "The body is a JSON object with \"planRun\" (the run of contract that read the plan), \"approve\" (that plan's hash) and optionally \"allowConsumer\", a list of <name>@<channel> or gateway:<name>." }));
+            return Task.FromResult<IActionResult>(BadRequest(new { error = "The body is a JSON object with \"planRun\" (the run of contract that read the plan), \"approve\" (that plan's hash) and optionally \"allowConsumer\", the confirmations of the compatibility check: a reader's node id, <name>@<channel>, its name, or server:<name>." }));
         var input = OperationActions.Input(("deploy", id), ("plan_run", body.PlanRun), ("approve", body.Approve.Trim()), ("statements", body.Statements),
             ("allow_consumer", body.AllowConsumer is null ? null : JsonSerializer.SerializeToNode(body.AllowConsumer)));
         return RunAsync<DeployContracted>(operations.Contract, input, contracted => StatusCode(202, new JsonObject
