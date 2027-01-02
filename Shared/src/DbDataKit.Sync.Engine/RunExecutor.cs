@@ -1,5 +1,6 @@
 using DbDataKit.Sync.Packaging;
 using System.Runtime.ExceptionServices;
+using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using System.Data.Common;
 using System.Diagnostics;
@@ -452,6 +453,14 @@ public sealed class RunExecutor(
             state.CompleteRun(item.RunId, RunStatus.Failed, 0, 0, ex.Message, errorDetail: ex.ToString());
             state.MarkFailed(item.Id);
         }
+        catch (SourceMismatchException ex)
+        {
+            // recovery: the run ends failed with the message that names the source and what it lacks, and the worker goes on with its other items
+            Log(item.RunId, LogSeverity.Error, ex.Message);
+            state.Flush();
+            state.CompleteRun(item.RunId, RunStatus.Failed, 0, 0, ex.Message, errorDetail: ex.ToString());
+            state.MarkFailed(item.Id);
+        }
         catch (PositionExpiredException ex)
         {
             // A failure with a known fix, so it is recorded as one. The status stays Failed — the pass
@@ -738,7 +747,7 @@ public sealed class RunExecutor(
                 read += sourceRead;
                 written += sourceWritten;
             }
-            catch (Exception ex) when (ex is not (StateOwnerUnavailableException or OperationCanceledException or ConfigValidationException))
+            catch (Exception ex) when (ex is not (StateOwnerUnavailableException or OperationCanceledException or ConfigValidationException or SourceMismatchException))
             {
                 // recovery: one source's failure is its own; the others' passes go on, and the run fails afterwards with every failure as an inner exception
                 Log(item.RunId, LogSeverity.Error, $"'{mapping.Name}': the source '{source.Name}' failed: {DriverFailures.Describe(ex)} The mapping's other sources go on.");
@@ -891,6 +900,12 @@ public sealed class RunExecutor(
             sourceConnection = await OpenAsync(sourceConnectionConfig, sourceDriverForResolution, cancellationToken);
             var sourceDriver = sourceDriverForResolution;
 
+            // What the source's table lacks of the mapping, decided before anything is read or captured, once in this run.
+            // Design: DbDataSync/docs/replication-concepts.md#a-source-that-does-not-match
+            var shape = await MatchSourceAsync(task, mapping, sourceName, source, sourceDriver, sourceConnection, item, cancellationToken);
+            if (shape is { Matches: false })
+                return (0, 0, null, null);
+
             // An initial load runs the Bulk Load pipeline, not this reader — but only when
             // the reader can honestly report its own position ahead of reading a row
             // (IPositionCapturing). A reader with no such story (BatchReloadReader,
@@ -994,6 +1009,10 @@ public sealed class RunExecutor(
             // filters on its behalf rather than teaching it to. The writer still gets the mapping's
             // full columns unfiltered (its own call, below): a reload's segment can scope on any
             // column, not only a key one, so SegmentScope.Build there still needs the whole mapping.
+            var lacked = shape?.Filled.Select(c => c.SourceColumn).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var readColumnMappings = lacked is { Count: > 0 }
+                ? columnMappings.Where(c => c.Relationship is not null || !lacked.Contains(c.SourceColumn)).ToList()
+                : columnMappings;
             IReadOnlyList<ColumnMapping> stagingColumnMappings = readerKind == GenericDriverKinds.KeyReconcile
                 ? KeyReconcileReader.KeyColumnMappings(
                     mapping.ColumnMappings, mapping.SourceColumns.WithKey(mapping.PrimaryKey).RequireAll(mapping.Name, "source"), mapping.Name)
@@ -1041,6 +1060,9 @@ public sealed class RunExecutor(
                     previousWatermark = started.Resume;
                 }
             }
+
+            // the values that fill what the source lacks, read once the target's columns are known (provisioning above may just have recorded them)
+            var defaults = shape is { Filled.Count: > 0 } ? DefaultValues(mapping, shape.Filled, source, sourceDriver, targetDriver) : null;
 
             var segments = await ResolveSegmentsAsync(
                 reader, sourceConnection, targetConnection, source, item, task, mapping, sourceScriptDialect,
@@ -1167,13 +1189,13 @@ public sealed class RunExecutor(
                 await LogPlannedStatementsAsync(
                     item.RunId, mapping.Name, scope, reader, sourceConnection, readerOptions,
                     stagingProvider, cacheOptions, writer, writerOptions, targetConnection, source, target,
-                    columnMappings, stagingColumnMappings, writtenColumnMappings, mapping, previousWatermark, cancellationToken);
+                    readColumnMappings, stagingColumnMappings, writtenColumnMappings, mapping, previousWatermark, cancellationToken);
 
                 ReadResult read;
                 try
                 {
                     read = await reader.ReadChangesAsync(
-                        sourceConnection, source, previousWatermark, intent, columnMappings, mapping.Name,
+                        sourceConnection, source, previousWatermark, intent, readColumnMappings, mapping.Name,
                         mapping.SourceColumns.WithKey(mapping.PrimaryKey),
                         mapping.Relationships,
                         mapping.RelationshipColumns.ToDictionary(
@@ -1192,6 +1214,8 @@ public sealed class RunExecutor(
                     throw;
                 }
                 var readRows = passTiming is null ? read.Rows : read.Rows.WithTiming(passTiming, cancellationToken);
+                if (defaults is not null)
+                    readRows = SourceDefaultRows.With(readRows, defaults, cancellationToken);
                 var transformed = transforms.IsEmpty
                     ? readRows
                     : transforms.ApplyAsync(
@@ -1436,6 +1460,70 @@ public sealed class RunExecutor(
     /// before its setup was applied (plan 28c E21, plan 33 SC22l). Asked before the load is queued, so nothing is held: the pass fails with <see cref="TargetTableMissingException"/>
     /// and the next pass, once the set's <c>provision</c> has created the table, starts the load. A target that may be created, or whose shape is cached, is the load's own business.
     /// </summary>
+    /// <summary>What each source of this run was found to lack, for the ones that go on (a source that stops the run is looked at again at the next pass).</summary>
+    private readonly ConcurrentDictionary<string, SourceShape> _sourceShapes = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// What the source's table lacks of the mapping, or null when there is no table to read the columns of (a query source). A source that does not match stops the run with
+    /// <see cref="SourceMismatchException"/>, or, when the mapping skips, is returned as not matching with a warning and reads nothing.
+    /// </summary>
+    private async Task<SourceShape?> MatchSourceAsync(
+        ReplicationTaskConfig task, TableMappingConfig mapping, string? sourceName, SourceTableRef source,
+        IDriver sourceDriver, DbConnection sourceConnection, WorkItem item, CancellationToken cancellationToken)
+    {
+        SourceMismatch.ValidateValue(mapping);
+        if (source.Query is not null || source.Table.Length == 0)
+            return null;
+
+        var name = sourceName ?? MappingSources.NameOf(task, mapping.Sources[0]);
+        var table = $"{source.Schema}.{source.Table}";
+        var key = string.Join('\u0000', task.Name, mapping.Name, name, source.ConnectionName, source.Database, table, mapping.OnMismatch,
+            string.Join('\u0001', mapping.ColumnMappings.Select(c => $"{c.SourceColumn}\u0002{c.Relationship}\u0002{c.Default}\u0002{c.DefaultNull}")));
+        var known = _sourceShapes.TryGetValue(key, out var shape);
+        if (!known)
+        {
+            var columns = await sourceDriver.ListColumnsAsync(sourceConnection, source.Database, source.Schema, source.Table, cancellationToken);
+            shape = SourceMismatch.Compare(mapping, columns.Select(c => c.Name));
+        }
+
+        // A load a single source's position waits on cannot be left out: finishing it with nothing loaded would keep a position for rows that are not there.
+        var skips = SourceMismatch.Skips(mapping) && !(item.RunKind == RunKind.BulkLoad && sourceName is null);
+        if (!shape!.Matches && !skips)
+            throw new SourceMismatchException(
+                $"Table mapping '{mapping.Name}': the source '{name}' does not match: {shape.Why(table)}. Correct the source's table, "
+                + (shape.TableMissing ? "" : "give the column a default, ")
+                + (SourceMismatch.Skips(mapping) ? "then load it again." : $"or set onMismatch: {SourceMismatch.Skip} to leave the source out."));
+
+        _sourceShapes[key] = shape;
+        if (!shape.Matches)
+            Log(item.RunId, LogSeverity.Warning,
+                $"'{mapping.Name}': the source '{name}' is left out: {shape.Why(table)} (onMismatch: {SourceMismatch.Skip}).");
+        else if (!known && shape.Filled.Count > 0)
+            Log(item.RunId, LogSeverity.Info, $"'{mapping.Name}': {table} of the source '{name}' lacks columns the mapping copies; they are filled: {shape.Filling}.");
+        return shape;
+    }
+
+    /// <summary>The value of each column a source lacks, read as the target column's type (the source column's when the target's is not known).</summary>
+    private static IReadOnlyList<(string Column, object? Value)> DefaultValues(
+        TableMappingConfig mapping, IReadOnlyList<ColumnMapping> filled, SourceTableRef source, IDriver sourceDriver, IDriver targetDriver)
+    {
+        var values = new List<(string, object?)>(filled.Count);
+        foreach (var column in filled)
+        {
+            try
+            {
+                values.Add((column.SourceColumn, SourceDefaults.Value(mapping, column, ResolveDialect(sourceDriver), ResolveDialect(targetDriver))));
+            }
+            catch (Exception ex) when (ex is FormatException or OverflowException or ArgumentException)
+            {
+                throw new SourceMismatchException(
+                    $"Table mapping '{mapping.Name}': {source.Schema}.{source.Table} lacks the column '{column.SourceColumn}', and its default '{column.Default}' is not a value of the column's type ({ex.Message}).", ex);
+            }
+        }
+
+        return values;
+    }
+
     private async Task ThrowIfTargetTableMissingAsync(
         ReplicationTaskConfig task, IDriver sourceDriver, DbConnection sourceConnection, SourceTableRef source, TableRef target, TableMappingConfig mapping, CancellationToken cancellationToken)
     {
@@ -1448,7 +1536,7 @@ public sealed class RunExecutor(
             if (targetDriver is not IProvisioner provisioner)
                 return;
             var sourceColumns = await sourceDriver.ListColumnsAsync(sourceConnection, source.Database, source.Schema, source.Table, cancellationToken);
-            var (columns, _) = ProvisioningColumnBuilder.Build(ResolveDialect(sourceDriver), sourceColumns.WithKey(mapping.PrimaryKey), mapping.ColumnMappings);
+            var (columns, _) = ProvisioningColumnBuilder.Build(ResolveDialect(sourceDriver), ProvisioningColumnBuilder.WithLacking(sourceColumns, mapping).WithKey(mapping.PrimaryKey), mapping.ColumnMappings);
             var writerKind = PipelineResolution.Writer(task, mapping).Kind;
             var plan = await provisioner.PlanAsync(targetConnection, new ProvisioningRequest(
                 ProvisioningActions.CreateTargetTable, target, ReaderKind: null, ReaderOptions: new Dictionary<string, string>(), HistorizedProvisioning.Extend(ProvisioningColumnBuilder.WithSourceColumn(columns, mapping.SourceColumn), writerKind), writerKind), cancellationToken);
@@ -1495,7 +1583,7 @@ public sealed class RunExecutor(
         var sourceColumns = await sourceDriver.ListColumnsAsync(
             sourceConnection, source.Database, source.Schema, source.Table, cancellationToken);
         var (columns, identityWarnings) = ProvisioningColumnBuilder.Build(
-            ResolveDialect(sourceDriver), sourceColumns.WithKey(mapping.PrimaryKey), mapping.ColumnMappings);
+            ResolveDialect(sourceDriver), ProvisioningColumnBuilder.WithLacking(sourceColumns, mapping).WithKey(mapping.PrimaryKey), mapping.ColumnMappings);
 
         // The same extension the Setup card applies, so what an unattended pass creates and what an
         // operator previewed are one answer rather than two. The mapping's *effective* writer: a

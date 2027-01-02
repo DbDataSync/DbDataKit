@@ -117,7 +117,7 @@
       "current": 1,
       "previous": 1,
       "status": "open",
-      "note": "unchanged by FQ04; one entry per Sync file kind because each has its own version",
+      "note": "unchanged by FQ04; one entry per Sync file kind because each has its own version; open, so the optional `onMismatch` key and the optional `default` and `defaultNull` keys of a column mapping add no version",
       "version_source": { "file": "Shared/src/DbDataKit.Sync.Core/Config/ConfigSchema.cs", "pattern": "public const int MappingCurrent = (\\d+);" },
       "files": [ { "path": "Shared/src/DbDataKit.Sync.Core/Config/TableMappingConfig.cs", "sha256": null } ]
     },
