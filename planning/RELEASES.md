@@ -465,7 +465,7 @@ deployments.
 | N2 | agreed | Semantic models, with database views or synonyms, may be the way to give tables logical names, where semantic models do not already do it. |
 | N3 | proposed | Semantic models name the Build model rather than the table. Build puts the physical name in when it plans. SQL written for one database engine marks the place for the name. |
 | N4 | added | The approver sees the SQL with the physical names filled in. The signature on the deployed definitions of every kind covers the deployment, the revision and the declared dependencies. |
-| N5 | open | Which service fills the physical names in and signs the result. |
+| N5 | agreed | The signer signs one message per revision, naming the deployment, the revision and each definition's content hash, when the console asks after the approval, in the same step as the trust policy changes. How the approval itself is made and shown to the person (the signer's approval page) is TRUST's open design "The signer's approval page". Which service fills the physical names in is open. |
 | N6 | added | PostgreSQL has views and no synonyms. Flight SQL, and a PostgreSQL endpoint if one is built, need a stated rule for the schema names a tool sees. |
 | I1 | agreed | A deployment names every instance of each entity model it contains, for its channel. The instance's data is separate from other channels' data unless a binding deliberately points them at the same data. |
 | I2 | agreed | An entity model can keep several instances' rows in the same tables, told apart by an instance column (the model's `column` storage). Those tables belong to one owning deployment. A dependent deployment chooses the instance name it reads and writes, which gives it no ownership of those rows. |
@@ -1179,15 +1179,6 @@ Workspace service handles no secret. Phase 5's lineage through references waits 
 - Option A (recommended): accept the proposal now for a workspace on the same Workspace server (by name, with the person's right to read it, a
   tag per release and a lock file), and design a workspace hosted elsewhere when the service that reads its login is chosen.
 - Option B: design both now.
-
-### RELEASES-P17: The signer signs each deployment revision (awaiting the owner)
-
-A service group takes only a revision whose approval signed it (requirement N4, added), and which service signs is open (N5). The rows for one
-approval in place of today's six (D12) and for the trust policy changes in the approval (D21) wait for this answer.
-
-- Option A (recommended): the signer signs one message per revision, naming the deployment, the revision and each definition's content hash,
-  when the console asks after the approval, in the same step as the trust policy changes. The signer already holds the keys and signs the policy.
-- Option B: the console signs the revision.
 
 ### RELEASES-P18: The development deployment comes in phase 6 (awaiting the owner)
 
