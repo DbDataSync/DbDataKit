@@ -2,12 +2,12 @@ import { expect, test } from '@playwright/test'
 import { signInNewAdmin } from './people'
 import { RUNNER, SERVER, mockWorkspace } from './workspace-fake'
 
-// A Build plan applied from the Runs tab (docs/publishing.md, "A Build plan that drops a column a Gateway serves"): Apply waits for the plan's dry run; the console refuses the apply before it is queued when the plan drops a column a
-// consumer on a linked Gateway reads, the tab names the consumer and its Gateway, and Allow adds it to the consumers allowed by name. The Workspace server and the console's deploy and runs are answered in the page
+// A Build plan applied from the Runs tab (docs/publishing.md, "A Build plan that drops a column a Gateway serves"): Apply waits for the plan's dry run; the console holds the apply before it is queued when the plan drops a column a
+// node on a linked Gateway reads, the tab names the reader and its Gateway, and Confirm adds it to the readers confirmed by name. The Workspace server and the console's deploy and runs are answered in the page
 // (`workspace-fake.ts`); the console's own check is ConsoleDeployTests. It signs in a new administrator, so its name sorts after `first-run` and `identity-home` (ci-lessons).
 test.setTimeout(120_000)
 
-test('a plan that drops a column a linked Gateway serves is refused naming the consumer, and runs once the consumer is allowed by name', async ({ page, context, baseURL }) => {
+test('a plan that drops a column a linked Gateway serves is held naming the reader, and runs once the reader is confirmed by name', async ({ page, context, baseURL }) => {
   await signInNewAdmin(page, context, baseURL!, 'Workspace Apply', `workspace-apply-${Date.now()}@example.com`)
   const fake = await mockWorkspace(page, { operations: true })
 
@@ -49,15 +49,15 @@ test('a plan that drops a column a linked Gateway serves is refused naming the c
   const dryRun = fake.runs.at(-1)!
   expect(dryRun).toMatchObject({ task: 'apply_plan', dryRun: true })
 
-  // approved and applied: the console refuses it before it is queued, and the tab names the consumer and its Gateway
+  // approved and applied: the console holds it before it is queued, and the tab names the reader and its Gateway
   await apply.getByTestId('wsp-runs-operation-approve').check()
   await apply.getByTestId('wsp-runs-operation-run').click()
   const consumer = apply.locator('[data-testid="wsp-runs-consumer"][data-allow="sales@test"]')
-  await expect(consumer).toContainText('the dashboard \'sales\' in channel test, published on Edge gateway')
+  await expect(consumer).toContainText('the dashboard \'sales\' in channel test, served by Edge gateway')
   expect(fake.refusedApplies).toHaveLength(1)
   expect(fake.runs.filter((r) => r.task === 'apply_plan' && !r.dryRun)).toHaveLength(0)
 
-  // allowed by name, with no new dry run: the apply runs, naming the same dry run and the consumer allowed
+  // confirmed by name, with no new dry run: the apply runs, naming the same dry run and the reader confirmed
   await consumer.getByTestId('wsp-runs-consumer-allow').click()
   await expect(apply.getByTestId('wsp-runs-operation-allow_consumers')).toHaveValue('sales@test')
   await apply.getByTestId('wsp-runs-operation-run').click()

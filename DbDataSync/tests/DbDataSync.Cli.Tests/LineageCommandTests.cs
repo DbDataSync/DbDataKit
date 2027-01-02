@@ -24,7 +24,7 @@ public sealed class LineageCommandTests : IDisposable
             Name = "crm-to-dwh",
             Scheduling = new SchedulingConfig { Mode = ScheduleMode.Periodic },
             ChangeProcessing = new ChangeProcessingConfig { Reader = new ReaderConfig { Kind = "BatchReload" }, Cache = new CacheConfig { Kind = "StagingTable" }, Writer = new WriterConfig { Kind = "DeleteInsert" } },
-            Endpoints = new TaskEndpoints { Source = new EndpointRef { ConnectionName = "crm", Database = "Crm" }, Target = new EndpointRef { ConnectionName = "dwh", Database = "dwh" } },
+            Endpoints = new TaskEndpoints { Source = new EndpointRef { ConnectionName = "crm"  }, Target = new EndpointRef { ConnectionName = "dwh"  } },
         }, Author);
         config.SaveTableMapping("crm-to-dwh", new TableMappingConfig
         {

@@ -33,10 +33,8 @@ public sealed class WorkspaceSyncDesignerTests
         endpoints:
           source:
             connectionName: source-db
-            database: App
           target:
             connectionName: target-db
-            database: dw
         """;
 
     private const string Cache = """

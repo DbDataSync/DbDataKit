@@ -122,7 +122,7 @@ public sealed class SourceMismatchDuckDbTests : IDisposable
         var found = await PreflightAsync();
         Assert.True(found.Count(f => f.Severity == Preflight.Error) == 1, string.Join(" | ", found.Select(f => $"{f.Severity}: {f.Message}")));
         var error = found.Single(f => f.Severity == Preflight.Error);
-        Assert.Contains("The source 'store_west' of the mapping 'orders' does not match: west.main.pos_orders lacks the column 'region'.", error.Message);
+        Assert.Contains("The source 'store_west' of the mapping 'orders' does not match: main.pos_orders lacks the column 'region'.", error.Message);
 
         await SaveAsync(onMismatch: "skip");
         var skipped = await PreflightAsync();
@@ -181,15 +181,15 @@ public sealed class SourceMismatchDuckDbTests : IDisposable
         region?.Invoke(regionColumn);
         SourceTableSpec[] sources =
         [
-            new SourceTableSpec { Name = "store_east", ConnectionName = "east", Database = "east", Schema = "main", Table = "orders" },
-            new SourceTableSpec { Name = "store_west", ConnectionName = "west", Database = "west", Schema = "main", Table = "pos_orders" },
-            new SourceTableSpec { Name = "store_north", ConnectionName = "north", Database = "north", Schema = "main", Table = "north_orders" },
+            new SourceTableSpec { Name = "store_east", ConnectionName = "east", Schema = "main", Table = "orders" },
+            new SourceTableSpec { Name = "store_west", ConnectionName = "west", Schema = "main", Table = "pos_orders" },
+            new SourceTableSpec { Name = "store_north", ConnectionName = "north", Schema = "main", Table = "north_orders" },
         ];
         _config.SaveTableMapping("stores", new TableMappingConfig
         {
             Name = "orders",
             Sources = [.. sources],
-            Targets = [new TableSpec { ConnectionName = "warehouse", Database = "warehouse", Schema = "main", Table = "orders" }],
+            Targets = [new TableSpec { ConnectionName = "warehouse", Schema = "main", Table = "orders" }],
             SourceColumn = new SourceColumnConfig { Name = "store_id", Type = "VARCHAR(20)" },
             OnMismatch = onMismatch,
             ColumnMappings =

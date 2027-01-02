@@ -221,9 +221,9 @@ public sealed class GatewayLineageTests : IDisposable
         Assert.Contains(graph.Impact(column, 6).Reached, r => r.Node.Id == dashboard.Id);
     }
 
-    /// <summary>Plan 21 CH06: a consumer is a node for each channel it is published in, with the property <c>channel</c>, so the contract guard of Build and the Store names the channel; each is in its channel's implicit deployment, <c>&lt;group&gt;~&lt;channel&gt;</c>.</summary>
+    /// <summary>A consumer is a node for each channel it is published in, with the property <c>channel</c>; each is in its channel's implicit deployment, <c>&lt;group&gt;~&lt;channel&gt;</c>.</summary>
     [Fact]
-    public void A_consumer_published_in_several_channels_is_one_node_each_and_the_contract_guard_names_every_channel()
+    public void A_consumer_published_in_several_channels_is_one_node_each_and_the_column_reaches_it_in_every_channel()
     {
         var consumers = new[]
         {
@@ -240,9 +240,8 @@ public sealed class GatewayLineageTests : IDisposable
         Assert.All(graph.Nodes.Where(n => n.Kind == NodeKind.SemanticMember || n.Kind == NodeKind.Serving && n.PropertyMap["serving"] == "semantic-model"), n => Assert.StartsWith("dbdatakit://gw1~prod/", n.Id));
         // the column the model's measures read is read by the dashboard in both channels
         var column = graph.Edges.First(e => e.Kind == EdgeKind.Binds).From;
-        var found = ContractGuard.Consumers(graph, [column]);
-        Assert.Equal([("sales_overview", "prod"), ("sales_overview", "test")], found.Where(c => c.Kind == "page").Select(c => (c.Name, c.Channel)));
-        Assert.Contains("published in channel 'test'", ContractGuard.Refusal("drop the column", found));
+        var reached = graph.Impact(column, 6).Reached.Where(r => r.Node.Kind == NodeKind.Consumer).Select(r => r.Node.PropertyMap[GatewayLineageGraph.ChannelProperty]).Order();
+        Assert.Equal(["prod", "test"], reached);
     }
 
     /// <summary>A served semantic model is one node: the graph names it in the project its version's node gives, as the Gateway's <c>definitions</c> do, so a dashboard's read and the model's tables meet on one id.</summary>

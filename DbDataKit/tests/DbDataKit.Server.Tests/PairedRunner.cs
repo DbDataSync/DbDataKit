@@ -29,7 +29,11 @@ internal sealed class PairedRunner : IAsyncDisposable
 
     private readonly string _directory;
 
-    private PairedRunner(string directory, PairableServer server, RunnerHost host, StateDatabase state, RunnerPublishing publishing) => (_directory, Server, Host, State, Publishing) = (directory, server, host, state, publishing);
+    private PairedRunner(string directory, PairableServer server, RunnerHost host, StateDatabase state, RunnerPublishing publishing, System.Collections.Concurrent.ConcurrentDictionary<string, DbDataKit.Connections.ConnectionDefinition> catalog) =>
+        (_directory, Server, Host, State, Publishing, Catalog) = (directory, server, host, state, publishing, catalog);
+
+    /// <summary>The runner's catalog of connections by name, which its lineage names the tables of a package by (the connection a channel binds to a slot); empty unless a test adds one.</summary>
+    public System.Collections.Concurrent.ConcurrentDictionary<string, DbDataKit.Connections.ConnectionDefinition> Catalog { get; }
 
     public PairableServer Server { get; }
 
@@ -64,6 +68,7 @@ internal sealed class PairedRunner : IAsyncDisposable
         var keys = new ServerPolicyKeys();
         var publishing = new RunnerPublishing(state, publishers: keys) { Config = RunnerGroupConfig.Open(RunnerConfigCopyApi.Open(Path.Combine(directory, "runner"))) };
         var serverDirectory = Directory.CreateDirectory(Path.Combine(directory, "server")).FullName;
+        var catalog = new System.Collections.Concurrent.ConcurrentDictionary<string, DbDataKit.Connections.ConnectionDefinition>(StringComparer.Ordinal);
         var server = await PairableServer.StartAsync(directory: serverDirectory, product: ServerProducts.Runner, instanceId: id, map: app =>
         {
             // the operations the console relays, task run among them with the check of the console's signed approval of a DDL run, as the Runner's server maps them
@@ -78,9 +83,10 @@ internal sealed class PairedRunner : IAsyncDisposable
             RunnerConnectionCopyApi.Map(app, state, () => host, "/api/v1", RunnerCallers.TokenResolver);
             RunnerBindingTestApi.Map(app, state, () => host.Slots, "/api/v1", RunnerCallers.TokenResolver);
             RunnerQualityApi.Map(app, state, "/api/v1", RunnerCallers.TokenResolver, engine: () => host);
+            RunnerLineageApi.Map(app, state, () => host, "/api/v1", RunnerCallers.TokenResolver, name => catalog.GetValueOrDefault(name));
         });
         keys.Of = new DbDataKit.State.Api.PolicyPublisherKeys(server.Trust);
-        return new PairedRunner(directory, server, host, state, publishing);
+        return new PairedRunner(directory, server, host, state, publishing, catalog);
     }
 
     /// <summary>Waits until the runner's staging follower has ended <paramref name="passes"/> more passes than when it was called: a test that says a staged version stays staged waits for the follower to have looked.</summary>

@@ -36,8 +36,8 @@ public sealed class SegmentOrderTests : IDisposable
         },
         Endpoints = new TaskEndpoints
         {
-            Source = new EndpointRef { ConnectionName = "sales-src", Database = "App" },
-            Target = new EndpointRef { ConnectionName = "sales-tgt", Database = "Dw" },
+            Source = new EndpointRef { ConnectionName = "sales-src"  },
+            Target = new EndpointRef { ConnectionName = "sales-tgt"  },
         },
         SegmentOrder = order,
     };

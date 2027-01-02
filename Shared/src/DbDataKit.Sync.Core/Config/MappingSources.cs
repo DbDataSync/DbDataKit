@@ -14,19 +14,19 @@ public static class MappingSources
 
     /// <summary>The name <paramref name="spec"/> writes into the source column: its own <see cref="SourceTableSpec.Name"/>, else the connection it resolves to.</summary>
     public static string NameOf(ReplicationTaskConfig task, SourceTableSpec spec) =>
-        string.IsNullOrWhiteSpace(spec.Name) ? EndpointResolution.ResolveSource(task, spec).ConnectionName : spec.Name;
+        string.IsNullOrWhiteSpace(spec.Name) ? EndpointResolution.SourceConnectionName(task, spec) : spec.Name;
 
-    /// <summary>Every source of <paramref name="mapping"/>, in the file's order, resolved against the replication's endpoints.</summary>
-    public static IReadOnlyList<Source> Of(ReplicationTaskConfig task, TableMappingConfig mapping) =>
-        [.. mapping.Sources.Select(s => new Source(s, EndpointResolution.ResolveSource(task, s), NameOf(task, s)))];
+    /// <summary>Every source of <paramref name="mapping"/>, in the file's order, resolved against the replication's endpoints and the connections <paramref name="connection"/> loads.</summary>
+    public static IReadOnlyList<Source> Of(ReplicationTaskConfig task, TableMappingConfig mapping, Func<string, ConnectionConfig> connection) =>
+        [.. mapping.Sources.Select(s => new Source(s, EndpointResolution.ResolveSource(task, s, connection), NameOf(task, s)))];
 
     /// <summary>
     /// The source named <paramref name="name"/>, or the first when <paramref name="name"/> is null or empty: what a preview, a trial or a column inference reads when it is
     /// asked about one source of a mapping. An unknown name throws naming the mapping and its sources.
     /// </summary>
-    public static Source Pick(ReplicationTaskConfig task, TableMappingConfig mapping, string? name)
+    public static Source Pick(ReplicationTaskConfig task, TableMappingConfig mapping, string? name, Func<string, ConnectionConfig> connection)
     {
-        var sources = Of(task, mapping);
+        var sources = Of(task, mapping, connection);
         if (sources.Count == 0)
             throw new ConfigValidationException($"Table mapping '{mapping.Name}' has no source.");
         if (string.IsNullOrWhiteSpace(name))

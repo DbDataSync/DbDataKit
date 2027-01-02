@@ -87,7 +87,7 @@ public sealed class TrialOnPostgresTests : IAsyncLifetime
                 Cache = new CacheConfig { Kind = PostgresDriverKinds.CopyStaging },
                 Writer = new WriterConfig { Kind = GenericDriverKinds.DeleteInsert },
             },
-            Endpoints = new TaskEndpoints { Source = new EndpointRef { ConnectionName = "src-conn", Database = _production }, Target = new EndpointRef { ConnectionName = "tgt-conn", Database = _production } },
+            Endpoints = new TaskEndpoints { Source = new EndpointRef { ConnectionName = "src-conn"  }, Target = new EndpointRef { ConnectionName = "tgt-conn"  } },
         }, Author);
         config.SaveTableMapping("orders", new TableMappingConfig
         {

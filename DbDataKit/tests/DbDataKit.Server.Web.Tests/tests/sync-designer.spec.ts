@@ -139,18 +139,17 @@ test('a replication from New replication to its endpoints and schedule, Enabled 
   await expect(page.getByTestId('enabled-toggle')).toHaveAttribute('aria-pressed', 'false')
   await expect(page.locator('[data-testid="wsp-file"][data-path="config/replications/invoices/task.yaml"]')).toHaveAttribute('data-dirty', 'true')
 
-  // the two connections and a database: the databases are the catalog cache's, with where they were read; the target has no cache and says so
+  // the two connections: each card shows its connection's database and where the cache was read; the target has no cache and says so
   await page.getByTestId('task-source-connection-select').selectOption('source-db')
-  await expect(page.locator('[data-testid="task-source-database-select"] option')).toHaveText(['Select…', 'App', 'Archive'])
-  await page.getByTestId('task-source-database-select').selectOption('App')
+  await expect(page.getByTestId('task-source-database')).toHaveText('App')
   await expect(page.getByTestId('task-source-read')).toContainText('read from runners-eu (runner) in dev')
   await page.getByTestId('task-target-connection-select').selectOption('target-db')
   await expect(page.getByTestId('task-target-no-cache')).toContainText('has nothing for the connection target-db')
-  await expect(page.locator('[data-testid="task-target-database-select"] option')).toHaveText(['Select…'])
+  await expect(page.getByTestId('task-target-database')).toHaveText('dw')
   await page.getByTestId('save-settings-button').click()
   await expect(page.getByTestId('sd-task-dirty')).toHaveCount(0)
   const before = saved(workspace, 'replication-edit', 'config/replications/invoices/task.yaml')
-  expect(before.endpoints).toEqual({ source: { connectionName: 'source-db', database: 'App' }, target: { connectionName: 'target-db' } })
+  expect(before.endpoints).toEqual({ source: { connectionName: 'source-db' }, target: { connectionName: 'target-db' } })
   expect(before.scheduling).toEqual({ mode: 'Continuous', frequencySeconds: 60 })
   await shot(page, '03-replication-overview')
 
@@ -241,9 +240,7 @@ test('table mappings: Create mappings from two ticked tables, then Auto-map, the
 
   // the replication's endpoints, which every mapping made below inherits
   await page.getByTestId('task-source-connection-select').selectOption('source-db')
-  await page.getByTestId('task-source-database-select').selectOption('App')
   await page.getByTestId('task-target-connection-select').selectOption('target-db')
-  await page.getByTestId('task-target-database-select').selectOption('dw')
   await page.getByTestId('save-settings-button').click()
   await expect(page.getByTestId('sd-task-dirty')).toHaveCount(0)
 
@@ -317,7 +314,7 @@ test('table mappings: Create mappings from two ticked tables, then Auto-map, the
   await expect(page.getByTestId('mapping-dirty')).toHaveCount(0)
   const invoices = saved(workspace, 'mappings-edit', mappingFile('dbo.Invoices'))
   expect(invoices.sources).toEqual([{ schema: 'dbo', table: 'Invoices' }])
-  expect(invoices.targets).toEqual([{ connectionName: 'target-db', database: 'dw', schema: 'staging', table: 'Invoices' }])
+  expect(invoices.targets).toEqual([{ connectionName: 'target-db', schema: 'staging', table: 'Invoices' }])
   expect(invoices.columnMappings.map((c: { targetColumn: string }) => c.targetColumn)).toEqual(['id', 'customer_id', 'total'])
   expect(invoices.columnMappings.some((c: Record<string, unknown>) => 'targetType' in c)).toBe(false)
   expect(invoices.primaryKey).toEqual(['customer_id'])
@@ -335,8 +332,8 @@ const CACHE_WITH_LINES = CACHE + [
 /** `orders` reading `App` into `dw` with the SCD Type 2 writer (whose natural key is a question per table), and a strategy that segments by month. */
 const SCD2_TASK = [
   'schemaVersion: 2', 'name: orders', 'scheduling: {mode: Continuous, frequencySeconds: 60}', 'changeProcessing:', '  reader: {kind: BatchReload, options: {}}',
-  '  cache: {kind: StagingTable, options: {}}', '  writer: {kind: Scd2, options: {}}', 'endpoints:', '  source: {connectionName: source-db, database: App}',
-  '  target: {connectionName: target-db, database: dw}', 'segmentingStrategies:',
+  '  cache: {kind: StagingTable, options: {}}', '  writer: {kind: Scd2, options: {}}', 'endpoints:', '  source: {connectionName: source-db}',
+  '  target: {connectionName: target-db}', 'segmentingStrategies:',
   "  - {name: by-month, kind: DuckDb, sql: \"SELECT month_start, month_end FROM range(DATE '2026-01-01', DATE '2027-01-01', INTERVAL 1 MONTH)\"}", '',
 ].join('\n')
 
@@ -502,9 +499,8 @@ test('the Designer\'s Refresh buttons read through the console: an endpoint\'s c
   await makeDraft(page, 'plant', 'sync', 'refresh-edit')
   const cacheFile = page.locator('[data-testid="wsp-file"][data-path="catalog-cache.yaml"]')
 
-  // the target connection has no cache: Refresh catalog in dev reads it through the console, shows what it found, and accepted fills the database picker
+  // the target connection has no cache: Refresh catalog in dev reads it through the console, shows what it found, and accepted shows where it was read
   await page.getByTestId('task-source-connection-select').selectOption('source-db')
-  await page.getByTestId('task-source-database-select').selectOption('App')
   await expect(page.getByTestId('task-source-refresh-catalog')).toHaveCount(0)
   await page.getByTestId('task-target-connection-select').selectOption('target-db')
   await expect(page.getByTestId('task-target-no-cache')).toBeVisible()
@@ -515,8 +511,7 @@ test('the Designer\'s Refresh buttons read through the console: an endpoint\'s c
   await expect(endpoint.getByTestId('wsp-refresh-summary')).toHaveText('1 table added')
   await shot(page, '06-endpoint-refresh')
   await endpoint.getByTestId('wsp-refresh-accept').click()
-  await expect(page.locator('[data-testid="task-target-database-select"] option')).toHaveText(['Select…', 'dw'])
-  await page.getByTestId('task-target-database-select').selectOption('dw')
+  await expect(page.getByTestId('task-target-database')).toHaveText('dw')
   await expect(page.getByTestId('task-target-read')).toContainText(`read from runners-eu (runner) in dev at ${READ_AT}`)
   await expect(cacheFile).toHaveAttribute('data-dirty', 'true')
   expect(workspace.files('plant', 'refresh-edit')?.get('catalog-cache.yaml')).not.toContain('target-db')
@@ -779,7 +774,7 @@ test('Build and publish… on a replication opens the draft\'s Builds tab, a bui
 
 test('the rest of a replication: error counts in the navigation, Unpublished changes in the rail, a script bound, the plan applied on the Runner, a quality check in Files', async ({ page, context, baseURL }) => {
   await signInNewAdmin(page, context, baseURL!, 'Sync Replication Rest', `sync-replication-rest-${Date.now()}@example.com`)
-  const task = (name: string, reader: string) => `schemaVersion: 2\nname: ${name}\nscheduling: {mode: Continuous, frequencySeconds: 60}\nchangeProcessing:\n  reader: {kind: ${reader}, options: {}}\n  cache: {kind: StagingTable, options: {}}\n  writer: {kind: DeleteInsert, options: {}}\nendpoints:\n  source: {connectionName: source-db, database: App}\n  target: {connectionName: target-db}\n`
+  const task = (name: string, reader: string) => `schemaVersion: 2\nname: ${name}\nscheduling: {mode: Continuous, frequencySeconds: 60}\nchangeProcessing:\n  reader: {kind: ${reader}, options: {}}\n  cache: {kind: StagingTable, options: {}}\n  writer: {kind: DeleteInsert, options: {}}\nendpoints:\n  source: {connectionName: source-db}\n  target: {connectionName: target-db}\n`
   const workspace = await mockWorkspace(page, { syncFiles: {
     'catalog-cache.yaml': CACHE,
     'config/replications/customers/task.yaml': task('customers', 'BatchReload'),

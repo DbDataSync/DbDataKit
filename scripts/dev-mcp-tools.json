@@ -5711,7 +5711,7 @@
                 "type": "string"
               },
               "default": null,
-              "description": "The consumers allowed to lose what the plan drops: <name>@<channel>, or gateway:<name> for a Gateway that does not answer."
+              "description": "The readers confirmed to lose what the plan drops: a node id, <name>@<channel> or a name, or server:<name> for a server that does not answer."
             }
           },
           "required": [

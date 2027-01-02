@@ -109,7 +109,7 @@ describe('the contract step of a Store model on a Runner (plan 33 SC24)', () => 
     expect(canContract(null)).toBe(false)
   })
   it('reads the allowances as typed, comma or space separated', () => {
-    expect(allowancesOf(' sales@prod, gateway:edge  report@test ')).toEqual(['sales@prod', 'gateway:edge', 'report@test'])
+    expect(allowancesOf(' sales@prod, server:edge  report@test ')).toEqual(['sales@prod', 'server:edge', 'report@test'])
     expect(allowancesOf('')).toEqual([])
   })
   it('draws the plan with each statement, the rows that must have a value, the hash and the columns the Gateways are asked about', () => {

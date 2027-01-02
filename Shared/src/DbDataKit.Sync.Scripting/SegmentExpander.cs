@@ -13,7 +13,7 @@ public delegate Task<(DbConnection Connection, IDriver Driver)> OpenSegmentConne
 /// <see cref="AutoSegment"/> is divided into ranges from the source's real minimum and maximum, and a list, range or full segment passes through. Done once, before the segments become queue rows, because every
 /// segment is its own unit of work. The API's bulk load service and a drain on a runner both call it, each with its own way of opening a connection, so both divide a table the same way.
 /// </summary>
-public sealed class SegmentExpander(CustomSegmentExpansion custom)
+public sealed class SegmentExpander(CustomSegmentExpansion custom, Func<string, ConnectionConfig> connectionOf)
 {
     /// <summary>
     /// <paramref name="readerKindOverride"/> is the request's own optional override where there is a request, and null (resolve the mapping's configured Bulk Load reader) where there is none. Throws
@@ -28,7 +28,7 @@ public sealed class SegmentExpander(CustomSegmentExpansion custom)
         if (!needsAuto && !needsCustom)
             return requested;
 
-        var source = EndpointResolution.ResolveSource(task, mapping.Sources[0]);
+        var source = EndpointResolution.ResolveSource(task, mapping.Sources[0], connectionOf);
         var readerKind = PipelineResolution.BulkLoadReaderKind(readerKindOverride, task, mapping);
 
         var (connection, driver) = await open(source.ConnectionName, cancellationToken);
@@ -39,7 +39,7 @@ public sealed class SegmentExpander(CustomSegmentExpansion custom)
             if (needsCustom)
             {
                 // The target only when something might read it — a strategy that segments from a control table needs the connection, and one that generates months from the calendar should not make anyone open one.
-                var target = EndpointResolution.ResolveTarget(task, mapping.Targets[0]);
+                var target = EndpointResolution.ResolveTarget(task, mapping.Targets[0], connectionOf);
                 var (targetConnection, _) = await open(target.ConnectionName, cancellationToken);
                 await using (targetConnection)
                 {
@@ -70,9 +70,9 @@ public sealed class SegmentExpander(CustomSegmentExpansion custom)
     /// A whole-table row count from the source engine's catalog statistics — a best-effort denominator for a batch's progress, not a fact a decision hangs on, so any failure yields <c>(null, null)</c>. Deliberately the whole
     /// table even when the mapping has a row filter (catalog statistics cannot answer a predicate); the caveat says so. A query source or a driver with no catalog has no estimate.
     /// </summary>
-    public static async Task<(long? Rows, string? Caveat)> EstimateRowsAsync(ReplicationTaskConfig task, TableMappingConfig mapping, OpenSegmentConnection open, CancellationToken cancellationToken)
+    public static async Task<(long? Rows, string? Caveat)> EstimateRowsAsync(ReplicationTaskConfig task, TableMappingConfig mapping, Func<string, ConnectionConfig> connectionOf, OpenSegmentConnection open, CancellationToken cancellationToken)
     {
-        var source = EndpointResolution.ResolveSource(task, mapping.Sources[0]);
+        var source = EndpointResolution.ResolveSource(task, mapping.Sources[0], connectionOf);
         if (string.IsNullOrWhiteSpace(source.Table))
             return (null, null);
 

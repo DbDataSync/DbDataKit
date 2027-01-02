@@ -25,7 +25,7 @@ describe('the draft model of a task.yaml', () => {
     const after = {
       ...before,
       scheduling: { ...before.scheduling, mode: 'Periodic' as const, frequencySeconds: null, cronExpression: '*/15 * * * *' },
-      endpoints: { ...before.endpoints, source: { ...before.endpoints.source!, database: 'sales' }, target: { connectionName: 'dw', database: null } },
+      endpoints: { ...before.endpoints, source: { ...before.endpoints.source!, connectionName: 'crm' }, target: { connectionName: 'dw' } },
     }
     const text = editTask(TASK, before, after)
     expect(text).toContain('# the nightly orders copy')
@@ -33,7 +33,7 @@ describe('the draft model of a task.yaml', () => {
     expect(text).toMatch(/mode: Periodic +# every minute for now/)
     const doc = parseYaml(text).value as Record<string, any>
     expect(doc.scheduling).toEqual({ mode: 'Periodic', cronExpression: '*/15 * * * *' })
-    expect(doc.endpoints).toEqual({ source: { connectionName: 'erp', database: 'sales' }, target: { connectionName: 'dw' } })
+    expect(doc.endpoints).toEqual({ source: { connectionName: 'crm' }, target: { connectionName: 'dw' } })
     expect(doc.changeProcessing.reader).toEqual({ kind: 'MsSqlChangeTracking', options: {} })
     // nothing else changed: the parsed file is the old one with the two changes
     const old = parseYaml(TASK).value as Record<string, any>
@@ -79,7 +79,7 @@ describe('the draft model of a table mapping', () => {
 
   it('reads a side that inherits the replication\'s endpoint as null, and writes a list whole when its length changes', () => {
     const view = readMapping('m.yaml', MAPPING).value!
-    expect(view.sources[0]).toMatchObject({ connectionName: null, database: null, schema: 'dbo', table: 'orders', filter: null, query: null })
+    expect(view.sources[0]).toMatchObject({ connectionName: null, schema: 'dbo', table: 'orders', filter: null, query: null })
     const text = editText(MAPPING, view, { ...view, columnMappings: [{ sourceColumn: 'id', targetColumn: 'id' }], primaryKey: ['id'] })
     expect(parseYaml(text).value).toMatchObject({ columnMappings: [{ sourceColumn: 'id', targetColumn: 'id' }], primaryKey: ['id'] })
     const back = editText(text, readMapping('m.yaml', text).value!, { ...readMapping('m.yaml', text).value!, primaryKey: [] })
@@ -88,6 +88,19 @@ describe('the draft model of a table mapping', () => {
 
   it('lists a replication\'s mappings from the draft\'s paths', () => {
     expect(mappingsOf(['config/replications/orders/task.yaml', 'config/replications/orders/table-mappings/b.yaml', 'config/replications/orders/table-mappings/a.yml', 'config/replications/other/table-mappings/c.yaml'], 'orders')).toEqual(['a', 'b'])
+  })
+
+  it('does not show a replication or a mapping that names a database, and says what to remove', () => {
+    const task = readTask('config/replications/orders/task.yaml', 'orders', 'schemaVersion: 2\nname: orders\nendpoints:\n  source: {connectionName: erp, database: sales}\n')
+    expect(task.value).toBeNull()
+    expect(task.problem).toContain('config/replications/orders/task.yaml names a database')
+    const mapping = readMapping('config/replications/orders/table-mappings/o.yaml', 'schemaVersion: 1\nname: o\nsources:\n- {database: x, table: t}\ntargets: []\n')
+    expect(mapping.value).toBeNull()
+    expect(mapping.problem).toContain('table-mappings/o.yaml names a database')
+  })
+
+  it('reads the database of a connection from its address, or from Sync\'s settings where it has none', () => {
+    expect(readConnection('config/connections/a.yaml', 'schema: connection/1\nname: a\nengine: sqlserver\nconnection_string: Server=h\nextensions:\n  sync:\n    database: dw\n').value?.database).toBe('dw')
   })
 
   it('reads a connection for the pickers, and never more than its name, engine, database and scripts', () => {

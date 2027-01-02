@@ -11,68 +11,74 @@ namespace DbDataKit.Sync.Core.Config;
 /// </summary>
 public static class EndpointResolution
 {
-    public static SourceTableRef ResolveSource(ReplicationTaskConfig task, SourceTableSpec spec) =>
-        new()
+    /// <summary>The connection the source side reads: the mapping's own, or the replication's endpoint.</summary>
+    public static string SourceConnectionName(ReplicationTaskConfig task, TableSpec spec) =>
+        Resolve(spec.ConnectionName, task.Endpoints.Source?.ConnectionName, task.Name, "source");
+
+    /// <summary>The connection the target side writes: the mapping's own, or the replication's endpoint.</summary>
+    public static string TargetConnectionName(ReplicationTaskConfig task, TableSpec spec) =>
+        Resolve(spec.ConnectionName, task.Endpoints.Target?.ConnectionName, task.Name, "target");
+
+    /// <summary>
+    /// The source side with its connection's database filled in. <paramref name="connection"/> gives a connection as the run opens it (<see cref="ConfigRepository.LoadConnection"/>, with a channel's binding applied),
+    /// so the table is always in the database of the connection that is used.
+    /// </summary>
+    public static SourceTableRef ResolveSource(ReplicationTaskConfig task, SourceTableSpec spec, Func<string, ConnectionConfig> connection)
+    {
+        var name = SourceConnectionName(task, spec);
+        return new()
         {
-            ConnectionName = Resolve(spec.ConnectionName, task.Endpoints.Source?.ConnectionName, task.Name, "source", "connection"),
-            Database = Resolve(spec.Database, task.Endpoints.Source?.Database, task.Name, "source", "database"),
+            ConnectionName = name,
+            Database = DatabaseOf(connection(name)),
             Schema = spec.Schema,
             Table = spec.Table,
             Filter = spec.Filter,
             Query = spec.Query,
             AllowSubquery = spec.AllowSubquery,
         };
+    }
 
-    public static TableRef ResolveTarget(ReplicationTaskConfig task, TableSpec spec) =>
-        new()
+    public static TableRef ResolveTarget(ReplicationTaskConfig task, TableSpec spec, Func<string, ConnectionConfig> connection)
+    {
+        var name = TargetConnectionName(task, spec);
+        return new()
         {
-            ConnectionName = Resolve(spec.ConnectionName, task.Endpoints.Target?.ConnectionName, task.Name, "target", "connection"),
-            Database = Resolve(spec.Database, task.Endpoints.Target?.Database, task.Name, "target", "database"),
+            ConnectionName = name,
+            Database = DatabaseOf(connection(name)),
             Schema = spec.Schema,
             Table = spec.Table,
         };
+    }
+
+    // a SQL Server connection is switched to the database of each table it reads or writes, so it must name one
+    private static string DatabaseOf(ConnectionConfig connection)
+    {
+        var database = connection.TableDatabase();
+        if (database.Length == 0 && connection.DriverType == DriverIds.MsSql)
+            throw new ConfigValidationException(
+                $"Connection '{connection.Name}' names no database, and a SQL Server connection a replication uses names one: add `database` to its address, or `Database=` to its connection string.");
+        return database;
+    }
 
     /// <summary>
-    /// Validates that every side of a mapping resolves, and throws naming the side and the field that
-    /// doesn't. Called at save time so a mapping that cannot run is rejected while the operator is
-    /// still looking at it, rather than at the first run.
+    /// Validates that every side of a mapping names a connection, its own or the replication's endpoint, and throws naming the side that
+    /// doesn't. Called at save time so a mapping that cannot run is rejected while the operator is still looking at it, rather than at the first run.
     /// </summary>
     public static void Validate(ReplicationTaskConfig task, TableMappingConfig mapping)
     {
         foreach (var source in mapping.Sources)
-            ResolveSource(task, source);
+            SourceConnectionName(task, source);
         foreach (var target in mapping.Targets)
-            ResolveTarget(task, target);
+            TargetConnectionName(task, target);
     }
 
-    /// <summary>
-    /// Each field falls back independently, so a mapping can override just the database on the
-    /// replication's connection without having to restate the connection.
-    /// <para>
-    /// <c>field == "database"</c> only: an explicit <c>""</c> (not null — null still means "not set
-    /// here, check the next level") is a real, deliberate answer, not a missing one — see
-    /// <see cref="TableSpec.Database"/>'s own doc comment. Some engines have no separate database to
-    /// name (a JDBC connection whose URL already fixes one; Oracle, DuckDB) and this is how an operator
-    /// says so on purpose. Checked at the mapping's own level first, so an explicit <c>""</c> there is
-    /// never silently overridden by whatever the replication's endpoint says. <c>"connection"</c> never
-    /// gets this — a connection name is never optional.
-    /// </para>
-    /// </summary>
-    private static string Resolve(string? own, string? inherited, string taskName, string side, string field)
+    private static string Resolve(string? own, string? inherited, string taskName, string side)
     {
-        if (field == "database")
-        {
-            if (own == "")
-                return "";
-            if (string.IsNullOrWhiteSpace(own) && inherited == "")
-                return "";
-        }
-
         var value = string.IsNullOrWhiteSpace(own) ? inherited : own;
         if (string.IsNullOrWhiteSpace(value))
             throw new ConfigValidationException(
-                $"No {side} {field} for this table mapping: it doesn't set one, and replication " +
-                $"'{taskName}' has no {side} endpoint {field} for it to inherit.");
+                $"No {side} connection for this table mapping: it doesn't set one, and replication " +
+                $"'{taskName}' has no {side} endpoint connection for it to inherit.");
         return value;
     }
 }

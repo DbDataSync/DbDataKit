@@ -233,7 +233,7 @@ describe('the rest of a replication\'s page', () => {
 
 describe('the pieces of the page', () => {
   const task: ReplicationTaskConfig = {
-    name: 'orders', enabled: true, endpoints: { source: { connectionName: 'erp', database: null }, target: { connectionName: 'dw', database: null } },
+    name: 'orders', enabled: true, endpoints: { source: { connectionName: 'erp' }, target: { connectionName: 'dw' } },
     scheduling: { mode: 'Continuous', frequencySeconds: 60, cronExpression: null },
     changeProcessing: { reader: { kind: 'BatchReload', options: {} }, cache: { kind: 'StagingTable', options: {} }, writer: { kind: 'DeleteInsert', options: {} }, degreeOfParallelism: 4, bulkLoadDegreeOfParallelism: 4 },
   }

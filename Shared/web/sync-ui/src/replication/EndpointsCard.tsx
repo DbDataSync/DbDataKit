@@ -4,15 +4,16 @@ import { useDraft } from '@dbdatakit/workspace'
 import { EndpointSideCard, EndpointSidePair } from '../components/EndpointSidePair'
 import { ConnectionTestPanel } from '../components/ChannelReads'
 import { RefreshPanel } from '../components/RefreshPanel'
-import { useDatabases, useReadLine } from '../metadata'
+import { useCacheConnection, useReadLine } from '../metadata'
+import { databaseOf } from '../resolveEndpoint'
 import type { ConnectionView, EndpointRef, TaskEndpoints } from '../types'
 
 /**
  * The replication's source and target, which every table mapping takes unless it overrides them. The "inherited by N mappings" note is on both
- * cards, since a mapping overrides each side on its own. The connections are the draft's connection files; the databases are those the draft's
- * catalog cache lists for the connection, with where and when it was read. A connection of the draft that the cache has nothing for offers
+ * cards, since a mapping overrides each side on its own. The connections are the draft's connection files, and the database is the one the
+ * connection names; where and when the draft's catalog cache read the connection is said below. A connection of the draft that the cache has nothing for offers
  * **Refresh catalog**: its shape read from a Runner channel, the difference shown, and accepted into the cache as an unsaved edit, which fills the
- * database picker. **Test** on each card runs the Runner's binding test of the connection in a channel picked there, through the console, with no build
+ * table pickers. **Test** on each card runs the Runner's binding test of the connection in a channel picked there, through the console, with no build
  * and no row; the picker offers **Set up for development** where a channel does not bind the connection's slot, production as any other.
  */
 export function EndpointsCard({ endpoints, connections, mappingCount, onChange }: {
@@ -43,6 +44,8 @@ export function EndpointsCard({ endpoints, connections, mappingCount, onChange }
   )
 }
 
+const readOnly = { display: 'flex', alignItems: 'center', background: 'var(--sunken)', borderColor: 'var(--chrome-edge)', color: 'var(--ink-3)' } as const
+
 function EndpointFields({ value, connections, onChange, testIdPrefix }: {
   value: EndpointRef | null
   connections: ConnectionView[]
@@ -50,14 +53,14 @@ function EndpointFields({ value, connections, onChange, testIdPrefix }: {
   testIdPrefix: string
 }) {
   const connectionName = value?.connectionName ?? ''
-  const database = value?.database ?? ''
-  const databases = useDatabases(connectionName || undefined)
+  const database = databaseOf(connections, connectionName)
+  const cached = useCacheConnection(connectionName || undefined)
   const read = useReadLine(connectionName || undefined)
   const known = connections.some((c) => c.name === connectionName)
   const draft = useDraft()
   const [refreshing, setRefreshing] = useState(false)
   const [testing, setTesting] = useState(false)
-  const uncached = connectionName !== '' && !read && databases.problem !== null
+  const uncached = connectionName !== '' && !read && cached.problem !== null
 
   return (
     <>
@@ -66,7 +69,7 @@ function EndpointFields({ value, connections, onChange, testIdPrefix }: {
           <select
             className="select"
             value={connectionName}
-            onChange={(e) => { setRefreshing(false); setTesting(false); onChange({ ...value, connectionName: e.target.value || null, database: null }) }}
+            onChange={(e) => { setRefreshing(false); setTesting(false); onChange({ ...value, connectionName: e.target.value || null }) }}
             data-testid={`${testIdPrefix}-connection-select`}
           >
             <option value="">Select…</option>
@@ -75,22 +78,12 @@ function EndpointFields({ value, connections, onChange, testIdPrefix }: {
           </select>
         </Field>
         <Field label="Database">
-          <select
-            className="select"
-            value={database}
-            disabled={!connectionName}
-            onChange={(e) => onChange({ ...value, connectionName: connectionName || null, database: e.target.value || null })}
-            data-testid={`${testIdPrefix}-database-select`}
-          >
-            <option value="">Select…</option>
-            {database && !(databases.data ?? []).includes(database) && <option value={database}>{database} — not in the catalog cache</option>}
-            {(databases.data ?? []).map((d) => <option key={d} value={d}>{d}</option>)}
-          </select>
+          <span className="input" style={readOnly} data-testid={`${testIdPrefix}-database`}>{database || '—'}</span>
         </Field>
       </div>
       {connectionName && (read
         ? <span className="hint" data-testid={`${testIdPrefix}-read`}>Catalog {read}.</span>
-        : databases.problem && <span className="hint" data-testid={`${testIdPrefix}-no-cache`}>{databases.problem}</span>)}
+        : cached.problem && <span className="hint" data-testid={`${testIdPrefix}-no-cache`}>{cached.problem}</span>)}
       {uncached && known && draft.canEdit && (refreshing
         ? <RefreshPanel key={connectionName} connection={connectionName} onClose={() => setRefreshing(false)} testId={`${testIdPrefix}-refresh`} />
         : (

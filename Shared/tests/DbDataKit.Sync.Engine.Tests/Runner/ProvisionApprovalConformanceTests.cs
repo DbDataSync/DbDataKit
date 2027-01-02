@@ -104,10 +104,8 @@ public sealed class ProvisionApprovalConformanceTests : IAsyncLifetime
             endpoints:
               source:
                 connectionName: {source}
-                database: {sourceDatabase}
               target:
                 connectionName: {target}
-                database: {targetDatabase}
 
             """);
         Write("replications/orders/table-mappings/main.yaml", $"""

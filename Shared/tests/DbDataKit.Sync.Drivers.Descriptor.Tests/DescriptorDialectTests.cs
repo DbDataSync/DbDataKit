@@ -314,7 +314,7 @@ public sealed class DescriptorDialectTests
     }
 
     [Fact]
-    public async Task UseDatabaseAsync_WhenTheEngineDoesNotSupportChangingIt_ThrowsBeforeTouchingTheConnection()
+    public async Task UseDatabaseAsync_WhenTheEngineDoesNotSupportChangingIt_NeverTouchesTheConnection()
     {
         const string yaml = """
             id: oracle.generic
@@ -332,10 +332,8 @@ public sealed class DescriptorDialectTests
               writers: [DeleteInsert]
             """;
 
-        var ex = await Assert.ThrowsAsync<InvalidOperationException>(
-            () => Dialect(yaml).UseDatabaseAsync(null!, "other", CancellationToken.None));
-
-        Assert.Contains("does not support switching database", ex.Message);
+        // a table is in its connection's database, so the connection is already in it: a null connection proves nothing is called on it
+        await Dialect(yaml).UseDatabaseAsync(null!, "other", CancellationToken.None);
     }
 
     /// <summary>The other half of the same fix: an empty database is "nothing to switch to" (see

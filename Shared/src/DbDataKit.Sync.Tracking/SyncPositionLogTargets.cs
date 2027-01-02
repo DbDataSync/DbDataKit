@@ -27,7 +27,7 @@ public static class SyncPositionLogTargets
             catch (Exception ex) when (ex is IOException or InvalidDataException or InvalidOperationException or FormatException or YamlDotNet.Core.YamlException) { continue; }
             foreach (var target in mapping.Targets)
             {
-                try { names.Add(EndpointResolution.ResolveTarget(task, target).ConnectionName); }
+                try { names.Add(EndpointResolution.TargetConnectionName(task, target)); }
                 catch (Exception ex) when (ex is ConfigValidationException or InvalidOperationException) { }
             }
         }

@@ -4,9 +4,7 @@ using Xunit;
 namespace DbDataKit.Sync.Core.Tests;
 
 /// <summary>
-/// A replication owns its endpoints and a table mapping inherits them unless it says otherwise. These
-/// pin the merge, and — most importantly — that config written before endpoints existed still resolves
-/// to exactly what it used to mean.
+/// A replication owns its endpoints and a table mapping inherits them unless it says otherwise, and every table is in its connection's database.
 /// </summary>
 public sealed class EndpointResolutionTests
 {
@@ -23,13 +21,24 @@ public sealed class EndpointResolutionTests
         Endpoints = new TaskEndpoints { Source = source, Target = target },
     };
 
-    private static readonly EndpointRef Src = new() { ConnectionName = "src-conn", Database = "AppDb" };
-    private static readonly EndpointRef Tgt = new() { ConnectionName = "tgt-conn", Database = "WarehouseDb" };
+    private static readonly EndpointRef Src = new() { ConnectionName = "src-conn" };
+    private static readonly EndpointRef Tgt = new() { ConnectionName = "tgt-conn" };
+
+    private static readonly Dictionary<string, ConnectionConfig> Connections = new[]
+    {
+        Connection("src-conn", "AppDb"), Connection("tgt-conn", "ArchiveDb"), Connection("other-conn", "OtherDb"), Connection("s2", "AppDb"),
+        Connection("ora", "ORCLPDB", DriverIds.Oracle), Connection("nameless", null), Connection("pg-nameless", null, DriverIds.Postgres),
+        new ConnectionConfig { Name = "by-string", DriverType = DriverIds.MsSql, AuthMode = AuthMode.None, ConnectionString = "Server=h;Initial Catalog=Reporting" },
+    }.ToDictionary(c => c.Name);
+
+    private static ConnectionConfig Connection(string name, string? database, string driver = DriverIds.MsSql) => new() { Name = name, DriverType = driver, Host = "h", Database = database, AuthMode = AuthMode.None };
+
+    private static ConnectionConfig Load(string name) => Connections[name];
 
     [Fact]
-    public void MappingWithNoEndpoint_InheritsTheReplications()
+    public void MappingWithNoEndpoint_InheritsTheReplications_AndIsInItsConnectionsDatabase()
     {
-        var resolved = EndpointResolution.ResolveSource(Task(Src, Tgt), new SourceTableSpec { Table = "Orders" });
+        var resolved = EndpointResolution.ResolveSource(Task(Src, Tgt), new SourceTableSpec { Table = "Orders" }, Load);
 
         Assert.Equal("src-conn", resolved.ConnectionName);
         Assert.Equal("AppDb", resolved.Database);
@@ -38,142 +47,49 @@ public sealed class EndpointResolutionTests
     }
 
     [Fact]
-    public void MappingWithItsOwnEndpoint_OverridesTheReplications()
+    public void MappingWithItsOwnConnection_IsInThatConnectionsDatabase()
     {
-        var resolved = EndpointResolution.ResolveSource(
-            Task(Src, Tgt),
-            new SourceTableSpec { ConnectionName = "other-conn", Database = "OtherDb", Table = "Orders" });
+        var resolved = EndpointResolution.ResolveTarget(Task(Src, Tgt), new TableSpec { ConnectionName = "other-conn", Table = "Orders" }, Load);
 
-        Assert.Equal("other-conn", resolved.ConnectionName);
-        Assert.Equal("OtherDb", resolved.Database);
+        Assert.Equal(("other-conn", "OtherDb"), (resolved.ConnectionName, resolved.Database));
     }
 
-    /// <summary>Each field falls back on its own, so a mapping can point at a different database on
-    /// the replication's connection without restating the connection.</summary>
-    [Fact]
-    public void FieldsFallBackIndependently()
+    [Theory]
+    [InlineData("by-string", "Reporting")]
+    [InlineData("ora", "")]
+    [InlineData("pg-nameless", "")]
+    public void TheDatabaseComesFromTheConnection(string connection, string database)
     {
-        var resolved = EndpointResolution.ResolveTarget(
-            Task(Src, Tgt),
-            new TableSpec { Database = "ArchiveDb", Table = "Orders" });
+        var resolved = EndpointResolution.ResolveSource(Task(), new SourceTableSpec { ConnectionName = connection, Table = "Orders" }, Load);
 
-        Assert.Equal("tgt-conn", resolved.ConnectionName);
-        Assert.Equal("ArchiveDb", resolved.Database);
+        Assert.Equal(database, resolved.Database);
     }
 
     [Fact]
-    public void SourceAndTargetResolveSeparately()
+    public void ASqlServerConnectionThatNamesNoDatabase_IsRefusedNamingIt()
     {
-        var task = Task(Src, Tgt);
-        var source = EndpointResolution.ResolveSource(task, new SourceTableSpec { ConnectionName = "s2", Database = "D2", Table = "T" });
-        var target = EndpointResolution.ResolveTarget(task, new TableSpec { Table = "T" });
+        var ex = Assert.Throws<ConfigValidationException>(() => EndpointResolution.ResolveSource(Task(), new SourceTableSpec { ConnectionName = "nameless", Table = "Orders" }, Load));
 
-        Assert.Equal("s2", source.ConnectionName);
-        Assert.Equal("tgt-conn", target.ConnectionName);
+        Assert.Contains("'nameless' names no database", ex.Message);
     }
 
     [Fact]
     public void Filter_SurvivesResolution()
     {
-        var resolved = EndpointResolution.ResolveSource(
-            Task(Src, Tgt), new SourceTableSpec { Table = "Orders", Filter = "Status = 'Active'" });
+        var resolved = EndpointResolution.ResolveSource(Task(Src, Tgt), new SourceTableSpec { Table = "Orders", Filter = "Status = 'Active'" }, Load);
 
         Assert.Equal("Status = 'Active'", resolved.Filter);
     }
 
-    [Fact]
-    public void NothingToInheritAndNothingSet_SaysWhichSideAndField()
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    public void NothingToInheritAndNothingSet_SaysWhichSide(string? own)
     {
-        var ex = Assert.Throws<ConfigValidationException>(
-            () => EndpointResolution.ResolveSource(Task(), new SourceTableSpec { Table = "Orders" }));
+        var ex = Assert.Throws<ConfigValidationException>(() => EndpointResolution.ResolveSource(Task(), new SourceTableSpec { ConnectionName = own, Table = "Orders" }, Load));
 
-        Assert.Contains("source", ex.Message);
-        Assert.Contains("connection", ex.Message);
+        Assert.Contains("source connection", ex.Message);
         Assert.Contains("crm-sync", ex.Message);
-    }
-
-    [Fact]
-    public void PartiallyInheritable_StillNamesTheMissingField()
-    {
-        var task = Task(new EndpointRef { ConnectionName = "src-conn" }, Tgt);
-
-        var ex = Assert.Throws<ConfigValidationException>(
-            () => EndpointResolution.ResolveSource(task, new SourceTableSpec { Table = "Orders" }));
-
-        Assert.Contains("database", ex.Message);
-    }
-
-    /// <summary>
-    /// The compatibility case, and the reason the override is two nullable fields rather than a nested
-    /// object: every config written before endpoints existed carries a full connection and database on
-    /// every mapping and no endpoints on the replication. That has to keep meaning what it meant.
-    /// </summary>
-    [Fact]
-    public void ConfigWrittenBeforeEndpointsExisted_ResolvesUnchanged()
-    {
-        var legacyTask = Task();  // no endpoints at all, as such a task.yaml has none
-        var legacyMapping = new SourceTableSpec
-        {
-            ConnectionName = "src-conn", Database = "AppDb", Schema = "sales", Table = "Orders",
-        };
-
-        var resolved = EndpointResolution.ResolveSource(legacyTask, legacyMapping);
-
-        Assert.Equal("src-conn", resolved.ConnectionName);
-        Assert.Equal("AppDb", resolved.Database);
-        Assert.Equal("sales", resolved.Schema);
-        Assert.Equal("Orders", resolved.Table);
-    }
-
-    /// <summary>An explicit "" at the mapping's own level is a real, deliberate answer — "no database
-    /// to name" — not a missing one, and resolves without throwing even though the replication's
-    /// endpoint has a real database to offer. Distinct from simply not setting it (which still
-    /// inherits, per <see cref="MappingWithNoEndpoint_InheritsTheReplications"/>).</summary>
-    [Fact]
-    public void MappingsOwnExplicitEmptyDatabase_ResolvesToEmpty_NotInherited()
-    {
-        var resolved = EndpointResolution.ResolveSource(
-            Task(Src, Tgt), new SourceTableSpec { Database = "", Table = "Orders" });
-
-        Assert.Equal("src-conn", resolved.ConnectionName);  // connection still inherits normally
-        Assert.Equal("", resolved.Database);                // database does not — "" wins outright
-    }
-
-    /// <summary>The replication's own endpoint can make the same deliberate "" answer, inherited by
-    /// every mapping that doesn't override it — the same shape a real database value already has.</summary>
-    [Fact]
-    public void EndpointsExplicitEmptyDatabase_IsInheritedByAMappingWithNoneOfItsOwn()
-    {
-        var task = Task(new EndpointRef { ConnectionName = "src-conn", Database = "" }, Tgt);
-
-        var resolved = EndpointResolution.ResolveSource(task, new SourceTableSpec { Table = "Orders" });
-
-        Assert.Equal("", resolved.Database);
-    }
-
-    /// <summary>Still a real value the mapping can override, same as any other inherited field.</summary>
-    [Fact]
-    public void AMappingsOwnRealDatabase_OverridesTheEndpointsExplicitEmptyOne()
-    {
-        var task = Task(new EndpointRef { ConnectionName = "src-conn", Database = "" }, Tgt);
-
-        var resolved = EndpointResolution.ResolveSource(
-            task, new SourceTableSpec { Database = "AppDb", Table = "Orders" });
-
-        Assert.Equal("AppDb", resolved.Database);
-    }
-
-    /// <summary>The escape hatch is database-only. An empty connection name still falls through to
-    /// "nothing configured" and throws, exactly as before — a connection is never optional.</summary>
-    [Fact]
-    public void AnExplicitEmptyConnectionName_IsNotTheSameEscapeHatch_StillThrows()
-    {
-        var task = Task(new EndpointRef { Database = "AppDb" }, Tgt);  // no source ConnectionName at all
-
-        var ex = Assert.Throws<ConfigValidationException>(() => EndpointResolution.ResolveSource(
-            task, new SourceTableSpec { ConnectionName = "", Table = "Orders" }));
-
-        Assert.Contains("connection", ex.Message);
     }
 
     [Fact]

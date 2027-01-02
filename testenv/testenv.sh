@@ -60,7 +60,8 @@
 # When DBDATAKIT_TEST_STATE_ENGINE is set, `env` also prints it and DBDATAKIT_TEST_REQUIRE_STATE_ENGINE=true, so a job that chose its state engine
 # fails, rather than skips, the tests that need it when that engine does not answer (Shared/src/DbDataKit.Testing.State/README.md).
 #
-# Docker Hub images come through mirror.gcr.io; DBDATAKIT_TEST_DOCKER_HUB=docker.io pulls them from Docker Hub itself.
+# Docker Hub images come through mirror.gcr.io, and from docker.io when the mirror does not serve one (images.sh);
+# DBDATAKIT_TEST_DOCKER_HUB=docker.io pulls them from Docker Hub itself.
 #
 # Set TESTENV_ASSUME_RUNNING="mssql postgres mysql" to print variables without Docker (testenv/selftest.sh does).
 set -euo pipefail
@@ -72,7 +73,8 @@ host=127.0.0.1
 engines_all=(mssql mssql-target postgres postgres-logical mysql mariadb oracle mssql2025 spark bigquery flight flight-tls mssql2022 postgres16 sftp ssh ftps s3 azurite http-api samba-ad)
 engines_default=(mssql mssql-target postgres postgres-logical mysql mariadb oracle)   # what `up` with no engine named starts
 cache="${DBDATAKIT_TEST_CACHE:-$HOME/.cache/dbdatakit-testenv}"
-docker_hub="${DBDATAKIT_TEST_DOCKER_HUB:-mirror.gcr.io}"   # where a Docker Hub image is pulled from (docker-compose.yml)
+# docker_hub (where a Docker Hub image is pulled from) and the pull that falls back to docker.io
+source "$here/images.sh"
 
 running() {
   if [ -n "${TESTENV_ASSUME_RUNNING+x}" ]; then
@@ -272,6 +274,49 @@ prepare() {
   done
 }
 
+# Pulls what the named engines need before `compose up` does, all at once, so a mirror that refuses an image is answered from docker.io
+# (images.sh). A pull that fails both ways is left to `compose up`, which fails and reports. An image that compose must name otherwise (pinned by
+# digest, from docker.io) goes into a compose override file, and a built image's base is not resolved again by the build.
+pull_images() {
+  local work e image bases_fresh=true bases_here=true built=false i=0 got
+  local -a services=() wanted=() pids=()
+  [ "${DBDATAKIT_TEST_PULL:-true}" = false ] && bases_fresh=false
+  work="$(mktemp -d)"
+  for e in "$@"; do
+    if [ -f "$here/$e/Dockerfile" ]; then   # a built engine: its bases
+      built=true
+      while IFS= read -r image; do
+        services+=(""); wanted+=("$image")
+        ensure_image "$bases_fresh" "$image" > "$work/$i" & pids+=($!); i=$((i+1))
+      done < <(dockerfile_bases "$here/$e/Dockerfile")
+    else
+      image="$("${compose[@]}" --profile "$e" config --images "$e")"
+      services+=("$e"); wanted+=("$image")
+      ensure_image false "$image" > "$work/$i" & pids+=($!); i=$((i+1))
+    fi
+  done
+  : > "$work/override.yml"
+  for i in "${!pids[@]}"; do
+    if ! wait "${pids[$i]}"; then
+      [ -z "${services[$i]}" ] && bases_here=false
+      continue
+    fi
+    got="$(cat "$work/$i")"
+    if [ -n "${services[$i]}" ] && [ "$got" != "${wanted[$i]}" ]; then
+      printf '  %s:\n    image: %s\n' "${services[$i]}" "$got" >> "$work/override.yml"
+    fi
+  done
+  # the bases are on the machine now: a build that resolved them again would ask the registry that may just have refused
+  if [ "$built" = true ] && [ "$bases_here" = true ]; then export DBDATAKIT_TEST_PULL=false; fi
+  if [ -s "$work/override.yml" ]; then
+    override="$work/override.yml"
+    sed -i '1i services:' "$override"
+    compose+=(-f "$override")
+  else
+    rm -rf "$work"
+  fi
+}
+
 # What an engine that did not start left behind, for the log of the run. A SQL Server that ends writes a core dump, and the dump collector
 # that runs then prints its own lines (`find: '/proc/...': Permission denied`, `Capturing program information`) after the server's, so the
 # last lines of the container's log are the collector's: the server's own lines (the fatal error, its reason, the assertion or the last
@@ -385,6 +430,9 @@ case "$cmd" in
     if [ "${#named[@]}" -eq 0 ]; then echo "testenv: the state engine is sqlite, a file: nothing to start"; exit 0; fi
     set -- "${named[@]}"
     profiles_for "$@"
+    override=""
+    trap '[ -z "$override" ] || rm -rf "$(dirname "$override")"' EXIT
+    pull_images "$@"
     prepare "$@"
     machine
     # --build: postgres-logical is built from testenv/postgres-logical (a no-op for the engines that are pulled).
