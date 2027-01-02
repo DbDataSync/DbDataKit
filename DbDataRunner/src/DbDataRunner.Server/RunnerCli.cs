@@ -302,7 +302,7 @@ public static class RunnerCli
         RunnerControl.ForCommands(state, RunnerSettings.ChannelsOf(RunnerSettings.VolumeOf(DirectoryOf(parsed, environment), environment)), Path.Combine(DirectoryOf(parsed, environment), DbDataKit.Recovery.RecoveryFiles.RunnerCacheFolder));
 
     private static readonly string RunSchema = DataSchemas.Object(
-        [("id", DataSchemas.String), ("package", DataSchemas.String), ("channel", DataSchemas.String), ("task", DataSchemas.String), ("version", DataSchemas.String), ("attempt", DataSchemas.Integer), ("outcome", DataSchemas.String), ("started", DataSchemas.String)],
+        [("id", DataSchemas.String), ("package", DataSchemas.String), ("channel", DataSchemas.String), ("deployment", """{ "type": ["string", "null"] }"""), ("task", DataSchemas.String), ("version", DataSchemas.String), ("attempt", DataSchemas.Integer), ("outcome", DataSchemas.String), ("started", DataSchemas.String)],
         "id", "outcome", "started");
 
     private static Noun RunsNoun(Func<string, string?>? environment) => new("runs", "The run history of the tasks",
@@ -356,7 +356,7 @@ public static class RunnerCli
         foreach (var run in runs)
         {
             var failure = run.Run.Failure is { } f ? $"  {f.Kind}: {f.Message}" : "";
-            await context.Out.WriteLineAsync($"{run.Run.Started.UtcDateTime:yyyy-MM-dd HH:mm:ss}  {RunOutcomeNames.Of(run.Run.Outcome),-10} {run.Run.JobId}  v{run.PackageVersion}  attempt {run.Attempt}  {run.Id}{failure}");
+            await context.Out.WriteLineAsync($"{run.Run.Started.UtcDateTime:yyyy-MM-dd HH:mm:ss}  {RunOutcomeNames.Of(run.Run.Outcome),-10} {run.Label}  v{run.PackageVersion}  attempt {run.Attempt}  {run.Id}{failure}");
         }
 
         context.Data["runs"] = runs.Select(r => new Dictionary<string, object?>
@@ -364,6 +364,7 @@ public static class RunnerCli
             ["id"] = r.Id.ToString(),
             ["package"] = r.Package,
             ["channel"] = r.Channel,
+            ["deployment"] = r.NamedDeployment,
             ["task"] = r.Task ?? (TaskRef.TryParse(r.Run.JobId, out var reference) ? reference.Task : r.Run.JobId),
             ["version"] = r.PackageVersion,
             ["attempt"] = r.Attempt,

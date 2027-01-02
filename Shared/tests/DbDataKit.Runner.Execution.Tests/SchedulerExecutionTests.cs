@@ -50,7 +50,7 @@ public sealed class SchedulerExecutionTests : IDisposable
         await Settle(scheduler);
         await Settle(scheduler);
 
-        var run = Assert.Single(h.Runs.Read(new RunQuery("runner", "sample/prod/ok")));
+        var run = Assert.Single(h.Runs.Read(new RunQuery("runner", Package: "sample", Channel: "prod", Task: "ok")));
         Assert.Equal(RunOutcome.Succeeded, run.Run.Outcome);
         Assert.Equal(("sample", "1.0.0", "prod", 1), (run.Package, run.PackageVersion, run.Channel, run.Attempt));
         Assert.Contains(h.Log(Guid.Parse(run.Run.RunId)), l => l.Message == "hello from ok");
@@ -69,8 +69,8 @@ public sealed class SchedulerExecutionTests : IDisposable
         await Settle(scheduler);                                      // its end queues fails, which runs
         await Settle(scheduler);
 
-        var first = Assert.Single(h.Runs.Read(new RunQuery("runner", "sample/prod/ok")));
-        var follower = Assert.Single(h.Runs.Read(new RunQuery("runner", "sample/prod/fails")));
+        var first = Assert.Single(h.Runs.Read(new RunQuery("runner", Package: "sample", Channel: "prod", Task: "ok")));
+        var follower = Assert.Single(h.Runs.Read(new RunQuery("runner", Package: "sample", Channel: "prod", Task: "fails")));
         Assert.Equal((RunOutcome.Succeeded, RunOutcome.Failed), (first.Run.Outcome, follower.Run.Outcome));
         Assert.True(follower.Run.Started >= first.Run.Finished);
     }
@@ -86,7 +86,7 @@ public sealed class SchedulerExecutionTests : IDisposable
         await Task.Delay(100);   // on purpose: past the 1 ms back-off, a retry would be due by now; no event says none was queued
         await Settle(scheduler);
 
-        var run = Assert.Single(h.Runs.Read(new RunQuery("runner", "sample/prod/fails")));
+        var run = Assert.Single(h.Runs.Read(new RunQuery("runner", Package: "sample", Channel: "prod", Task: "fails")));
         Assert.Equal(RunOutcome.Failed, run.Run.Outcome);
     }
 
@@ -99,14 +99,14 @@ public sealed class SchedulerExecutionTests : IDisposable
 
         // the retry is due 1 ms after the first run failed (real time here): tick until both attempts have ended
         var deadline = DateTimeOffset.UtcNow.AddSeconds(60);
-        while (h.Runs.Read(new RunQuery("runner", "sample/prod/exits-three")).Count(r => r.Run.Finished is not null) < 2)
+        while (h.Runs.Read(new RunQuery("runner", Package: "sample", Channel: "prod", Task: "exits-three")).Count(r => r.Run.Finished is not null) < 2)
         {
             Assert.True(DateTimeOffset.UtcNow < deadline, "the second attempt did not end within 60 s");
             await Settle(scheduler);
         }
         await Settle(scheduler);
 
-        var runs = h.Runs.Read(new RunQuery("runner", "sample/prod/exits-three")).OrderBy(r => r.Attempt).ToList();
+        var runs = h.Runs.Read(new RunQuery("runner", Package: "sample", Channel: "prod", Task: "exits-three")).OrderBy(r => r.Attempt).ToList();
         Assert.Equal([1, 2], runs.Select(r => r.Attempt));                  // attempts count the first run: two in all
         Assert.All(runs, r => Assert.Equal(RunOutcome.Failed, r.Run.Outcome));
         Assert.All(runs, r => Assert.Equal("1.0.0", r.PackageVersion));
@@ -137,7 +137,7 @@ public sealed class SchedulerExecutionTests : IDisposable
         var until = DateTime.UtcNow.AddSeconds(60);
         while (DateTime.UtcNow < until)
         {
-            if (h.Runs.Read(new RunQuery("runner", job)).FirstOrDefault() is { } run) return run.Id;
+            if (h.Runs.Read(TaskRef.Parse(job) is var task ? new RunQuery("runner", Package: task.Package, Channel: task.Channel, Task: task.Task) : null).FirstOrDefault() is { } run) return run.Id;
             await Task.Delay(50);
         }
 

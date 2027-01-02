@@ -114,7 +114,43 @@ public static class RunsModule
 /// <param name="Deployment">The key of the deployment it ran in (a named deployment's name, or <c>channel:&lt;channel id&gt;</c> for a channel's implicit deployment), or null for a run that had none.</param>
 /// <param name="Task">The task of the package it ran, or null for a run that had none.</param>
 public sealed record StoredRun(Guid Id, string Service, RunRecord Run, string? Package = null, string? PackageVersion = null, string? Channel = null, int? Attempt = null, string? Isolation = null, string? IsolationNote = null,
-    Guid? ParentRunId = null, string? Deployment = null, string? Task = null);
+    Guid? ParentRunId = null, string? Deployment = null, string? Task = null)
+{
+    /// <summary>
+    /// The job as a person reads it: a runner's task by its package, its channel's name when it ran and its name, with the deployment when it is a named one
+    /// (<see cref="TaskJobs.Label"/>); the job id of any other run.
+    /// </summary>
+    public string Label => Package is { } package && Channel is { } channel && Task is { } task ? TaskJobs.Label(package, channel, task, Deployment) : Run.JobId;
+
+    /// <summary>The named deployment the run ran in, or null for a channel's own deployment and a run that had none (<see cref="TaskJobs.NamedDeployment"/>).</summary>
+    public string? NamedDeployment => TaskJobs.NamedDeployment(Channel, Deployment);
+}
+
+/// <summary>
+/// The job id a runner's run of a task is recorded under, and how a person reads it. The job id holds the key of the deployment the task ran in, so two named deployments of one
+/// channel are two jobs (a failed-run alert, the health of a job, anything grouped by job id tells them apart).
+/// Design: docs/publishing.md#deployments-and-the-channel-id
+/// </summary>
+public static class TaskJobs
+{
+    /// <summary>The job id of a task's runs: <c>&lt;package&gt;/&lt;deployment key&gt;/&lt;task&gt;</c>, such as <c>orders/sales-eu/extract</c> or <c>orders/channel:0f3a…/extract</c>.</summary>
+    public static string JobId(string package, string deployment, string task) => $"{package}/{deployment}/{task}";
+
+    /// <summary>
+    /// A task's job as a person reads it: <c>orders/prod/extract</c> in the channel's own deployment, <c>orders/prod/extract in deployment sales-eu</c> in a named one.
+    /// <paramref name="deployment"/> is the deployment's key (or null); a key that is the channel's implicit deployment, or the channel's name (a state without deployments),
+    /// names no deployment.
+    /// </summary>
+    public static string Label(string package, string channel, string task, string? deployment) =>
+        NamedDeployment(channel, deployment) is { } named ? $"{package}/{channel}/{task} in deployment {named}" : $"{package}/{channel}/{task}";
+
+    /// <summary>
+    /// The name of the named deployment a deployment key is, or null when it is a channel's implicit deployment (<c>channel:&lt;channel id&gt;</c>), the channel's name (a state
+    /// without deployments) or null.
+    /// </summary>
+    public static string? NamedDeployment(string? channel, string? deployment) =>
+        deployment is null || deployment.StartsWith(DefinitionDeployments.ImplicitPrefix, StringComparison.Ordinal) || deployment == channel ? null : deployment;
+}
 
 /// <summary>The values of <c>runs.run.isolation</c>: how a runner ran a run of a package. The console and the audit show them as labels.</summary>
 public static class RunIsolation

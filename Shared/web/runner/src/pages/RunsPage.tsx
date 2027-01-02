@@ -11,12 +11,17 @@ import { RunLog } from './RunLog'
 import { RunUnits } from './RunUnits'
 import { RunRecordings } from './RunRecordings'
 
-function RunDetail({ run, onClose }: { run: RunRecord; onClose: () => void }) {
-  const rows: [string, string][] = [
-    ['Run', run.id], ['Package', `${run.package}${run.package_version === null ? '' : ` v${run.package_version}`}`], ['Channel', run.channel], ['Task', run.task], ['Attempt', String(run.attempt)], ['Started by run', run.parent_run ?? ''], ['Runs as', runIsolationText(run)],
+/** The rows of a run's detail, each a name and its value; a row whose value is empty is not shown. */
+export function runDetailRows(run: RunRecord): [string, string][] {
+  return [
+    ['Run', run.id], ['Package', `${run.package}${run.package_version === null ? '' : ` v${run.package_version}`}`], ['Channel', run.channel], ['Deployment', run.deployment ?? ''], ['Task', run.task], ['Attempt', String(run.attempt)], ['Started by run', run.parent_run ?? ''], ['Runs as', runIsolationText(run)],
     ['Outcome', outcomeText(run.outcome)], ['Started', when(run.started)], ['Finished', when(run.finished)], ['Took', took(run.started, run.finished)],
     ['Items processed', run.rows === null ? '' : String(run.rows)], ['First failed item', run.failed_item ?? ''],
   ]
+}
+
+function RunDetail({ run, onClose }: { run: RunRecord; onClose: () => void }) {
+  const rows = runDetailRows(run)
   return (
     <div className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
       <div className="modal" role="dialog" aria-modal="true" aria-label="Run detail" data-testid="runner-run-detail">
@@ -82,7 +87,7 @@ export function RunsPage() {
               <button key={run.id} type="button" className="grid-row" style={{ gridTemplateColumns: '1.4fr 0.6fr 1fr 0.5fr 1.4fr 1.5fr 0.8fr', gap: 14, textAlign: 'left', background: 'none', border: 0, width: '100%', cursor: 'pointer' }}
                 onClick={() => setOpen(run)} data-testid="runner-run" data-outcome={run.outcome}>
                 <span className="mono">{run.package}{run.package_version === null ? '' : ` v${run.package_version}`}</span>
-                <span>{run.channel}</span>
+                <span>{run.channel}{run.deployment ? <span className="hint" data-testid="runner-run-row-deployment"> {run.deployment}</span> : null}</span>
                 <span className="mono">{run.task}</span>
                 <span>{run.attempt}</span>
                 <span className={isBad(run.outcome) ? 'field-error' : undefined}>{outcomeText(run.outcome)}</span>

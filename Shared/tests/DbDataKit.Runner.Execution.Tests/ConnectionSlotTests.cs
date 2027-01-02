@@ -341,7 +341,7 @@ public sealed class ConnectionSlotTests : IDisposable
 
         string[] Vars(string channel)
         {
-            var run = Assert.Single(h.Runs.Read(new RunQuery("runner", $"{Package}/{channel}/run")));
+            var run = Assert.Single(h.Runs.Read(new RunQuery("runner", Package: $"{Package}", Channel: $"{channel}", Task: $"run")));
             return [.. h.Log(run.Id).Where(l => l.Message.StartsWith("var: ", StringComparison.Ordinal)).Select(l => l.Message[5..])];
         }
 
@@ -408,7 +408,7 @@ public sealed class ConnectionSlotTests : IDisposable
 
         string[] Vars(string channel)
         {
-            var run = Assert.Single(h.Runs.Read(new RunQuery("runner", $"{Package}/{channel}/run")));
+            var run = Assert.Single(h.Runs.Read(new RunQuery("runner", Package: $"{Package}", Channel: $"{channel}", Task: $"run")));
             return [.. h.Log(run.Id).Where(l => l.Message.StartsWith("var: ", StringComparison.Ordinal)).Select(l => l.Message[5..])];
         }
 
@@ -428,7 +428,7 @@ public sealed class ConnectionSlotTests : IDisposable
         scheduler.RunNow(new TaskRef(Package, "staging", "run"));
         await Settle(scheduler);
 
-        var run = Assert.Single(h.Runs.Read(new RunQuery("runner", $"{Package}/staging/run")));
+        var run = Assert.Single(h.Runs.Read(new RunQuery("runner", Package: $"{Package}", Channel: $"staging", Task: $"run")));
         Assert.Equal(RunOutcome.Failed, run.Run.Outcome);
         var message = run.Run.Failure!.Message;
         Assert.Contains("'src', 'dst'", message, StringComparison.Ordinal);

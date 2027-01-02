@@ -33,7 +33,7 @@ public sealed class SchedulerTests
         Assert.Empty(second.Enqueued);
         var request = Assert.Single(runner.Requests);
         Assert.Equal(("1", 1), (request.PackageVersion, request.Attempt));
-        var run = h.Runs.LastRun("pkg/prod/report")!;
+        var run = h.LastRun("report")!;
         Assert.Equal(RunOutcome.Succeeded, run.Run.Outcome);
         Assert.Equal((Package, "1", Channel, 1), (run.Package, run.PackageVersion, run.Channel, run.Attempt));
         Assert.Empty(h.Queue.ListInFlight(h.Owner()));
@@ -277,7 +277,7 @@ public sealed class SchedulerTests
         release.SetResult();
         await scheduler.WhenIdleAsync();
 
-        var runs = h.Runs.Read(new RunQuery(Service, "pkg/prod/job"));
+        var runs = h.Runs.Read(new RunQuery(Service, Package: "pkg", Channel: "prod", Task: "job"));
         Assert.Equal(RunOutcome.Succeeded, Assert.Single(runs).Run.Outcome);
         Assert.Empty(h.Queue.ListInFlight(h.Owner()));
     }
@@ -306,12 +306,12 @@ public sealed class SchedulerTests
         var inFlight = h.Queue.ListInFlight(h.Owner()).Single();
         Assert.Equal(WorkItemStatus.Running, inFlight.Item.Status);
         Assert.Equal(run, inFlight.Item.RunId);
-        Assert.Single(h.Runs.Read(new RunQuery(Service, "pkg/prod/job")));
+        Assert.Single(h.Runs.Read(new RunQuery(Service, Package: "pkg", Channel: "prod", Task: "job")));
 
         scheduler.SuspendHeartbeats = false;
         release.SetResult();
         await scheduler.WhenIdleAsync();
-        Assert.Equal(RunOutcome.Succeeded, Assert.Single(h.Runs.Read(new RunQuery(Service, "pkg/prod/job"))).Run.Outcome);
+        Assert.Equal(RunOutcome.Succeeded, Assert.Single(h.Runs.Read(new RunQuery(Service, Package: "pkg", Channel: "prod", Task: "job"))).Run.Outcome);
         Assert.Empty(h.Queue.ListInFlight(h.Owner()));
     }
 
@@ -356,7 +356,7 @@ public sealed class SchedulerTests
 
         Assert.Empty(h.Queue.ListInFlight(h.Owner()));                        // the late finish changed nothing: no retry was queued behind B's back
         Assert.Contains(a.Status().Problems, p => p.Message.Contains("lease", StringComparison.OrdinalIgnoreCase));
-        Assert.Single(h.Runs.Read(new RunQuery(Service, "pkg/prod/job", Outcome: RunOutcome.Succeeded)));
+        Assert.Single(h.Runs.Read(new RunQuery(Service, Package: "pkg", Channel: "prod", Task: "job", Outcome: RunOutcome.Succeeded)));
     }
 
     // ---- by hand
@@ -380,7 +380,7 @@ public sealed class SchedulerTests
         var request = Assert.Single(runner.Requests);
         Assert.Equal(id, request.RunId);
         Assert.Equal("eu", request.Inputs["region"]);
-        Assert.Single(h.Runs.Read(new RunQuery(Service, "pkg/prod/job")));
+        Assert.Single(h.Runs.Read(new RunQuery(Service, Package: "pkg", Channel: "prod", Task: "job")));
     }
 
     [Theory, MemberData(nameof(Engines))]
@@ -599,7 +599,7 @@ public sealed class SchedulerTests
         await Tick(scheduler);
 
         Assert.Empty(runner.Requests);
-        var run = h.Runs.LastRun("pkg/prod/job")!;
+        var run = h.LastRun("job")!;
         Assert.Equal(RunOutcome.Failed, run.Run.Outcome);
         Assert.Contains("not available", run.Run.Failure!.Message);
         Assert.Empty(h.Queue.ListInFlight(h.Owner()));
@@ -682,7 +682,7 @@ public sealed class SchedulerTests
         var item = Assert.Single(h.Queue.ListInFlight(h.Owner()));
         Assert.Equal(WorkItemStatus.Pending, item.Item.Status);           // unfinished work is released, not cancelled
         Assert.Null(item.ClaimedBy);
-        Assert.Equal(RunOutcome.Stopped, h.Runs.LastRun("pkg/prod/job")!.Run.Outcome);
+        Assert.Equal(RunOutcome.Stopped, h.LastRun("job")!.Run.Outcome);
     }
 
     /// <summary>Open work (28a, scheduler): a start that arrives while the previous run's lock is still held (between its item being finished and the lock being released) waits, and it must come back as the run the caller was given.</summary>
