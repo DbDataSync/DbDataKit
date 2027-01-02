@@ -74,7 +74,7 @@ Still open in this design:
 - Which entity holds an outside server's entries, and how search (`ReportCatalogKnowledge.MayRead`) moves to the same rules. REPORTCATALOGS-2 and -3 and
   TRUSTZONES-9 describe the snapshot today and change with that answer.
 
-When this design is built, these change with it: PUBLISHING-6 (it refuses a rules table no published Build model produces), `docs/serving-layer.md`
+When this design is built, these change with it: `docs/serving-layer.md`
 ("rules tables that a Build model builds"), `docs/ui-editors.md` (the access row), and `ModelAccessTarget`.
 
 ## Shared areas touched
