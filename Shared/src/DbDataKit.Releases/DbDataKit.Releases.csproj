@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>DbDataKit.Releases</PackageId>
+    <RootNamespace>DbDataKit.Releases</RootNamespace>
+    <Description>Releases of a workspace: the release file (release/1) that lists the projects a release includes, the service groups and connections a deployment must name, what it offers and, once cut, its version and what it needs.</Description>
+    <IsPackable>true</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\DbDataKit.Config.Yaml\DbDataKit.Config.Yaml.csproj" />
+  </ItemGroup>
+</Project>
