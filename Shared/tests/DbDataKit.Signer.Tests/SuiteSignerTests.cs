@@ -146,7 +146,7 @@ public sealed class SuiteSignerTests : IDisposable
         Assert.Contains("was revoked", await RefusedAsync(() => _client.RenewAsync(certificate, request, Prove(key, certificate, ProofCalls.Renew, request), Ct)));
 
         // a certificate another authority issued is not one of the signer's
-        using var stranger = new SuiteSigner(new MemorySecrets(), new MemorySecrets(), _folder + "-other", _clock);
+        using var stranger = new SuiteSigner(new MemorySecrets(), new MemorySecrets(), _folder + "-other", _clock, LocalSuiteIssuer.TestDomain);
         try
         {
             var otherClient = new SignerClient(new LocalSignerChannel(stranger));
@@ -192,6 +192,23 @@ public sealed class SuiteSignerTests : IDisposable
         // once its life is over the nonce leaves the records, and the proof is refused for its time
         _clock.Advance(PeerProof.NonceLife + TimeSpan.FromMinutes(1));
         Assert.Contains("check the peer's clock", await RefusedAsync(() => again.RenewAsync(host, request, proof, Ct)));
+    }
+
+    [Fact]
+    public async Task The_trust_domain_given_at_setup_is_written_into_the_root_and_kept_whatever_a_restart_is_given()
+    {
+        await _signer.EnsureAsync(Ct);
+        Assert.Equal(LocalSuiteIssuer.TestDomain, _signer.TrustDomain);
+        using var restarted = new SuiteSigner(_secrets, _secrets, _folder, _clock, "another.test");
+        await restarted.EnsureAsync(Ct);
+        Assert.Equal(LocalSuiteIssuer.TestDomain, restarted.TrustDomain);
+
+        // a signer given none makes one of its own
+        var secrets = new MemorySecrets();
+        using var made = new SuiteSigner(secrets, secrets, _folder + "-made", _clock);
+        await made.EnsureAsync(Ct);
+        Assert.Matches("^dbdatakit-[0-9a-f]{12}$", made.TrustDomain);
+        Assert.Throws<ArgumentException>(() => new SuiteSigner(secrets, secrets, _folder + "-bad", _clock, "Not A Domain"));
     }
 
     [Fact]
@@ -694,7 +711,7 @@ public sealed class SuiteSignerTests : IDisposable
         var socket = Path.Combine(folder, "signer.sock");
         Directory.CreateDirectory(folder);
         var secrets = new MemorySecrets();
-        using var other = new SuiteSigner(secrets, secrets, Path.Combine(folder, "records"), _clock);
+        using var other = new SuiteSigner(secrets, secrets, Path.Combine(folder, "records"), _clock, LocalSuiteIssuer.TestDomain);
         using var listener = new System.Net.Sockets.Socket(System.Net.Sockets.AddressFamily.Unix, System.Net.Sockets.SocketType.Stream, System.Net.Sockets.ProtocolType.Unspecified);
         listener.Bind(new System.Net.Sockets.UnixDomainSocketEndPoint(socket));
         listener.Listen();
