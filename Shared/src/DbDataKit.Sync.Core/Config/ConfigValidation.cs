@@ -453,6 +453,35 @@ public static class ConfigValidation
                 $"Table mapping '{mapping.Name}' has two sources named '{repeated.Key}'. Give each source its own name; a source with none is named after its connection.");
     }
 
+    /// <summary>
+    /// A mapping's <see cref="TableMappingConfig.OnMismatch"/> and its columns' defaults: a default is on a column of the source's own table that is not part of the key (a source that lacks a
+    /// key column cannot be matched on it), and the two target columns fed from one source column have the same default.
+    /// </summary>
+    public static void ValidateSourceMismatch(TableMappingConfig mapping)
+    {
+        SourceMismatch.ValidateValue(mapping);
+
+        var keys = (mapping.PrimaryKey.Count > 0 ? mapping.PrimaryKey : [.. mapping.SourceColumns.Where(c => c.IsPrimaryKey).Select(c => c.Name)])
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var column in mapping.ColumnMappings.Where(c => c.HasDefault))
+        {
+            var name = $"Table mapping '{mapping.Name}', column '{column.SourceColumn}'";
+            if (column.Default is not null && column.DefaultNull)
+                throw new ConfigValidationException($"{name} has both a default and defaultNull; keep one.");
+            if (column.Relationship is not null)
+                throw new ConfigValidationException($"{name} comes through the relationship '{column.Relationship}'; a default fills a column the source's own table lacks.");
+            if (keys.Contains(column.SourceColumn))
+                throw new ConfigValidationException($"{name} is part of the key, so it cannot have a default: a source that lacks it cannot be matched on it.");
+        }
+
+        var differing = mapping.ColumnMappings.Where(c => c.Relationship is null)
+            .GroupBy(c => c.SourceColumn, StringComparer.OrdinalIgnoreCase)
+            .FirstOrDefault(g => g.Select(c => (c.Default, c.DefaultNull)).Distinct().Count() > 1);
+        if (differing is not null)
+            throw new ConfigValidationException(
+                $"Table mapping '{mapping.Name}' maps the source column '{differing.Key}' to several target columns with different defaults; give them the same default.");
+    }
+
     public static void ValidateSources(TableMappingConfig mapping)
     {
         for (var i = 0; i < mapping.Sources.Count; i++)

@@ -714,7 +714,7 @@ public class MappingProvisioner(
             return Unsupported(ProvisioningActions.CreateTargetTable, targetDriver.DriverType);
 
         var (columns, identityWarnings) = ProvisioningColumnBuilder.Build(
-            ResolveDialect(sourceDriver), sourceColumns.WithKey(mapping.PrimaryKey), mapping.ColumnMappings);
+            ResolveDialect(sourceDriver), ProvisioningColumnBuilder.WithLacking(sourceColumns, mapping).WithKey(mapping.PrimaryKey), mapping.ColumnMappings);
 
         // Extended with whatever the configured writer needs beyond the mapped columns — a snapshot's
         // marker, an SCD Type 2 target's version key and validity range. The same list the create and

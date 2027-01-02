@@ -22,12 +22,12 @@ interface Props {
   querySource?: boolean
 }
 
-const COLUMNS = '1fr 22px 1fr 0.95fr 1.15fr 74px'
+const COLUMNS = '1fr 22px 1fr 0.95fr 1.15fr 1fr 74px'
 
 /**
  * Column Mapping: once both sides name a table, the target's columns, each fed from a source column, with the source column's type beside it and
  * a PK badge on the target. A transform is SQL in the source's dialect, run by the source engine, with `{{column}}` for the column itself (the
- * reference is spelled differently in each reader's statement).
+ * reference is spelled differently in each reader's statement). A default is the value (or NULL) a source whose table lacks the column gets.
  *
  * When the target does not exist yet its columns are the source's: provisioning builds the `CREATE TABLE` from the column mappings, so what is
  * listed here is what gets created. A target type nobody set is shown as the type the Workspace infers from the source column's
@@ -122,7 +122,7 @@ export function ColumnMappingEditor({ resolvedSource, target, mappings, onChange
       </div>
 
       <div className="grid-head" style={{ gridTemplateColumns: COLUMNS, gap: 0, height: 29 }}>
-        <span>Source column</span><span /><span>Target column</span><span>Target type</span><span>Transform</span><span />
+        <span>Source column</span><span /><span>Target column</span><span>Target type</span><span>Transform</span><span>Default</span><span />
       </div>
 
       {mappings.map((m, i) => (
@@ -170,6 +170,9 @@ export function ColumnMappingEditor({ resolvedSource, target, mappings, onChange
           <span style={{ minWidth: 0 }}>
             <EditableValue value={m.transform ?? null} placeholder="none" label={`${m.targetColumn} transform`} onChange={(next) => updateRow(i, { transform: next })} monospace testId={`column-mapping-transform-${m.targetColumn}`} />
           </span>
+          <span className="row" style={{ gap: 6, minWidth: 0 }}>
+            <DefaultCell mapping={m} index={i} onChange={(patch) => updateRow(i, patch)} />
+          </span>
           <button type="button" className="btn-link quiet" style={{ justifySelf: 'end' }} onClick={() => onChange(mappings.filter((_, index) => index !== i))} data-testid={`column-mapping-remove-${i}`}>
             Remove
           </button>
@@ -198,5 +201,26 @@ export function ColumnMappingEditor({ resolvedSource, target, mappings, onChange
         {addProblem && <span className="hint" data-testid="add-target-column-problem" style={{ color: 'var(--danger-ink)' }}>{addProblem}</span>}
       </div>
     </div>
+  )
+}
+
+/**
+ * A column's default for a source that lacks it: a value read as the target column's type, or NULL. A column through a relationship takes none,
+ * and the server refuses one on a column of the key.
+ */
+export function DefaultCell({ mapping, index, onChange }: { mapping: ColumnMapping; index: number; onChange: (patch: Partial<ColumnMapping>) => void }) {
+  if (mapping.relationship) return <span className="faint">—</span>
+  return (
+    <>
+      {mapping.defaultNull
+        ? <span className="faint" data-testid={`column-mapping-default-${index}`}>NULL</span>
+        : <EditableValue value={mapping.default ?? null} placeholder="none" label={`${mapping.targetColumn} default`} monospace testId={`column-mapping-default-${index}`}
+            onChange={(next) => onChange({ default: next ?? undefined })} />}
+      <label className="row faint" style={{ gap: 3 }}>
+        <input type="checkbox" checked={!!mapping.defaultNull} data-testid={`column-mapping-default-null-${index}`}
+          onChange={(e) => onChange(e.target.checked ? { defaultNull: true, default: undefined } : { defaultNull: undefined })} />
+        NULL
+      </label>
+    </>
   )
 }

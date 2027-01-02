@@ -433,6 +433,47 @@ In the Workspace's sync project, the mapping's **Sources** card lists the source
 source** copies the last source's schema and table for the next database. The first source is edited in the source side above the card. The
 Runner's `preview` and `try-strategy` tasks read the first source; their `source` input names another one.
 
+## A source that does not match
+
+Databases that hold the same table are not always at the same version: one shop may lack a column the others have, or the whole table. A source
+does not match its mapping when its table is not there (or the login cannot see it), or when the table lacks a mapped column that has no default.
+Columns that come through a relationship are on another table and are not part of this check, and neither is a source that is a query.
+
+The mapping's `onMismatch` says what happens, and a column's `default` or `defaultNull` fills a column a source lacks:
+
+```yaml
+onMismatch: skip            # fail (the default) or skip
+columnMappings:
+  - { sourceColumn: id, targetColumn: id }
+  - { sourceColumn: amount, targetColumn: amount }
+  - { sourceColumn: region, targetColumn: region, default: "unknown" }
+  - { sourceColumn: note, targetColumn: note, defaultNull: true }
+```
+
+With this mapping, a shop whose `orders` table has no `region` or `note` is loaded with `unknown` in `region` and NULL in `note`. A shop whose table
+has no `amount` is left out, with a warning that names it, and the other shops are loaded.
+
+- `onMismatch: fail` stops the run at the source that does not match, naming the source, the table and the columns, such as `the source
+  'store_west' does not match: pos.orders_w lacks the column 'amount'`. The sources listed before it have already run; the ones after it are not
+  read.
+- `onMismatch: skip` leaves that source out of the run with a warning. Its position and the rows already in the target stay as they are, so a
+  source that is corrected carries on from where it was.
+- A `default` is a value, not SQL, and is read as the target column's type: `"0"` for a number, `"2024-01-31"` for a date. `defaultNull: true`
+  writes NULL, and the target column must allow it. A default is used only for a source that lacks the column, never for a NULL the source holds.
+- A column of the key takes no default: a source that lacks it cannot be matched on it. Two target columns fed from one source column have the
+  same default.
+- A new target declares a filled column from the mapping's column cache, whichever source is read first. A column the cache does not have needs a
+  `targetType`.
+
+The set's preflight and each run both check the sources. The preflight reads every source and reports one that does not match as an error (`fail`)
+or a warning (`skip`), and reports a default that is not a value of its column's type. A run reads a source's columns once, before it first reads
+that source, and keeps the answer until the run ends, so a column added while a continuous replication runs is read from the next run on. A source
+that stops a run is looked at again at the next pass. A load queued for a mapping of one source that has no source column fails on a source that
+does not match, even with `skip`, because its position waits for the rows.
+
+The mapping's page in the Workspace sets `onMismatch` on the **Sources** card and each column's default in the column mappings. A verification check
+that names a filled column fails on a source that lacks it.
+
 ## Verification
 
 A **Verification** run compares a mapping's source and target using one or more checks — `RowCount`,
