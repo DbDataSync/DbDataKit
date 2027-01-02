@@ -19,7 +19,7 @@ It is a section of each server's settings file: `server.yaml` of Store, Runner, 
 
 | What | Name | Labels |
 | --- | --- | --- |
-| A request: one span per call, named `METHOD route-template` (`POST /api/v1/projects/{id}/commands/{tool}`), and a counter and a duration histogram | `dbdatakit.http.server.requests`, `dbdatakit.http.server.duration` | `http.request.method`, `http.route` (the template, never the path or the query string), `http.response.status_code`, `dbdatakit.product` |
+| A request: one span per call, named `METHOD route-template` (`POST /api/v1/workspaces/{workspace}/drafts/{draft}/push`), and a counter and a duration histogram | `dbdatakit.http.server.requests`, `dbdatakit.http.server.duration` | `http.request.method`, `http.route` (the template, never the path or the query string), `http.response.status_code`, `dbdatakit.product` |
 | A run (a Sync run seen by the server, a Build scheduled run, a Runner task): a counter when it starts, a counter and a duration when it ends, and a span for the ones the host runs itself | `dbdatakit.run.starts`, `dbdatakit.runs`, `dbdatakit.run.duration` | `dbdatakit.product`, `dbdatakit.run.kind`, `dbdatakit.outcome` (`succeeded`, `failed`, `cancelled`) |
 | A task the runner starts | `dbdatakit.runner.task_starts` | `dbdatakit.product`, `dbdatakit.name` (the task's name) |
 | A state command (every statement a server sends to its state database) | `dbdatakit.state.commands` | `statement` (the **name**: the module and the verb, `runs.select`), `engine` |
