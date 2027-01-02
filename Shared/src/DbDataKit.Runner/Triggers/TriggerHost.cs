@@ -29,14 +29,17 @@ public sealed record TriggerEnqueueResult(TriggerEnqueueOutcome Outcome, Guid? R
 /// <summary>Another runner claimed the event first (its cursor move or ledger note got there before ours): this one does nothing about it.</summary>
 public sealed class TriggerClaimLostException() : Exception("Another runner claimed this event first.");
 
+/// <summary>A task the scheduler serves: its projection row, kept under its deployment's key, and its reference, which names its channel as it is called now.</summary>
+public sealed record ServedTask(TaskProjection Row, TaskRef Task);
+
 /// <summary>
 /// What the trigger engine needs of the scheduler it is part of: the rows it serves, whether a task is paused, and the one way to queue work. <see cref="Scheduler.RunnerScheduler"/> implements it, so a triggered item is
 /// queued exactly as a scheduled or a manual one is (same payload, same resource limit, same run lock, same lease).
 /// </summary>
 public interface ITriggerHost
 {
-    /// <summary>The projection rows of the served channels whose name and schedule and limits read (a broken row is the scheduler's to report).</summary>
-    IReadOnlyList<TaskProjection> ServedRows();
+    /// <summary>The projection rows of the served deployments whose name and schedule and limits read, each with its task (a broken row is the scheduler's to report).</summary>
+    IReadOnlyList<ServedTask> ServedRows();
 
     bool IsPaused(TaskRef task);
 

@@ -1,4 +1,5 @@
 using System.Net;
+using DbDataKit.Runner;
 using DbDataKit.Runner.Client;
 using DbDataKit.Scheduling;
 using DbDataKit.State;
@@ -20,7 +21,7 @@ public sealed class TaskWorkAndCheckpointApiTests
         await using var h = new RunnerHarness();
         h.Install(SamplePackage.Task("ok"));
         await h.StartAsync();
-        var progress = new ProgressStore(h.State, new ProgressKey("sample", "dev", "ok"));
+        var progress = new ProgressStore(h.State, TaskDeployments.ProgressKeyOf(h.State, new TaskRef("sample", "dev", "ok")));
         var at = new DateTimeOffset(2026, 11, 9, 11, 30, 0, TimeSpan.Zero);
         Assert.True(progress.Advance("watermark", new Dictionary<string, ProgressValue>
         {
@@ -48,14 +49,14 @@ public sealed class TaskWorkAndCheckpointApiTests
         var (status, body) = await h.CallAsync(HttpMethod.Post, Base + "/work", ServerRole.Operator, new { kind = "Request", subject = "orders", part = "r1", payload = "{\"kind\":\"Verification\"}" });
 
         Assert.Equal(HttpStatusCode.Accepted, status);
-        var items = new ModuleWorkQueueStore(h.State, "runner.work").ListAll("sample/dev/ok");
+        var items = new ModuleWorkQueueStore(h.State, "runner.work").ListAll(TaskDeployments.WorkOwner(h.State, new TaskRef("sample", "dev", "ok")));
         var item = Assert.Single(items);
         Assert.Equal(("Request", "orders", "r1", "{\"kind\":\"Verification\"}", WorkItemStatus.Pending), (item.Kind, item.Subject, item.Part, item.PayloadJson, item.Status));
         Assert.Equal(item.RunId.ToString(), (string)body!["run_id"]!);
         Assert.Equal(HttpStatusCode.Forbidden, (await h.CallAsync(HttpMethod.Post, Base + "/work", ServerRole.Viewer, new { kind = "Request", subject = "orders" })).Status);
         Assert.Equal(HttpStatusCode.BadRequest, (await h.CallAsync(HttpMethod.Post, Base + "/work", ServerRole.Operator, new { kind = "Request" })).Status);
         Assert.Equal(HttpStatusCode.BadRequest, (await h.CallAsync(HttpMethod.Post, "/api/v1/tasks/Sample/dev/ok/work", ServerRole.Operator, new { kind = "Request", subject = "x" })).Status);
-        Assert.Single(new ModuleWorkQueueStore(h.State, "runner.work").ListAll("sample/dev/ok"));
+        Assert.Single(new ModuleWorkQueueStore(h.State, "runner.work").ListAll(TaskDeployments.WorkOwner(h.State, new TaskRef("sample", "dev", "ok"))));
     }
 
     [Fact]
@@ -64,7 +65,7 @@ public sealed class TaskWorkAndCheckpointApiTests
         await using var h = new RunnerHarness();
         h.Install(SamplePackage.Task("ok"));
         await h.StartAsync();
-        new ProgressStore(h.State, new ProgressKey("sample", "dev", "ok")).Advance("watermark", new Dictionary<string, ProgressValue> { ["position"] = ProgressValue.OfText("17") }, 0, itemKey: "k1");
+        new ProgressStore(h.State, TaskDeployments.ProgressKeyOf(h.State, new TaskRef("sample", "dev", "ok"))).Advance("watermark", new Dictionary<string, ProgressValue> { ["position"] = ProgressValue.OfText("17") }, 0, itemKey: "k1");
         var directory = Directory.CreateTempSubdirectory("dbdr-work-client-").FullName;
         try
         {
@@ -76,7 +77,7 @@ public sealed class TaskWorkAndCheckpointApiTests
 
             var one = Assert.Single(items);
             Assert.Equal(("k1", "17"), (one.Key, one.Parts["position"]));
-            Assert.Equal("r2", Assert.Single(new ModuleWorkQueueStore(h.State, "runner.work").ListAll("sample/dev/ok")).Part);
+            Assert.Equal("r2", Assert.Single(new ModuleWorkQueueStore(h.State, "runner.work").ListAll(TaskDeployments.WorkOwner(h.State, new TaskRef("sample", "dev", "ok")))).Part);
         }
         finally
         {

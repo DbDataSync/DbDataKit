@@ -36,7 +36,7 @@ internal static class RunnerOperatorApi
         {
             if (!RunnerApi.ParseTask(package, channel, task, out var reference, out var bad)) return bad!;
             if (deny(context, ServerRole.Operator, null, null) is { } denied) return denied;
-            var steps = new StepStore(state, new ProgressKey(package, channel, task)).ListInDoubt();
+            var steps = new StepStore(state, TaskDeployments.FindProgressKeyOf(state, reference!)).ListInDoubt();
             return Results.Json(new JsonObject
             {
                 ["task"] = reference!.ToString(),
@@ -83,7 +83,7 @@ internal static class RunnerOperatorApi
             if (deny(context, ServerRole.Operator, null, null) is { } denied) return denied;
             var status = context.Request.Query["status"].Count == 0 ? DeadLetter.Open : context.Request.Query["status"][0]!;
             if (status is not (DeadLetter.Open or DeadLetter.Replayed or DeadLetter.Discarded)) return Results.BadRequest(new { error = "status is open, replayed or discarded." });
-            var letters = new ProgressStore(state, new ProgressKey(package, channel, task)).DeadLetters(status);
+            var letters = new ProgressStore(state, TaskDeployments.FindProgressKeyOf(state, reference!)).DeadLetters(status);
             return Results.Json(new JsonObject
             {
                 ["task"] = reference!.ToString(), ["status"] = status,
@@ -171,10 +171,11 @@ internal static class RunnerOperatorApi
     private static Found? ChainOf(StateDatabase state, Guid runId)
     {
         if (new RunStore(state, RunnerNames.EngineService).Get(runId) is not { } run || run.Service != RunnerNames.EngineService) return null;
-        if (!TaskRef.TryParse(run.Run.JobId, out var task)) return null;
+        if (run.Package is not { } package || run.Deployment is not { } deployment || run.Task is not { } name) return null;
         if (new ModuleWorkQueueStore(state, RunnerNames.EngineService).FindByRun(runId) is not { } item) return null;
         if (WorkPayload.TryParse(item.PayloadJson, out _) is not { } payload) return null;
-        return new Found(new ProgressKey(task.Package, task.Channel, task.Task), payload.Chain, task.ToString());
+        var task = TaskDeployments.TaskOf(state, package, deployment, name);
+        return new Found(new ProgressKey(package, deployment, name), payload.Chain, task?.ToString() ?? run.Run.JobId);
     }
 
     private static async Task<(JsonObject? Body, string? Problem)> ReadObject(HttpContext context)

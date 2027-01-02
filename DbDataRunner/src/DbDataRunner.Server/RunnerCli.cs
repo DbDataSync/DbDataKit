@@ -348,7 +348,10 @@ public static class RunnerCli
         }
 
         var state = OpenState(parsed, environment);
-        var runs = new RunStore(state, RunnerState.EngineService).Read(new RunQuery(RunnerState.EngineService, task is null ? null : $"{package}/{channel}/{task}", outcome, Limit: limit, Package: package, Channel: channel));
+        var filter = task is null
+            ? new RunQuery(RunnerState.EngineService, Package: package, Channel: channel)
+            : TaskDeployments.RunsOf(state, new TaskRef(package!, channel!, task), RunnerState.EngineService);
+        var runs = new RunStore(state, RunnerState.EngineService).Read(filter with { Outcome = outcome, Limit = limit });
         if (runs.Count == 0) await context.Out.WriteLineAsync("No run yet.");
         foreach (var run in runs)
         {
@@ -361,7 +364,7 @@ public static class RunnerCli
             ["id"] = r.Id.ToString(),
             ["package"] = r.Package,
             ["channel"] = r.Channel,
-            ["task"] = TaskRef.TryParse(r.Run.JobId, out var reference) ? reference.Task : r.Run.JobId,
+            ["task"] = r.Task ?? (TaskRef.TryParse(r.Run.JobId, out var reference) ? reference.Task : r.Run.JobId),
             ["version"] = r.PackageVersion,
             ["attempt"] = r.Attempt,
             ["outcome"] = RunOutcomeNames.Of(r.Run.Outcome),

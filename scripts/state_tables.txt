@@ -31,10 +31,10 @@ Shared/src/DbDataKit.State/Tracking/TrackingModule.cs tracking_divergence derive
 Shared/src/DbDataKit.State/Runner/RunnerModule.cs instance environment a live runner and its lease
 Shared/src/DbDataKit.State/Runner/RunnerModule.cs instance_label derived the labels of each live instance: the administrator's are a copy of the labels runner.yaml gives its machine, made again at each heartbeat; the reported ones are what the runner says about itself
 Shared/src/DbDataKit.State/Runner/RunnerModule.cs capability environment what a runner reports about its machine
-Shared/src/DbDataKit.State/Runner/RunnerModule.cs task_projection derived the tasks of the versions each channel serves
-Shared/src/DbDataKit.State/Runner/RunnerModule.cs trigger_state ephemeral when a trigger last fired and its cursor
+Shared/src/DbDataKit.State/Runner/RunnerModule.cs task_projection derived the tasks of the versions each deployment serves, by the deployment's key
+Shared/src/DbDataKit.State/Runner/RunnerModule.cs trigger_state ephemeral when a trigger of a task in a deployment last fired and its cursor
 Shared/src/DbDataKit.State/Runner/RunnerModule.cs connection_copy derived the Runner's copies of the console's connections, secret references only
-Shared/src/DbDataKit.State/Runner/RunnerModule.cs task_lineage history what a task reported it read and wrote
+Shared/src/DbDataKit.State/Runner/RunnerModule.cs task_lineage history what a task in a deployment reported it read and wrote
 Shared/src/DbDataKit.State/Workspace/WorkspaceModule.cs project content a project of the Workspace
 Shared/src/DbDataKit.State/Workspace/WorkspaceModule.cs workspace content a git workspace of a project
 Shared/src/DbDataKit.State/Workspace/WorkspaceModule.cs workspace_event history what was done in a workspace
@@ -99,14 +99,14 @@ Shared/src/DbDataKit.State/Delivery/DeliveryModule.cs attempt history a try to s
 Shared/src/DbDataKit.State/Delivery/DeliveryModule.cs subscription content a person's subscription to a report or a view
 Shared/src/DbDataKit.State/Delivery/DeliveryModule.cs subscription_run history a run of a subscription
 Shared/src/DbDataKit.State/Delivery/DeliveryModule.cs alert_state ephemeral what was last sent for each source
-Shared/src/DbDataKit.State/Runs/RunStore.cs run history a run of a task
+Shared/src/DbDataKit.State/Runs/RunStore.cs run history a run of a task, with the deployment it ran in
 Shared/src/DbDataKit.State/Runs/RunStore.cs run_log history the log of a run
 Shared/src/DbDataKit.State/Runs/RunStore.cs run_failure history the detail of a failure of a run (the exception chain, the engine message, redacted), read by an administrator by its id
 Shared/src/DbDataKit.State/Audit/AuditLog.cs entry history an audit record
-Shared/src/DbDataKit.State/Progress/ProgressModule.cs checkpoint_head ephemeral a task's checkpoint
+Shared/src/DbDataKit.State/Progress/ProgressModule.cs checkpoint_head ephemeral the checkpoint of a task in a deployment
 Shared/src/DbDataKit.State/Progress/ProgressModule.cs checkpoint_part ephemeral a part of a checkpoint
 Shared/src/DbDataKit.State/Progress/ProgressModule.cs checkpoint_history history the earlier values of a checkpoint
-Shared/src/DbDataKit.State/Progress/ProgressModule.cs state_value ephemeral a value a task keeps between runs
+Shared/src/DbDataKit.State/Progress/ProgressModule.cs state_value ephemeral a value a task keeps between runs, in a deployment
 Shared/src/DbDataKit.State/Progress/ProgressModule.cs file_ledger history the files a task has processed
 Shared/src/DbDataKit.State/Progress/ProgressModule.cs idempotency_key ephemeral a key that keeps a step from running twice
 Shared/src/DbDataKit.State/Progress/ProgressModule.cs dead_letter history an item a task could not process

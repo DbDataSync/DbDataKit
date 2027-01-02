@@ -38,12 +38,12 @@ public sealed class WebhookReceiver(StateDatabase database, TriggerEngine? engin
     public IReadOnlyList<TaskRef> Subscribers(string package, string channel, string source)
     {
         var tasks = new List<TaskRef>();
-        foreach (var row in _projections.ListByChannel(channel, package))
+        foreach (var row in _projections.ListByDeployment(TaskDeployments.FindKeyOfChannel(database, channel), package))
         {
             IReadOnlyList<TaskTrigger> triggers;
             try { triggers = ProjectionDocuments.ParseTriggers(row.Triggers); }
             catch (FormatException) { continue; }    // the scheduler reports a row it cannot read
-            if (triggers.Any(t => t.Kind == TriggerKind.Webhook && t.Source == source)) tasks.Add(new TaskRef(row.Package, row.Channel, row.Task));
+            if (triggers.Any(t => t.Kind == TriggerKind.Webhook && t.Source == source)) tasks.Add(new TaskRef(row.Package, channel, row.Task));
         }
 
         return tasks;
@@ -84,7 +84,7 @@ public sealed class WebhookReceiver(StateDatabase database, TriggerEngine? engin
                 writer.Complete();
             }
 
-            var progress = new ProgressStore(database, new ProgressKey(task.Package, task.Channel, task.Task));
+            var progress = new ProgressStore(database, TaskDeployments.ProgressKeyOf(database, task));
             var signatureOk = signatureHolds;
             // a refused body is stored already set aside, in the one insert: stored as waiting first, the trigger engine's tick could queue a run for it
             progress.Receive(source, signatureOk, id, payloadId, signatureOk ? null : ProgressStore.RefusedBySignature);
@@ -100,7 +100,7 @@ public sealed class WebhookReceiver(StateDatabase database, TriggerEngine? engin
     {
         var sha = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(body));
         var since = database.Time.GetUtcNow() - ReplayWindow;
-        var progress = new ProgressStore(database, new ProgressKey(task.Package, task.Channel, task.Task));
+        var progress = new ProgressStore(database, TaskDeployments.ProgressKeyOf(database, task));
         foreach (var record in progress.InboxRecords(ReplayLookback))
         {
             if (record.ReceivedAt < since || !record.SignatureOk || record.BodyPayload is not { } payload || !string.Equals(record.Source, source, StringComparison.Ordinal)) continue;

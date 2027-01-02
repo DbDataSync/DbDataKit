@@ -15,7 +15,7 @@ public sealed record DefinitionDeployment(string Name, string Lifecycle, string 
 /// <summary>
 /// The channels and deployments of a group on the <c>definitions</c> module. Every table of the module that says where a version is served names a deployment; a deployment names its
 /// lifecycle and its channel by the channel's stable id, and the channel's name is a label of that id. A channel cannot be renamed: the console refuses a save of the
-/// channels list that leaves one out and adds another, because other modules still key their records by the channel's name.
+/// channels list that leaves one out and adds another, because other modules key their records by the channel's name.
 /// <para>
 /// A publish, switch or read that names a channel (the routes of today) goes to that channel's <b>implicit deployment</b>, one per channel, made the first time something is written
 /// under the channel. A named deployment is registered with <see cref="Register"/> and served through <see cref="DefinitionPublisher.Deployment"/>.
@@ -29,8 +29,11 @@ public sealed class DefinitionDeployments(StateDatabase database)
     /// <summary>The place of an event that belongs to no deployment (an approval of a version).</summary>
     public const string NoDeployment = "-";
 
-    /// <summary>The first characters of an implicit deployment's key, followed by the channel's id. A named deployment and a storage key never start with them.</summary>
-    internal const string ImplicitPrefix = "channel:";
+    /// <summary>
+    /// The first characters of an implicit deployment's key, followed by the channel's id. A named deployment and a storage key never start with them, and no deployment's key is
+    /// the prefix alone, so a read that names a channel the group never held anything under can look under it and find nothing.
+    /// </summary>
+    public const string ImplicitPrefix = "channel:";
 
     /// <summary>Every channel the group has held something under, by lifecycle and name.</summary>
     public IReadOnlyList<DefinitionChannel> Channels() =>
@@ -85,6 +88,40 @@ public sealed class DefinitionDeployments(StateDatabase database)
             return new DefinitionDeployment(deployment, lifecycle, channelId, channel, false);
         });
     }
+
+    /// <summary>
+    /// The key the implicit deployment of <paramref name="channel"/> is kept under (<c>channel:&lt;channel id&gt;</c>), made with the channel's id when the group has none yet.
+    /// What another module keeps by deployment (a Runner's runs, progress and triggers) uses this key, so it names the channel by its id.
+    /// </summary>
+    public string ImplicitKeyOf(string channel, string lifecycle = ReleaseChannelList.DefaultLifecycle)
+    {
+        if (ReleaseChannelNames.ChannelNameProblem(channel) is { } bad) throw new ArgumentException(bad, nameof(channel));
+        var now = database.Time.GetUtcNow();
+        return database.Retry(() =>
+        {
+            using var connection = database.OpenConnection();
+            using var transaction = connection.BeginTransaction();
+            var key = EnsureImplicit(database, connection, transaction, channel, now, lifecycle);
+            transaction.Commit();
+            return key;
+        });
+    }
+
+    /// <summary>The key of the implicit deployment of <paramref name="channel"/>; null when the group has never held anything under the channel (nothing is made).</summary>
+    public string? FindImplicitKeyOf(string channel, string lifecycle = ReleaseChannelList.DefaultLifecycle) =>
+        database.Retry(() =>
+        {
+            using var connection = database.OpenConnection();
+            return FindImplicit(database, connection, null, channel, lifecycle);
+        });
+
+    /// <summary>The deployment <paramref name="key"/> names, implicit or named, with its channel's name now; null when the group has no deployment under that key.</summary>
+    public DefinitionDeployment? OfKey(string key) =>
+        database.Retry(() =>
+        {
+            using var connection = database.OpenConnection();
+            return ReadAll(database, connection, null).GetValueOrDefault(key);
+        });
 
     /// <summary>Refuses a name a deployment cannot have in the store: one that is not a channel-shaped key (it would collide with a storage key or an implicit deployment).</summary>
     internal static void CheckName(string deployment, string parameter)

@@ -29,6 +29,12 @@ public sealed record WorkPayload
     /// <summary>The task as <c>package/channel/task</c> (<see cref="TaskRef"/>).</summary>
     public required string Task { get; init; }
 
+    /// <summary>The named deployment the task runs in (<see cref="TaskRef.Deployment"/>); null (left out of the stored payload) for the channel's implicit deployment.</summary>
+    public string? Deployment { get; init; }
+
+    /// <summary>The task the payload names, in its deployment.</summary>
+    public TaskRef TaskOf() => TaskRef.Parse(Task) with { Deployment = Deployment };
+
     /// <summary>The version to run (text, as the projection names it).</summary>
     public required string Version { get; init; }
 

@@ -91,10 +91,27 @@ stable id, made the first time the group holds anything under the channel. The f
   follows the rule for channel names. Two deployments on one group, say `sales-dw-eu` and `sales-dw-us` in `prod`, each serve their own version of
   `sales-dw`. The channel routes do not list a named deployment's definitions, holds or status, so a screen that reads a channel sees only the
   channel's own deployment. A publish to a deployment the group has not registered is refused, naming it.
-- **A channel cannot be renamed.** The records of a Runner's tasks (their schedules, triggers, owners, decisions and lineage), the progress of a
-  task (its checkpoints and positions), the knowledge and agents tables and a Gateway's app instances currently name a channel by its name. A new name
-  would stop the tasks' schedules, reset their triggers and make each task read its sources again from the start, so the console refuses a save
-  of the channels list that renames a channel ([The lifecycle](#the-lifecycle), "A channel cannot be renamed").
+- **A channel cannot be renamed.** The `definitions` module and a Runner's task records follow a channel by its id, but the knowledge and agents
+  tables, a Gateway's app instances and the progress of a stand-alone run currently name a channel by its name, so a new name would leave them
+  under the old one. The console refuses a save of the channels list that renames a channel ([The lifecycle](#the-lifecycle), "A channel cannot
+  be renamed").
+- **What a Runner keeps by deployment.** A Runner keeps a task's records under its deployment's key: the deployment's name for a named
+  deployment, `channel:<channel id>` for a channel's implicit one (`TaskDeployments` in `DbDataKit.Runner.Abstractions`). That covers the task
+  projection the scheduler reads, the trigger cursors, the queued runs, a schedule's position and a pause (their owner is
+  `<package>/<deployment key>`), the items a run claims from its own queue, the progress (checkpoints, state values, idempotency keys, inboxes,
+  dead letters, step and unit results) and the task lineage. A run record carries the deployment key and the task, and keeps the channel's name
+  at the time it ran as a label, so a task's run history is read by deployment and a run list filtered by channel reads the name. The run that
+  started a run (`parent_run_id`) stays on the run record. A Runner serves, for each channel in its `runner.yaml`, the channel's implicit
+  deployment and every named deployment registered in it: with `sales-eu` and `sales-us` in `prod`, the task `refresh` of one package runs in
+  both, each with its own checkpoint, run history and pause. The
+  routes that name a task by its channel (`/api/v1/tasks/{package}/{channel}/{task}/...`) read and write the channel's implicit deployment. A
+  stand-alone run with no `definitions` module (a Sync or Build command line, the job simulator) keeps its progress under the channel's name.
+- **A Runner kept by channel name.** A Runner's progress, task projection, trigger cursors and task lineage from a release that kept them by
+  channel name are not converted. The modules `runner_progress` and `runner` drop those tables and start empty, and the Runner logs a warning at
+  start naming each module: every task starts with no checkpoint (check its first run, or set or rewind the checkpoint on the task's page), no
+  task is scheduled until its version is activated again, and each trigger starts from the runs that end after that. Runs queued, schedules'
+  positions and pauses kept under the old owner `<package>/<channel>` are no longer read: pause a task again where it should stay paused. The run
+  history stays; a run recorded before has no deployment and shows in the channel's run list but not in a task's history.
 - **Storage keys.** A Gateway's app instances and an app's stored values keep their own keys (`~` and the key), and an approval of trusted code
   belongs to no deployment; those pass through as they are, with no channel id.
 - **A group kept by channel name.** A group's state from a release that kept the definitions module by channel name is not converted. The

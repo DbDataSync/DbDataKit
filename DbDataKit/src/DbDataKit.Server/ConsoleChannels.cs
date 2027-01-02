@@ -40,7 +40,7 @@ public sealed record ChannelsShown(
 /// naming it, and saving the Channels page writes the lifecycle and deletes it.
 /// </para>
 /// <para>
-/// A channel cannot be renamed: the Runner's and the Gateway's stored records (task state, progress, app instances) name a channel by its name. A save that leaves out a
+/// A channel cannot be renamed: the knowledge and agents tables and a Gateway's app instances name a channel by its name. A save that leaves out a
 /// channel of the list as it is now and adds one the list does not hold is refused as a rename (<see cref="RenameRefusal"/>); a save that only adds, or only leaves out, goes on.
 /// A save that leaves out a channel waits for the person's confirmation: what the Gateways and Runners hold under that name stays under it (<see cref="LeavingWarning"/>).
 /// A save is refused, naming the group and the channel, when a Runner group serves a channel the new list leaves out (the <c>channels</c> of its

@@ -10,11 +10,11 @@ using Microsoft.Extensions.Logging;
 namespace DbDataKit.Runner.Scheduler;
 
 /// <summary>
-/// The runner's scheduler loop (plan 28a R09, decisions DR7, DR8, DR9, DR11). One loop reads the <c>task_projection</c> rows of the channels it serves (and nothing else: no manifest is parsed to decide when a task is due), asks the shared
+/// The runner's scheduler loop (plan 28a R09, decisions DR7, DR8, DR9, DR11). One loop reads the <c>task_projection</c> rows of the deployments of the channels it serves (each channel's implicit deployment and the named deployments in it) (and nothing else: no manifest is parsed to decide when a task is due), asks the shared
 /// <see cref="ScheduleEvaluator"/> whether each task is due against its <c>job_state</c>, honours <c>job_pause</c>, and puts a work item on the shared queue; it claims items with a lease, runs each through the <see cref="ITaskRunner"/> (the R06
 /// executor) from a materialized, hash-verified copy of its version, renews the lease while the task runs and finishes the item with the status <see cref="TaskEndMapping.WorkItemStatusOf"/> gives.
 /// <list type="bullet">
-/// <item><b>An item</b> is owner <c>package/channel</c>, kind <c>task</c>, subject the task's name, resource <c>package:&lt;package&gt;</c> with the manifest's <c>concurrency</c> as its limit (none: no resource), payload a <see cref="WorkPayload"/>.
+/// <item><b>An item</b> is owner <c>package/&lt;deployment key&gt;</c> (<see cref="TaskDeployments.SchedulerOwner"/>: a task's queued runs, its schedule's state and its pause are kept with its deployment), kind <c>task</c>, subject the task's name, resource <c>package:&lt;package&gt;</c> with the manifest's <c>concurrency</c> as its limit (none: no resource), payload a <see cref="WorkPayload"/>.
 /// The queue holds one item of a task at a time, so a task never overlaps itself; a manifest's <c>allow_overlap</c> gives each item a part of its own. A run lock (<c>run_lock</c>) on the same name guards a start that did not come through the queue.</item>
 /// <item><b>A broken projection row</b> (schedule or limits that do not read, a name that breaks the rule, labels that are not an array) is skipped and reported in <see cref="Status"/> and the log; the other rows run (DR11).</item>
 /// <item><b>The lease.</b> A running item is renewed every <see cref="RunnerSchedulerOptions.Heartbeat"/> (30 s) and held for <see cref="RunnerSchedulerOptions.Lease"/> (90 s); a loop that stops renewing loses the item to another loop's
@@ -191,7 +191,7 @@ public sealed partial class RunnerScheduler : IDisposable
             foreach (var task in served)
             {
                 ct.ThrowIfCancellationRequested();
-                var owner = OwnerOf(task.Ref);
+                var owner = OwnerOf(task);
                 var state = _jobs.Get(owner, task.Ref.Task);
                 var decision = ScheduleEvaluator.Evaluate(task.Schedule, state?.HandledUpTo, _time.GetUtcNow());
                 if (decision.HandledUpTo is { } handled && handled != state?.HandledUpTo) _jobs.SaveHandled(owner, task.Ref.Task, handled);
@@ -208,7 +208,7 @@ public sealed partial class RunnerScheduler : IDisposable
 
             await _triggers.TickAsync(ct).ConfigureAwait(false);   // R13: events become work items on the same path
 
-            var claimed = ClaimAndStart(served.Select(t => OwnerOf(t.Ref)).Distinct(StringComparer.Ordinal).ToList(), served);
+            var claimed = ClaimAndStart(served.Select(OwnerOf).Distinct(StringComparer.Ordinal).ToList(), served);
             return new TickReport(enqueued, refused, paused, claimed, rowProblems.Count, expired);
         }
         finally
@@ -251,13 +251,13 @@ public sealed partial class RunnerScheduler : IDisposable
     {
         var served = new List<Served>();
         var problems = new Dictionary<string, SchedulerProblem>(StringComparer.Ordinal);
-        foreach (var row in Rows())
+        foreach (var place in Rows())
         {
-            var subject = $"{row.Package}/{row.Channel}/{row.Task}";
-            if (Parse(row) is { } task) served.Add(task);
+            var subject = $"{place.Row.Package}/{place.Channel}/{place.Row.Task}";
+            if (Parse(place) is { } task) served.Add(task);
             else
             {
-                var message = ProblemOf(row);
+                var message = ProblemOf(place);
                 problems[subject] = new SchedulerProblem(subject, message, _time.GetUtcNow());
                 if (!_rowProblems.TryGetValue(subject, out var known) || known.Message != message)
                     _log?.LogWarning("The projection row {Subject} is skipped: {Message}", subject, message);
@@ -267,26 +267,41 @@ public sealed partial class RunnerScheduler : IDisposable
         return (served, problems);
     }
 
-    private IEnumerable<TaskProjection> Rows()
+    /// <summary>A projection row with the channel it is served in (by the channel's name now) and its named deployment (null for the channel's implicit one).</summary>
+    private readonly record struct Placed(TaskProjection Row, string Channel, string? Deployment);
+
+    /// <summary>
+    /// The projection rows of every deployment of the served channels: the channel's implicit deployment (a channel the group never held anything under has none) and each named
+    /// deployment registered in the channel.
+    /// </summary>
+    private IEnumerable<Placed> Rows()
     {
-        foreach (var channel in _options.Channels.Distinct(StringComparer.Ordinal))
-            foreach (var row in _projections.ListByChannel(channel))
-                if (_options.Packages is null || _options.Packages.Contains(row.Package))
-                    yield return row;
+        var channels = _options.Channels.Distinct(StringComparer.Ordinal).ToList();
+        var named = _database.Layout.Has(DefinitionsModule.Name) ? new DefinitionDeployments(_database).List().Where(d => !d.Implicit).ToList() : [];
+        foreach (var channel in channels)
+        {
+            var places = new List<(string Key, string? Named)> { (TaskDeployments.FindKeyOfChannel(_database, channel), null) };
+            places.AddRange(named.Where(d => d.Channel == channel).Select(d => (d.Name, (string?)d.Name)));
+            foreach (var (key, deployment) in places)
+                foreach (var row in _projections.ListByDeployment(key))
+                    if (_options.Packages is null || _options.Packages.Contains(row.Package))
+                        yield return new Placed(row, channel, deployment);
+        }
     }
 
-    private Served? Parse(TaskProjection row) => ParseOrProblem(row, out var served) ? served : null;
+    private Served? Parse(Placed place) => ParseOrProblem(place, out var served) ? served : null;
 
-    private static string ProblemOf(TaskProjection row) => ParseOrProblem(row, out _, out var problem) ? "" : problem!;
+    private static string ProblemOf(Placed place) => ParseOrProblem(place, out _, out var problem) ? "" : problem!;
 
-    private static bool ParseOrProblem(TaskProjection row, out Served? served) => ParseOrProblem(row, out served, out _);
+    private static bool ParseOrProblem(Placed place, out Served? served) => ParseOrProblem(place, out served, out _);
 
-    private static bool ParseOrProblem(TaskProjection row, out Served? served, out string? problem)
+    private static bool ParseOrProblem(Placed place, out Served? served, out string? problem)
     {
+        var row = place.Row;
         served = null;
         problem = row.Problem;
         if (problem is not null) return false;
-        if (TaskRef.Problem(row.Package, row.Channel, row.Task) is { } name)
+        if (TaskRef.Problem(row.Package, place.Channel, row.Task) is { } name)
         {
             problem = name;
             return false;
@@ -296,7 +311,7 @@ public sealed partial class RunnerScheduler : IDisposable
         {
             var schedule = ProjectionDocuments.ParseSchedule(row.Schedule);
             var (limits, overlap) = ProjectionDocuments.ParseLimits(row.Limits);
-            served = new Served(row, new TaskRef(row.Package, row.Channel, row.Task), schedule, limits, overlap);
+            served = new Served(row, new TaskRef(row.Package, place.Channel, row.Task) { Deployment = place.Deployment }, schedule, limits, overlap);
             return true;
         }
         catch (FormatException ex)
@@ -306,7 +321,22 @@ public sealed partial class RunnerScheduler : IDisposable
         }
     }
 
-    private static string OwnerOf(TaskRef task) => $"{task.Package}/{task.Channel}";
+    /// <summary>The owner of <paramref name="task"/>'s items, schedule state and pause (<see cref="TaskDeployments.SchedulerOwner"/>).</summary>
+    private string OwnerOf(TaskRef task) => TaskDeployments.SchedulerOwner(task.Package, TaskDeployments.KeyOf(_database, task));
+
+    /// <summary>The owner of a served task, from the key its projection row is kept under.</summary>
+    private static string OwnerOf(Served task) => TaskDeployments.SchedulerOwner(task.Ref.Package, task.Row.Deployment);
+
+    /// <summary>
+    /// The task an item runs: the one its payload names, in the deployment its owner is kept under, with the channel's name
+    /// that deployment has.
+    /// </summary>
+    private TaskRef TaskOfItem(WorkItem item, WorkPayload payload)
+    {
+        var named = payload.TaskOf();
+        var slash = item.Owner.IndexOf('/', StringComparison.Ordinal);
+        return slash > 0 && TaskDeployments.TaskOf(_database, item.Owner[..slash], item.Owner[(slash + 1)..], named.Task) is { } now ? now : named;
+    }
 
     /// <summary>
     /// Whether a run with these inputs waits for the task's running run: the task takes one run at a time and the run gives a value to an input its manifest marks
@@ -340,6 +370,7 @@ public sealed partial class RunnerScheduler : IDisposable
         var payload = new WorkPayload
         {
             Task = task.Ref.ToString(),
+            Deployment = task.Ref.Deployment,
             Version = task.Row.Version,
             Inputs = inputs is null ? [] : new Dictionary<string, string>(inputs),
             Chain = Guid.CreateVersion7().ToString("D"),
@@ -356,13 +387,13 @@ public sealed partial class RunnerScheduler : IDisposable
         {
             part = $"wait:{runId?.ToString("D") ?? payload.Chain}";
             // waiting runs have different parts, so a resource of the task's own keeps two of them from being claimed together; with a package resource the run lock does it
-            if (concurrency is null) resource = $"turn:{OwnerOf(task.Ref)}/{task.Ref.Task}";
+            if (concurrency is null) resource = $"turn:{OwnerOf(task)}/{task.Ref.Task}";
         }
 
         try
         {
             return _queue.EnqueueOrThrow(
-                OwnerOf(task.Ref), Kind, task.Ref.Task,
+                OwnerOf(task), Kind, task.Ref.Task,
                 part: part ?? (task.AllowOverlap ? payload.Chain : ModuleWorkQueueStore.NoPart),
                 resource: resource,
                 payloadJson: payload.ToJson(),
@@ -388,9 +419,9 @@ public sealed partial class RunnerScheduler : IDisposable
         // an activation waits for the runs of these packages: nothing of them starts until it has moved the version (plan 30 section 3.5)
         // a package with a run of a named version waiting is claimed from too, though no version of it is served (a staged first version)
         if (!_pinnedOwners.IsEmpty) owners = [.. owners.Concat(_pinnedOwners.Keys).Distinct(StringComparer.Ordinal)];
-        var held = _holds.Held(DefinitionVersionSource.Kind).Select(h => $"{h.Name}/{h.Channel}").ToHashSet(StringComparer.Ordinal);
+        var held = _holds.Held(DefinitionVersionSource.Kind).Select(h => TaskDeployments.SchedulerOwner(h.Name, TaskDeployments.FindKeyOfChannel(_database, h.Channel))).ToHashSet(StringComparer.Ordinal);
         if (held.Count > 0) owners = [.. owners.Where(o => !held.Contains(o))];
-        var skip = owners.ToDictionary(o => o, o => (IReadOnlyCollection<string>)served.Where(t => OwnerOf(t.Ref) == o && !RoutingCheck.Serves(t.Row.RequiredLabels, mine)).Select(t => t.Ref.Task).ToList(), StringComparer.Ordinal);
+        var skip = owners.ToDictionary(o => o, o => (IReadOnlyCollection<string>)served.Where(t => OwnerOf(t) == o && !RoutingCheck.Serves(t.Row.RequiredLabels, mine)).Select(t => t.Ref.Task).ToList(), StringComparer.Ordinal);
         // an owner is forgotten only if nobody pinned it again since its stamp was read: a run queued while this pass looked would otherwise lose its pin and stay Pending for ever
         foreach (var (owner, stamp) in _pinnedOwners)
             if (_queue.ListInFlight(owner).Count == 0) _pinnedOwners.TryRemove(new KeyValuePair<string, long>(owner, stamp));
@@ -470,7 +501,7 @@ public sealed partial class RunnerScheduler : IDisposable
             return;
         }
 
-        var taskRef = TaskRef.Parse(payload.Task);
+        var taskRef = TaskOfItem(item, payload);
         // claimed just as an activation took hold of the package: the item goes back and waits, so the run starts on the version the activation leaves
         if (_holds.IsHeld(DefinitionVersionSource.Kind, taskRef.Package, taskRef.Channel))
         {
@@ -480,14 +511,14 @@ public sealed partial class RunnerScheduler : IDisposable
 
         // a run of a named version (a staged one) keeps it and needs no projection row (plan 28c E21, step e)
         var pinned = payload.Pinned == true;
-        var row = pinned ? null : _projections.Get(taskRef.Package, taskRef.Channel, taskRef.Task);
+        var row = pinned ? null : _projections.Get(taskRef.Package, TaskDeployments.KeyOf(_database, taskRef), taskRef.Task);
         if (row is null && !pinned)
         {
             Drop(item, $"{taskRef} is no longer in the projection.");
             return;
         }
 
-        if (row is not null && !ParseOrProblem(row, out _, out var rowProblem))
+        if (row is not null && !ParseOrProblem(new Placed(row, taskRef.Channel, taskRef.Deployment), out _, out var rowProblem))
         {
             Drop(item, $"{taskRef}'s projection row cannot be read: {rowProblem}");
             return;
@@ -827,7 +858,7 @@ public sealed partial class RunnerScheduler : IDisposable
     {
         var failure = new TaskFailure(temporary ? TaskFailureKind.Temporary : TaskFailureKind.Permanent, message);
         var end = new TaskEnd(TaskEndState.Failed, Failure: failure);
-        _runs.Start(taskRef.ToString(), item.RunId, package: taskRef.Package, packageVersion: version, channel: taskRef.Channel, attempt: payload.Attempt, parentRunId: payload.ParentRun);
+        _runs.StartRun(_database, taskRef, item.RunId, version, payload.Attempt, payload.ParentRun);
         _runs.Log(item.RunId, "Error", message);
         _runs.Finish(item.RunId, RunOutcome.Failed, failure: failure.ToRunFailure());
         Report(taskRef.ToString(), message);
@@ -910,7 +941,7 @@ public sealed partial class RunnerScheduler : IDisposable
     /// </summary>
     private async Task<IReadOnlyList<string>?> CapabilitiesAsync(TaskRef task, string? version, CancellationToken ct)
     {
-        version ??= _projections.Get(task.Package, task.Channel, task.Task)?.Version;
+        version ??= _projections.Get(task.Package, TaskDeployments.FindKeyOf(_database, task), task.Task)?.Version;
         if (version is null) return null;
         var key = (task.Package, task.Channel, version, task.Task);
         if (_taskCapabilities.TryGetValue(key, out var known)) return known;
@@ -955,7 +986,7 @@ public sealed partial class RunnerScheduler : IDisposable
     {
         ArgumentNullException.ThrowIfNull(task);
         if (_options.Slots is not { } resolver || task.Package == MetadataPackage.Name) return null;
-        version ??= _projections.Get(task.Package, task.Channel, task.Task)?.Version;
+        version ??= _projections.Get(task.Package, TaskDeployments.FindKeyOf(_database, task), task.Task)?.Version;
         if (version is null) return null;
         IReadOnlyList<ConnectionSlot>? slots;
         try { slots = (await _versions.GetAsync(task.Package, version, task.Channel, ct).ConfigureAwait(false))?.Manifest.Tasks.FirstOrDefault(t => t.Name == task.Task)?.Connections; }
@@ -1073,7 +1104,7 @@ public sealed partial class RunnerScheduler : IDisposable
     }
 
     /// <summary>
-    /// The packages (owner <c>package/channel</c>) with a run of a named version on the queue, which this loop claims from though it may serve no version of them; each with the stamp of the newest run that pinned it, so a tick
+    /// The packages (owner <c>package/&lt;deployment key&gt;</c>) with a run of a named version on the queue, which this loop claims from though it may serve no version of them; each with the stamp of the newest run that pinned it, so a tick
     /// that found nothing in flight removes the owner only when no run pinned it after the tick read the stamp.
     /// </summary>
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, long> _pinnedOwners = new(StringComparer.Ordinal);
@@ -1094,8 +1125,8 @@ public sealed partial class RunnerScheduler : IDisposable
             ?? throw new InvalidOperationException($"The version {version} of '{task.Package}' is not available on channel '{task.Channel}'.");
         var row = ProjectionDocuments.RowsOf(content.Manifest, version).FirstOrDefault(r => r.Task == task.Task)
             ?? throw new InvalidOperationException($"The version {version} of '{task.Package}' has no task '{task.Task}'.");
-        var projection = new TaskProjection(task.Package, task.Channel, task.Task, version, row.Schedule, row.Triggers, row.Limits, row.RequiredLabels, row.ProgressHash, _time.GetUtcNow());
-        if (!ParseOrProblem(projection, out var served, out var problem)) throw new InvalidOperationException($"{task} of version {version} cannot be read: {problem}");
+        var projection = new TaskProjection(task.Package, TaskDeployments.KeyOf(_database, task), task.Task, version, row.Schedule, row.Triggers, row.Limits, row.RequiredLabels, row.ProgressHash, _time.GetUtcNow());
+        if (!ParseOrProblem(new Placed(projection, task.Channel, task.Deployment), out var served, out var problem)) throw new InvalidOperationException($"{task} of version {version} cannot be read: {problem}");
         // "by hand" (`manual: true`) is how a package says a task is a person's act, so it is no trigger here; any other trigger, like a schedule, starts runs of its own
         if (served!.Schedule.HasSchedule || ProjectionDocuments.ParseTriggers(row.Triggers).Any(t => t.Kind != TriggerKind.Manual))
             throw new InvalidOperationException($"{task} of version {version} has a schedule or a trigger: only a manual-only task is run from a version that is not served.");
@@ -1115,7 +1146,7 @@ public sealed partial class RunnerScheduler : IDisposable
     public (RunCancelOutcome Outcome, TaskRef? Task) CancelRun(Guid runId)
     {
         if (_queue.FindByRun(runId) is not { } item) return (RunCancelOutcome.Unknown, null);
-        _ = TaskRef.TryParse(WorkPayload.TryParse(item.PayloadJson, out _)?.Task, out var task);   // null when the payload names no task
+        var task = WorkPayload.TryParse(item.PayloadJson, out _) is { } payload ? TaskOfItem(item, payload) : null;   // null when the payload names no task
         if (item.Status is WorkItemStatus.Done or WorkItemStatus.Failed or WorkItemStatus.Cancelled) return (RunCancelOutcome.AlreadyEnded, task);
         // the executor records the run's end before its loop finishes the queue item, so a run whose record has ended is over even while its item still reads as held
         if (_runs.Get(runId)?.Run.Finished is not null) return (RunCancelOutcome.AlreadyEnded, task);
@@ -1143,15 +1174,15 @@ public sealed partial class RunnerScheduler : IDisposable
         var key = OwnerOf(task);
         var mine = _queue.ListInFlight(key).Where(w => w.Item.Subject == task.Task).ToList();
         var pause = _pauses.Get(key, task.Task);
-        return new TaskScheduleState(_jobs.Get(key, task.Task)?.HandledUpTo, pause?.By, pause?.At, mine.Count(w => w.Item.Status is WorkItemStatus.Claimed or WorkItemStatus.Running), mine.Count(w => w.Item.Status == WorkItemStatus.Pending), _projections.Get(task.Package, task.Channel, task.Task)?.Version);
+        return new TaskScheduleState(_jobs.Get(key, task.Task)?.HandledUpTo, pause?.By, pause?.At, mine.Count(w => w.Item.Status is WorkItemStatus.Claimed or WorkItemStatus.Running), mine.Count(w => w.Item.Status == WorkItemStatus.Pending), _projections.Get(task.Package, TaskDeployments.FindKeyOf(_database, task), task.Task)?.Version);
     }
 
     private Served Find(TaskRef task)
     {
         if (!_options.Channels.Contains(task.Channel)) throw new InvalidOperationException($"This scheduler serves the channels {string.Join(", ", _options.Channels)}, not '{task.Channel}'.");
-        var row = _projections.Get(task.Package, task.Channel, task.Task) ?? throw new InvalidOperationException($"{task} is not in the projection.");
+        var row = _projections.Get(task.Package, TaskDeployments.FindKeyOf(_database, task), task.Task) ?? throw new InvalidOperationException($"{task} is not in the projection.");
         if (_options.Packages is not null && !_options.Packages.Contains(row.Package)) throw new InvalidOperationException($"This scheduler does not serve the package '{row.Package}'.");
-        return ParseOrProblem(row, out var served, out var problem) ? served! : throw new InvalidOperationException($"{task}'s projection row cannot be read: {problem}");
+        return ParseOrProblem(new Placed(row, task.Channel, task.Deployment), out var served, out var problem) ? served! : throw new InvalidOperationException($"{task}'s projection row cannot be read: {problem}");
     }
 
     // ---- status
@@ -1163,15 +1194,16 @@ public sealed partial class RunnerScheduler : IDisposable
         var tasks = new List<ScheduledTaskStatus>();
         IReadOnlyList<LiveInstance>? live = null;
         var queues = new Dictionary<string, IReadOnlyList<QueuedWork>>(StringComparer.Ordinal);
-        foreach (var row in Rows())
+        foreach (var place in Rows())
         {
-            var owner = $"{row.Package}/{row.Channel}";
+            var row = place.Row;
+            var owner = TaskDeployments.SchedulerOwner(row.Package, row.Deployment);
             if (!queues.TryGetValue(owner, out var inFlight)) queues[owner] = inFlight = _queue.ListInFlight(owner);
             var mine = inFlight.Where(w => w.Item.Subject == row.Task).ToList();
-            var reference = TaskRef.Problem(row.Package, row.Channel, row.Task) is null ? new TaskRef(row.Package, row.Channel, row.Task) : null;
+            var reference = TaskRef.Problem(row.Package, place.Channel, row.Task) is null ? new TaskRef(row.Package, place.Channel, row.Task) { Deployment = place.Deployment } : null;
             if (reference is null) continue;
 
-            var parsed = ParseOrProblem(row, out var served, out var problem);
+            var parsed = ParseOrProblem(place, out var served, out var problem);
             var state = _jobs.Get(owner, row.Task);
             DateTimeOffset? next = null;
             if (parsed && served!.Schedule.HasSchedule)
@@ -1179,7 +1211,7 @@ public sealed partial class RunnerScheduler : IDisposable
             var pause = _pauses.Get(owner, row.Task);
             var waiting = mine.Where(w => w.Item.Status == WorkItemStatus.Pending).ToList();
             tasks.Add(new ScheduledTaskStatus(
-                reference, row.Version, next, _runs.LastRun(reference.ToString()),
+                reference, row.Version, next, _runs.Read(TaskDeployments.RunsOf(_database, reference, _options.Service, limit: 1)).FirstOrDefault(),
                 mine.Count(w => w.Item.Status is WorkItemStatus.Claimed or WorkItemStatus.Running), waiting.Count,
                 waiting.Count == 0 ? null : waiting.Min(w => w.AvailableAt), pause is not null, pause?.By, parsed ? null : problem,
                 row.RequiredLabels, WaitingReasonOf(row.RequiredLabels, ref live),

@@ -254,27 +254,28 @@ public static partial class ProjectionDocuments
     }
 
     /// <summary>
-    /// The first trigger loop among <paramref name="rows"/> as they would be once <paramref name="package"/> on <paramref name="channel"/> is replaced by <paramref name="replacement"/> (null: removed): the rows of every other package of
-    /// the channel as stored, the new rows in place of the package's own. A row whose triggers cannot be read is left out of the check (the scheduler reports it). Null when there is no loop.
+    /// The first trigger loop among <paramref name="rows"/> as they would be once <paramref name="package"/> in the deployment kept under <paramref name="deployment"/> is replaced by
+    /// <paramref name="replacement"/> (null: removed): the rows of every other package of the deployment as stored, the new rows in place of the package's own. A row whose triggers
+    /// cannot be read is left out of the check (the scheduler reports it). The loop names <paramref name="channel"/>, the deployment's channel. Null when there is no loop.
     /// </summary>
-    public static TriggerCycle? FindCycle(IEnumerable<TaskProjection> rows, string package, string channel, IReadOnlyList<TaskProjectionRow>? replacement)
+    public static TriggerCycle? FindCycle(IEnumerable<TaskProjection> rows, string package, string deployment, IReadOnlyList<TaskProjectionRow>? replacement, string channel)
     {
         ArgumentNullException.ThrowIfNull(rows);
         var all = new List<ProjectedTriggers>();
-        foreach (var row in rows.Where(r => r.Channel == channel && r.Package != package))
-            if (TryTriggers(row.Triggers) is { } triggers) all.Add(new ProjectedTriggers(row.Package, row.Channel, row.Task, triggers));
+        foreach (var row in rows.Where(r => r.Deployment == deployment && r.Package != package))
+            if (TryTriggers(row.Triggers) is { } triggers) all.Add(new ProjectedTriggers(row.Package, channel, row.Task, triggers));
         foreach (var row in replacement ?? [])
             if (TryTriggers(row.Triggers) is { } triggers) all.Add(new ProjectedTriggers(package, channel, row.Task, triggers));
         return TriggerGraph.FindCycle(all);
     }
 
     /// <summary>
-    /// Refuses a replacement of a package's rows that would make tasks start each other for ever: throws <see cref="TriggerCycleException"/> naming the loop. Call it with the rows read from the projection (<c>TaskProjections.ListByChannel</c>)
+    /// Refuses a replacement of a package's rows that would make tasks start each other for ever: throws <see cref="TriggerCycleException"/> naming the loop. Call it with the rows read from the projection (<c>TaskProjections.ListByDeployment</c>)
     /// and the rows about to replace the package's, before <c>TaskProjections.Replace</c>; the publish path does (plan 28a R13).
     /// </summary>
-    public static void RequireNoCycle(IEnumerable<TaskProjection> rows, string package, string channel, IReadOnlyList<TaskProjectionRow>? replacement)
+    public static void RequireNoCycle(IEnumerable<TaskProjection> rows, string package, string deployment, IReadOnlyList<TaskProjectionRow>? replacement, string channel)
     {
-        if (FindCycle(rows, package, channel, replacement) is { } cycle) throw new TriggerCycleException(cycle);
+        if (FindCycle(rows, package, deployment, replacement, channel) is { } cycle) throw new TriggerCycleException(cycle);
     }
 
     private static IReadOnlyList<TaskTrigger>? TryTriggers(string? text)

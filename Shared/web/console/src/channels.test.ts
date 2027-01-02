@@ -42,7 +42,7 @@ describe('the Channels form', () => {
     expect(channelsProblem([row('prod', 'production'), row('dev')])).toBeNull()      // may_read may be empty: the channel then reads no other channel's data
   })
 
-  it('keeps may_read in step when a channel is renamed or removed', () => {
+  it('keeps may_read in step when a new channel\'s name is typed or a channel is removed', () => {
     const rows = [row('prod', 'production'), row('test', 'test', 'prod'), row('dev', 'development', 'prod', 'test')]
     expect(renameChannel(rows, 0, 'live')).toEqual([row('live', 'production'), row('test', 'test', 'live'), row('dev', 'development', 'live', 'test')])
     expect(removeChannel(rows, 1)).toEqual([row('prod', 'production'), row('dev', 'development', 'prod')])

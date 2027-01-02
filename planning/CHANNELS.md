@@ -45,8 +45,8 @@ The Runs, Provisioning and Deploy tabs of a Workspace project run the newest dep
 ### A stable id for each channel
 
 State tables carry a stable channel id and the files people edit carry the name. The `definitions` module does this: it keys what a group
-serves by deployment, and a channel's id is in `definition_channel` (`docs/publishing.md`, "Deployments and the channel id"). The other stored
-records still key by the channel's name and are re-keyed in RELEASES phase 6 (requirement L2). Channel renames are disabled (owner): the console
+serves by deployment, and a channel's id is in `definition_channel`, and the Runner keeps a task's records under the same deployment key
+(`docs/publishing.md`, "Deployments and the channel id"). The other stored records still key by the channel's name and are re-keyed in RELEASES phase 6 (requirement L2). Channel renames are disabled (owner): the console
 refuses a save of the channels list that leaves out one channel and adds another, and a channel is replaced by adding the new one, leaving out the
 old one and moving what is left under it (`docs/publishing.md`, "The lifecycle").
 

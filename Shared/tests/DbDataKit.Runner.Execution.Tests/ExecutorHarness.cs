@@ -87,7 +87,7 @@ public sealed partial class ExecutorHarness : IDisposable
 
     public string ScratchRoot => Path.Combine(DataDirectory, "scratch");
 
-    public StepStore StepsOf(string task) => new(Database, new ProgressKey(Package, Channel, task));
+    public StepStore StepsOf(string task) => new(Database, DbDataKit.Runner.TaskDeployments.ProgressKeyOf(Database, new DbDataKit.Runner.TaskRef(Package, Channel, task)));
 
     public const string Chain = "0197f0e0-0000-7000-8000-00000000c0de";
 

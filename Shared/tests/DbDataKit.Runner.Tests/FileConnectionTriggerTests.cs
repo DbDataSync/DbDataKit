@@ -109,7 +109,7 @@ public sealed class FileConnectionTriggerTests
             fallback: new LocalFileSources(new Dictionary<string, string> { ["pkg/dev/inbox"] = local }));
         var runner = new FakeRunner(h.Database);
         var scheduler = h.NewScheduler(runner, triggers: new TriggerOptions { FileSources = sources, FileSettle = TimeSpan.Zero }, channels: ["prod", "test", "dev"]);
-        var ledgers = new[] { "prod", "test", "dev" }.ToDictionary(c => c, c => new ProgressStore(h.Database, new ProgressKey("pkg", c, "load")));
+        var ledgers = new[] { "prod", "test", "dev" }.ToDictionary(c => c, c => new ProgressStore(h.Database, DbDataKit.Runner.TaskDeployments.ProgressKeyOf(h.Database, new DbDataKit.Runner.TaskRef("pkg", c, "load"))));
 
         h.Clock.Advance(TimeSpan.FromSeconds(11));
         await h.Tick(scheduler);
@@ -185,7 +185,7 @@ public sealed class FileConnectionTriggerTests
         h.Activate(Manifest(Load()));
         var runner = new FakeRunner(h.Database);
         var scheduler = h.NewScheduler(runner, triggers: new TriggerOptions { FileSources = new ConnectionFileSources((_, slot) => slot == "inbox" ? drop : null, secrets), FileSettle = TimeSpan.Zero });
-        var ledger = new ProgressStore(h.Database, new ProgressKey("pkg", "prod", "load"));
+        var ledger = new ProgressStore(h.Database, DbDataKit.Runner.TaskDeployments.ProgressKeyOf(h.Database, new DbDataKit.Runner.TaskRef("pkg", "prod", "load")));
         await using var producer = await FileStores.OpenAsync(drop, secrets);
 
         h.Clock.Advance(TimeSpan.FromSeconds(11));

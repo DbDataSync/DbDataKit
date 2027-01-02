@@ -352,7 +352,8 @@ public sealed partial class RunnerPublishing
         RequireChannelServed(channel);
         if (PackageManifestReader.Load(manifest, $"{Kind}/{name}") is { Ok: true, Manifest: { } candidate })
         {
-            try { ProjectionDocuments.RequireNoCycle(_projections.ListByChannel(channel), name, channel, ProjectionDocuments.RowsOf(candidate, "0")); }
+            var deployment = TaskDeployments.FindKeyOfChannel(_state, channel);
+            try { ProjectionDocuments.RequireNoCycle(_projections.ListByDeployment(deployment), name, deployment, ProjectionDocuments.RowsOf(candidate, "0"), channel); }
             catch (TriggerCycleException ex) { throw new RunnerPublishException(400, ex.Message, ex); }
         }
     }
@@ -561,7 +562,7 @@ public sealed partial class RunnerPublishing
             rows = ProjectionDocuments.RowsOf(manifest, active.ToString(CultureInfo.InvariantCulture));
         }
 
-        _projections.Replace(name, channel, rows);
+        _projections.Replace(name, TaskDeployments.KeyOfChannel(_state, channel), rows);
     }
 
     internal static IReadOnlyList<string> TasksOf(string manifestText) =>
