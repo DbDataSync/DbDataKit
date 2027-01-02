@@ -768,6 +768,8 @@ does not start a phase.
   kind and name (the kinds F4 lists for a need), such as a dashboard in `sales-eu` that uses the semantic model `finance` of `finance-prod`. An
   agent or a skill is never a need: it ships in the release that runs it. `needs` is then the one way a definition says what it depends on;
   `depends_on`, Build's mapped models and the other declarations listed under "Today" fold into it.
+- A rules table a model's access rules read is a normal dependency: a table a node of the same deployment produces (an entity model, a
+  Build model), or a `needs` entry of another deployment, checked as any other. It has no check of its own.
 - A need of another deployment's semantic model is structural, as a table's is: it names the model and the members it uses with their types
   (measure `revenue`, decimal; attribute `region`, text). The cut derives it from the nodes of the release's definitions, one need per model:
   the union of the members every dashboard, report, app and semantic model of the release reads, however many there are. The deployment
@@ -819,7 +821,6 @@ This triage came from each subject's task rows and open designs, some read in fu
 | `AGENTS-6` (queued, not started) | it adds an agent model binding and a promotion rule that deployments replace | 6 |
 | `PUBLISHING-2`, `-3`, `-7` | publishing routes, the approver's signature and who activates a version all change | 5, 6 |
 | `PUBLISHING-5` (`blocked_by_check` refuses a publish or promotion) | a second way of holding back a version, like `DATAQUALITY-5` | 6 |
-| `PUBLISHING-6` (a rules table no published Build model produces is refused) | a check of one definition against another, which the dependency system does once (requirement G5) | 3 |
 | `PUBLISHING` open design "An approval chain across groups" | one approval covers several service groups | 6 |
 | `AGENTTOOLS-38`, the publishing part of `AGENTTOOLS-8`, and `AGENTTOOLS-9` (the Runner's channels and slot bindings as operations) | they make agent operations of the deploy actions, channels and bindings being replaced | 6 |
 | `ACTIONS-3` (an action principal and its grants per channel) and `ACTIONS-4` (adds a `deploy approve` operation) | grants per channel gain a deployment, and a separate approval of an action is against requirements D1 and D12 | 6 |
