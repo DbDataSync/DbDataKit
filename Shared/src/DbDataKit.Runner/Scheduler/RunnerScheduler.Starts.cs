@@ -90,8 +90,9 @@ public sealed partial class RunnerScheduler
             // a run of the task is queued or going already: this start waits for its end and then runs its own pass, so what it reads is at least as new as the moment it asked
             var other = _queue.ListInFlight(OwnerOf(target)).Select(w => w.Item).FirstOrDefault(i => i.Subject == task);
             if (other is null) continue;   // it ended in between: queue again
+            if (other.RunId == callerRun) throw new TaskStartRefusedException(Refused("it is this run's own task, and the run would wait for itself"));
             if (AncestorsOf(callerRun).Contains(other.RunId))
-                throw new TaskStartRefusedException(Refused($"its run {other.RunId:D} is the one that started {caller}, and it cannot wait for itself"));
+                throw new TaskStartRefusedException(Refused($"its run {other.RunId:D} is going and waits for this run, so each would wait for the other"));
             note($"Run {other.RunId:D} of {target} is queued or going; waiting for its end before starting one.");
             await WaitForEndAsync(other, callerRun, ct).ConfigureAwait(false);
         }
