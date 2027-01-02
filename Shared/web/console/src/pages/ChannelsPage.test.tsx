@@ -37,6 +37,24 @@ describe('the Channels page', () => {
     expect(html).toContain('channels-confirm-leaving')
     expect(html).toContain('The list leaves out &#x27;test&#x27;')
   })
+  it("fixes the name of a channel the console holds, says a channel can't be renamed when one is left out and another added, and shows the console's refusal", () => {
+    const list = { channels: [{ name: 'prod', kind: 'production' as const, may_read: [] }, { name: 'test', kind: 'test' as const, may_read: ['prod'] }], channel_when_none_named: 'prod', problem: null }
+    const prod = { name: 'prod', kind: 'production' as const, mayRead: [], held: true }
+    const test = { name: 'test', kind: 'test' as const, mayRead: ['prod'], held: true }
+    const qa = { name: 'qa', kind: 'test' as const, mayRead: ['prod'] }
+    const renamed = renderToStaticMarkup(<ChannelsView {...props({ list, rows: [prod, qa] })} />)
+    expect(renamed).toContain('data-testid="channels-name-fixed">prod<')
+    expect(renamed).toContain('value="qa"')
+    expect(renamed).toContain('A channel can&#x27;t be renamed. To put &#x27;qa&#x27; in place of &#x27;test&#x27;')
+    expect(renamed).toMatch(/data-testid="channels-save"[^>]*disabled|disabled=""[^>]*data-testid="channels-save"/)
+    // qa added in one save, test left out in the next: neither is refused
+    expect(renderToStaticMarkup(<ChannelsView {...props({ list, rows: [prod, test, qa] })} />)).not.toContain('channels-why')
+    expect(renderToStaticMarkup(<ChannelsView {...props({ list, rows: [prod] })} />)).not.toContain('channels-why')
+    const refusal = "The list leaves out 'test' and adds 'qa' in one save. A channel can't be renamed."
+    const refused = renderToStaticMarkup(<ChannelsView {...props({ list, rows: [prod, test], failure: new ApiError(409, refusal, { error: refusal, code: 'rename' }) })} />)
+    expect(refused).toContain('A channel can&#x27;t be renamed.')
+    expect(refused).not.toContain('channels-leaving')
+  })
   it('lists what is left under a channel off the list with its server and its lifecycle and channel, offers each channel of the list to move it to, and names a server that did not answer', () => {
     const html = renderToStaticMarkup(
       <OrphansView

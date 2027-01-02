@@ -12,13 +12,10 @@ public sealed record DefinitionChannel(string Id, string Lifecycle, string Name)
 /// </summary>
 public sealed record DefinitionDeployment(string Name, string Lifecycle, string ChannelId, string Channel, bool Implicit);
 
-/// <summary>A channel cannot be renamed: the new name is held by another channel of the group, or the name is not a channel name.</summary>
-public sealed class ChannelRenameRefusedException(string message) : Exception(message);
-
 /// <summary>
 /// The channels and deployments of a group on the <c>definitions</c> module. Every table of the module that says where a version is served names a deployment; a deployment names its
-/// lifecycle and its channel by the channel's stable id, and the channel's name is a label of that id. Renaming a channel changes the label only, so everything served, staged,
-/// held, reported and logged under it stays with it.
+/// lifecycle and its channel by the channel's stable id, and the channel's name is a label of that id. A channel cannot be renamed: the console refuses a save of the
+/// channels list that leaves one out and adds another, because other modules key their records by the channel's name.
 /// <para>
 /// A publish, switch or read that names a channel (the routes of today) goes to that channel's <b>implicit deployment</b>, one per channel, made the first time something is written
 /// under the channel. A named deployment is registered with <see cref="Register"/> and served through <see cref="DefinitionPublisher.Deployment"/>.
@@ -93,34 +90,8 @@ public sealed class DefinitionDeployments(StateDatabase database)
     }
 
     /// <summary>
-    /// Renames the channel <paramref name="from"/> of <paramref name="lifecycle"/> to <paramref name="to"/>: the channel keeps its id, so every deployment in it, and what each serves,
-    /// staged, holds, reported and logged, stays with it under the new name. False when the group holds nothing under <paramref name="from"/> (nothing to rename here). Refused when
-    /// the group already holds something under <paramref name="to"/>, naming it: two channels cannot share a name.
-    /// </summary>
-    public bool RenameChannel(string from, string to, string by, string lifecycle = ReleaseChannelList.DefaultLifecycle)
-    {
-        if (ReleaseChannelNames.ChannelNameProblem(to) is { } bad) throw new ChannelRenameRefusedException(bad);
-        ArgumentException.ThrowIfNullOrWhiteSpace(by);
-        if (from == to) return false;
-        var now = database.Time.GetUtcNow();
-        return database.Retry(() =>
-        {
-            using var connection = database.OpenConnection();
-            using var transaction = connection.BeginTransaction();
-            if (FindChannel(database, connection, transaction, lifecycle, from) is null) return false;
-            if (FindChannel(database, connection, transaction, lifecycle, to) is not null)
-                throw new ChannelRenameRefusedException($"The channel '{from}' cannot be renamed '{to}': this group already holds definitions under a channel '{to}' of the lifecycle '{lifecycle}'. Move or remove what is held under '{to}' first.");
-            using var update = database.Command(Module, connection, transaction, "UPDATE {table:definition_channel} SET name = $to, renamed_at = $now, renamed_by = $by WHERE lifecycle = $lifecycle AND name = $from;");
-            update.Bind(database, "to", to).Bind(database, "now", now).Bind(database, "by", by).Bind(database, "lifecycle", lifecycle).Bind(database, "from", from);
-            update.ExecuteNonQuery();
-            transaction.Commit();
-            return true;
-        });
-    }
-
-    /// <summary>
     /// The key the implicit deployment of <paramref name="channel"/> is kept under (<c>channel:&lt;channel id&gt;</c>), made with the channel's id when the group has none yet.
-    /// What another module keeps by deployment (a Runner's runs, progress and triggers) uses this key, so a rename of the channel keeps it.
+    /// What another module keeps by deployment (a Runner's runs, progress and triggers) uses this key, so it names the channel by its id.
     /// </summary>
     public string ImplicitKeyOf(string channel, string lifecycle = ReleaseChannelList.DefaultLifecycle)
     {

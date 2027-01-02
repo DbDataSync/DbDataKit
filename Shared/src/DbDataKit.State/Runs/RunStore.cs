@@ -128,7 +128,7 @@ public sealed record StoredRun(Guid Id, string Service, RunRecord Run, string? P
 
 /// <summary>
 /// The job id a runner's run of a task is recorded under, and how a person reads it. The job id holds the key of the deployment the task ran in, so two named deployments of one
-/// channel are two jobs (a failed-run alert, the health of a job, anything grouped by job id tells them apart) and a task's job stays the same when its channel is renamed.
+/// channel are two jobs (a failed-run alert, the health of a job, anything grouped by job id tells them apart).
 /// Design: docs/publishing.md#deployments-and-the-channel-id
 /// </summary>
 public static class TaskJobs

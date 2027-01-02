@@ -6,7 +6,7 @@ namespace DbDataKit.State;
 /// <summary>
 /// Whose progress this is: a task of a package in a deployment. A preview's progress never mixes with production's, and two deployments in one channel keep their own, because the
 /// deployment is part of every key. A Runner keeps a task's progress under its deployment's key (a named deployment's name, or <c>channel:&lt;channel id&gt;</c> for a channel's
-/// implicit deployment, so a rename of the channel keeps it); a stand-alone service names a place of its own.
+/// implicit deployment); a stand-alone service names a place of its own.
 /// </summary>
 public sealed record ProgressKey(string Package, string Deployment, string Task);
 

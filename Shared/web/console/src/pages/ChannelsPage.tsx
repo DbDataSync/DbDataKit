@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Fragment, useState } from 'react'
 import { CHANNEL_KINDS, channelsApi, ErrorBanner, releaseChannelsKey, useIsAdmin, useReleaseChannels, type ReleaseChannels } from '@dbdatakit/shell'
 import { ConsoleShell } from '../ConsoleShell'
-import { channelOrphansApi, channelOrphansKey, channelRows, channelsBody, channelsProblem, leavingWarning, removeChannel, renameChannel, orphanChannel, orphanDoneText, orphanLabel, orphanProductionWarning, preflightRefusal, evaluationWarning, productionNames, type ChannelOrphan, type ChannelOrphans, type ChannelRow } from '../channels'
+import { channelOrphansApi, channelOrphansKey, channelRows, channelsBody, channelsProblem, leavingWarning, removeChannel, renameChannel, renameProblem, orphanChannel, orphanDoneText, orphanLabel, orphanProductionWarning, preflightRefusal, evaluationWarning, productionNames, type ChannelOrphan, type ChannelOrphans, type ChannelRow } from '../channels'
 
 export interface ChannelsViewProps {
   list: ReleaseChannels | undefined
@@ -26,7 +26,7 @@ export interface ChannelsViewProps {
  * Design: docs/publishing.md#the-lifecycle
  */
 export function ChannelsView(p: ChannelsViewProps) {
-  const problem = channelsProblem(p.rows)
+  const problem = channelsProblem(p.rows) ?? renameProblem(p.list, p.rows)
   const leaving = leavingWarning(p.failure)
   const set = (i: number, change: Partial<ChannelRow>) => p.onChange(p.rows.map((r, j) => (j === i ? { ...r, ...change } : r)))
   const toggleRead = (i: number, other: string, on: boolean) =>
@@ -41,9 +41,9 @@ export function ChannelsView(p: ChannelsViewProps) {
           const others = p.rows.filter((o, j) => j !== i && o.name.trim() !== '').map((o) => o.name.trim())
           return (
             <div key={i} role="row" className="grid-row" style={grid} data-testid="channels-row" data-channel={r.name} data-kind={r.kind}>
-              {p.canEdit
+              {p.canEdit && !r.held
                 ? <input className="input mono" aria-label="Channel name" value={r.name} onChange={(e) => p.onChange(renameChannel(p.rows, i, e.target.value))} data-testid="channels-name" />
-                : <span className="mono">{r.name}</span>}
+                : <span className="mono" title={p.canEdit ? "A channel can't be renamed." : undefined} data-testid="channels-name-fixed">{r.name}</span>}
               {p.canEdit
                 ? (
                   <select className="input" aria-label="Kind" value={r.kind} onChange={(e) => set(i, { kind: e.target.value as ChannelRow['kind'] })} data-testid="channels-kind">
@@ -104,7 +104,7 @@ export interface OrphansViewProps {
 }
 
 /**
- * What is left under a channel the list does not hold (a rename leaves everything under the old name): each item with its server and channel, which the administrator moves
+ * What is left under a channel the list does not hold (taking a channel off the list moves nothing): each item with its server and channel, which the administrator moves
  * to a channel of the list or removes, and each server that did not answer. Hook-free so a test can draw it.
  * Design: docs/publishing.md#what-is-left-under-a-channel-off-the-list
  */
