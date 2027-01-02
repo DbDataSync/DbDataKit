@@ -2779,3 +2779,7 @@ Each item below used to get a message of its own naming what replaced it. It now
 ## A workspace lists its releases
 
 - **Added: the workspace file (`workspace.yaml`, `workspace/1`) takes `releases:`, a list of the paths of the workspace's release files (`release/1`).** A release file names the projects a release includes, the service groups and connections a deployment of it names, and what it offers; cutting a release will write its version and needs. The Workspace reads the section strictly: a path that is not a file of the repository, or one listed twice, fails naming `workspace.yaml` and the line. What to do: nothing; a workspace file without `releases:` reads as before (`DbDataWorkspace/README.md`, "Releases").
+
+## A release's need names the readers that may read any member
+
+- **Added: a need in a release file (`release/1`) takes `any_member`, the readers of the release that may read any member of the model it needs, each as `<project>/<kind>:<name>` (a dashboard with semantic SQL, an app with code).** A need with `any_member` may leave out `reads`. A reader written another way fails, naming the file, the line and the need. Nothing to do for a file that has no such key.
