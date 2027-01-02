@@ -139,6 +139,22 @@ are a person's identity, not a peer's, and are IDENTITY's.
 | TRUST-8 | **The role ceiling out of the certificate** (owner, 2026-12-29). Peers are named in SPIFFE's form and the trust domain is set at setup and written into the root (`docs/suite-trust.md`, "A trusted suite peer's certificate" and "The trust domain"). What is left: the role ceiling (`dbdatakit-ceiling:`, `SuiteAuthority.cs`) leaves the certificate, so a certificate carries exactly one URI, its SPIFFE ID, as SPIFFE's X.509 rule asks, and a renewed certificate has its ceiling at once. The security review found that a ceiling kept in the policy text the console writes could be raised by a taken-over console before TRUST-1's widening check exists (`planning/SECURITYREVIEW.md`, finding 4), so where the ceiling goes is the owner's answer to that finding; the review recommends the signer writing each part's ceilings from its own records (the token's ceiling kept on the certificate's row). Until then a certificate carries its name and at most one ceiling URI, and a certificate with any other URI is refused. Why not now: the owner has not answered the security review's finding on where the ceiling goes | none | S | an issued certificate has exactly one URI and its role ceiling is read by its name from where the owner's answer puts it, also straight after a renewal; a certificate with a second URI of any scheme is refused; a console that edits the policy text cannot raise a ceiling |
 | TRUST-11 | **The policy names the machine of every vault node** (owner, 2027-01-02; the security review's finding on the console-machine flag). Today a zone whose policy names no node has one OpenBao node "on the console's machine", and the signer takes which host that is from the console's request (`ConsoleMachine`), so a taken-over console holding any host certificate can get the default zone's vault and reconciler certificates and its seal key; `RevokeUnplaced` keeps every vault and reconciler certificate of such a zone. The fix: `trust-policy/1` always names the machine of each vault node, the default zone's included; setup writes the console's machine into the default zone, and a policy whose OpenBao zone names no node fails to read naming the file and the zone (open format, changed in place, with a release note). The signer issues a vault, reconciler or seal answer only for a machine the policy names, and the flag `ConsoleMachine` leaves the signer protocol, the console (`ConsoleSuiteTrust.PlacedAsync`) and the host. `RevokeUnplaced` treats the default zone like any other, so it revokes a vault or reconciler certificate whose machine the policy does not name. `docs/suite-trust.md` and `docs/vaults.md` describe it. | none | M | a `DbDataKit.Signer.Tests` test: a `vault` call from a host certificate of a machine the policy does not name is refused for the default zone; the same call from the named machine is issued; a vault certificate of a machine the policy no longer names is revoked by `RevokeUnplaced`; a `DbDataKit.Trust.Tests` test: a policy whose OpenBao zone names no node fails naming the file and the zone; the console's setup test finds the console's machine named in the default zone |
 
+## Open designs
+
+### The signer's approval page
+
+A passkey approval made on a page the console serves does not hold against a taken-over console: the console's page chooses the challenge and
+shows the person what they approve, so two ordinary sign-ins could approve a change nobody saw (SECURITYREVIEW-1's run of 2027-01-02). The
+review's recommendation is an approval page the signer's host serves itself, on its own origin and passkey relying party id, with a command on
+the signer's machine as a fallback. The signer signs each deployment revision after such an approval (RELEASES, requirement N5). Before it is
+built, the owner asked for its configuration and serving to be worked out:
+
+- where it is served: which host and port, and how a person reaches it when the signer's machine is not the console's;
+- its certificate: which name it presents, who issues it, and how a browser trusts it (the suite's root, the company CA of CERTIFICATES);
+- how a person signs in to it, and how their passkeys are enrolled for approvals apart from the console's sign-in;
+- what it shows: the digest of the exact change, rendered so a person can read it, and how the console hands a change to it;
+- the fallback command on the signer's machine, and an install with one administrator.
+
 ## Proposed decisions
 
 ## Needs from other subjects
