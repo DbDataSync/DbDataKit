@@ -59,6 +59,17 @@ public static class SuiteKinds
     /// <summary>Every kind, in the order the docs list them.</summary>
     public static IReadOnlyList<string> All { get; } = [Console, Gateway, Runner, Workspace, Proxy, Host, Vault, Reconciler];
 
+    /// <summary>
+    /// The kinds a server joins as by its own join token: the signer's server join issues a certificate only for one of these, and only one of these
+    /// may read secrets or proxy sources by the policy. A host joins by the machine's join, and a console, a vault node and a reconciler are issued
+    /// their certificates by calls of their own, so a token of any other kind never makes one of theirs.
+    /// Design: docs/suite-trust.md#joining
+    /// </summary>
+    public static IReadOnlyList<string> Servers { get; } = [Gateway, Runner, Workspace, Proxy];
+
+    /// <summary>Whether <paramref name="kind"/> is one of <see cref="Servers"/>.</summary>
+    public static bool IsServer([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? kind) => kind is not null && Servers.Contains(kind);
+
     /// <summary>The kind of a peer that joins as <paramref name="product"/> (a service's data folder: <c>gateway</c>, <c>proxy-x32</c>); null for a product that is no peer.</summary>
     public static string? ForProduct(string? product) =>
         product == SuiteServices.Gateway.DataFolder ? Gateway

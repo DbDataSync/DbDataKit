@@ -221,7 +221,7 @@ public sealed partial class JoinService(
         : r.TokenKey is null || Base64Url.Decode(r.TokenKey) is not { Length: ConsoleSigningKey.PublicKeyLength } ? "the token key is missing or not a 32-byte key"
         : r.Proof is null || Base64Url.Decode(r.Proof) is not { Length: 64 } ? "the proof is missing or not a signature"
         : r.Product is not { } p || !ProductPattern().IsMatch(p) ? "the product is missing or not a lower-case name"
-        : DbDataKit.Trust.SuiteKinds.ForProduct(p) is null or DbDataKit.Trust.SuiteKinds.Host ? $"'{p}' is not a server that joins"
+        : !DbDataKit.Trust.SuiteKinds.IsServer(DbDataKit.Trust.SuiteKinds.ForProduct(p)) ? $"'{p}' is not a server that joins"
         : r.Group is { } g && !GroupPattern().IsMatch(g) ? "the group is not letters, digits and . _ -, up to 64"
         : r.InstanceId is not { } i || !IdPattern().IsMatch(i) ? "the instance id is missing or not valid (letters, digits and . _ : -, up to 64)"
         : r.Name is { } n && (n.Length > 100 || n.Any(char.IsControl)) ? "the name is too long or has control characters"
