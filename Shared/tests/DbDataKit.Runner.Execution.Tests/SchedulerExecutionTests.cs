@@ -137,7 +137,7 @@ public sealed class SchedulerExecutionTests : IDisposable
         var until = DateTime.UtcNow.AddSeconds(60);
         while (DateTime.UtcNow < until)
         {
-            if (h.Runs.Read(new RunQuery("runner", job)).FirstOrDefault() is { } run) return run.Id;
+            if (h.Runs.Read(TaskRef.Parse(job) is var task ? new RunQuery("runner", Package: task.Package, Channel: task.Channel, Task: task.Task) : null).FirstOrDefault() is { } run) return run.Id;
             await Task.Delay(50);
         }
 
