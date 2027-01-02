@@ -144,7 +144,7 @@ public sealed class TryStrategyJob : RunnerJob<TryStrategyInput, NoProgress, NoS
         StrategyTrialAnswer answer;
         try
         {
-            answer = await new StrategyTrial(config, connections, new CustomSegmentExpansion(new SegmentingStrategyRunner(engine.Scripts)))
+            answer = await new StrategyTrial(config, connections, new CustomSegmentExpansion(new SegmentingStrategyRunner(engine.Scripts), config.LoadConnection))
                 .TryAsync(Input.Replication, Input.Mapping, Input.Strategy, Input.Name, Input.Column, ct, Input.MappingText).ConfigureAwait(false);
         }
         catch (PreviewException ex) { await PreviewTasks.FailAsync(ex, AnswerAsync, ct).ConfigureAwait(false); throw; }

@@ -43,8 +43,8 @@ internal sealed class ReplicationSetRepo : IDisposable
             _config.SaveTableMapping(name, new TableMappingConfig
             {
                 Name = $"t{i}",
-                Sources = [new SourceTableSpec { ConnectionName = "crm-src", Database = "App", Schema = "dbo", Table = sourceTable is not null && i == 1 ? sourceTable : $"T{i}" }],
-                Targets = [new TableSpec { ConnectionName = "dwh", Database = "dw", Schema = "public", Table = $"t{i}" }],
+                Sources = [new SourceTableSpec { ConnectionName = "crm-src", Schema = "dbo", Table = sourceTable is not null && i == 1 ? sourceTable : $"T{i}" }],
+                Targets = [new TableSpec { ConnectionName = "dwh", Schema = "public", Table = $"t{i}" }],
                 SourceColumns = cached ? [new CachedColumn("id", "bigint", false, true, false, 1)] : [],
                 TargetColumns = cached ? [new CachedColumn("id", "bigint", false, true, false, 1)] : [],
             }, Author);

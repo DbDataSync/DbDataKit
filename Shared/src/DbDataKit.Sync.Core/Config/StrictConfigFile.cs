@@ -17,6 +17,14 @@ public sealed class ConfigFileException(string file, IReadOnlyList<ConfigDiagnos
 [AttributeUsage(AttributeTargets.Property)]
 internal sealed class ChecksSectionAttribute : Attribute;
 
+/// <summary>A key a file kind had before: a file that still has it is refused with <paramref name="advice"/> in place of the unknown-key message.</summary>
+[AttributeUsage(AttributeTargets.Class, AllowMultiple = true)]
+internal sealed class RemovedKeyAttribute(string key, string advice) : Attribute
+{
+    public string Key { get; } = key;
+    public string Advice { get; } = advice;
+}
+
 /// <summary>
 /// The check a configuration file passes before it is bound to its type: read with the shared strict reader (syntax, repeated keys, no anchors or tags), then every mapping compared with the
 /// properties of the type it will bind to, so an unknown key is an error with its path instead of being dropped. Plan 13, A01.
@@ -35,6 +43,16 @@ internal static class StrictConfigFile
             Walk(root, typeof(T), "", file, diagnostics);
         }
         if (diagnostics.Count > 0) throw new ConfigFileException(file, diagnostics);
+    }
+
+    /// <summary>Refuses a text that has a key <typeparamref name="T"/>'s file kind had before, for a reader that ignores what it does not know (a restore from history).</summary>
+    public static void RefuseRemovedKeys<T>(string text, string file)
+    {
+        var diagnostics = new List<ConfigDiagnostic>();
+        var root = StrictYamlReader.Read(text, file, diagnostics);
+        if (root is not null) Walk(root, typeof(T), "", file, diagnostics);
+        var removed = diagnostics.Where(d => d.Message.Contains("is no longer a setting", StringComparison.Ordinal)).ToList();
+        if (removed.Count > 0) throw new ConfigFileException(file, removed);
     }
 
     private static void CheckSchemaVersion(YamlNode root, Type type, string file, List<ConfigDiagnostic> diagnostics)
@@ -108,6 +126,12 @@ internal static class StrictConfigFile
             var keyPath = Join(path, entry.Key.Value);
             if (!properties.TryGetValue(entry.Key.Value, out var property))
             {
+                if (type.GetCustomAttributes<RemovedKeyAttribute>(inherit: false).FirstOrDefault(r => r.Key == entry.Key.Value) is { } removed)
+                {
+                    diagnostics.Add(DefaultDiagnosticCatalog.Instance.Create(SharedCodes.UnknownKey, file, entry.Key.Line, entry.Key.Column,
+                        $"{FileSubject(type, file)}: `{keyPath}` is no longer a setting. {removed.Advice}", keyPath: keyPath));
+                    continue;
+                }
                 var near = DidYouMean.Closest(entry.Key.Value, properties.Keys);
                 diagnostics.Add(DefaultDiagnosticCatalog.Instance.Create(SharedCodes.UnknownKey, file, entry.Key.Line, entry.Key.Column,
                     $"`{keyPath}` is not a setting here.{(near is null ? "" : $" Did you mean `{Join(path, near)}`?")}", keyPath: keyPath));
@@ -119,6 +143,10 @@ internal static class StrictConfigFile
                 Walk(entry.Value, property.PropertyType, keyPath, file, diagnostics);
         }
     }
+
+    // what the file is about, for a message: the mapping the file is, or the replication its task.yaml belongs to
+    private static string FileSubject(Type type, string file) =>
+        type == typeof(EndpointRef) ? $"Replication '{Path.GetFileName(Path.GetDirectoryName(file))}'" : $"Table mapping '{Path.GetFileNameWithoutExtension(file)}'";
 
     private static string Join(string path, string key) => path.Length == 0 ? key : $"{path}.{key}";
 

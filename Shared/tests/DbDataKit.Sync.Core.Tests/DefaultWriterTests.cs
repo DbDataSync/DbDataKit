@@ -100,8 +100,8 @@ public sealed class DefaultWriterTests : IDisposable
         var mapping = new TableMappingConfig
         {
             Name = "orders",
-            Sources = [new SourceTableSpec { ConnectionName = "s", Database = "d", Schema = "dbo", Table = "Orders" }],
-            Targets = [new TableSpec { ConnectionName = "t", Database = "d", Schema = "dbo", Table = "Orders" }],
+            Sources = [new SourceTableSpec { ConnectionName = "s", Schema = "dbo", Table = "Orders" }],
+            Targets = [new TableSpec { ConnectionName = "t", Schema = "dbo", Table = "Orders" }],
             ReaderOverride = new ReaderConfig { Kind = "Watermark", Options = { ["watermarkColumn"] = "ModifiedAt" } },
         };
 
@@ -137,8 +137,8 @@ public sealed class DefaultWriterTests : IDisposable
         var mapping = new TableMappingConfig
         {
             Name = "orders",
-            Sources = [new SourceTableSpec { ConnectionName = "s", Database = "d", Schema = "dbo", Table = "Orders" }],
-            Targets = [new TableSpec { ConnectionName = "t", Database = "d", Schema = "dbo", Table = "Orders" }],
+            Sources = [new SourceTableSpec { ConnectionName = "s", Schema = "dbo", Table = "Orders" }],
+            Targets = [new TableSpec { ConnectionName = "t", Schema = "dbo", Table = "Orders" }],
         };
 
         ConfigValidation.ValidateIncrementalReconcilePairing(

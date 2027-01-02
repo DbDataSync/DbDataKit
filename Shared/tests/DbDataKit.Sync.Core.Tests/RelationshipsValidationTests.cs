@@ -15,8 +15,8 @@ public sealed class RelationshipsValidationTests
         List<RelationshipConfig>? relationships = null, List<ColumnMapping>? columnMappings = null) => new()
     {
         Name = "orders",
-        Sources = [new SourceTableSpec { ConnectionName = "s", Database = "d", Schema = "dbo", Table = "Orders" }],
-        Targets = [new TableSpec { ConnectionName = "t", Database = "d", Schema = "dbo", Table = "Orders" }],
+        Sources = [new SourceTableSpec { ConnectionName = "s", Schema = "dbo", Table = "Orders" }],
+        Targets = [new TableSpec { ConnectionName = "t", Schema = "dbo", Table = "Orders" }],
         Relationships = relationships ?? [],
         ColumnMappings = columnMappings ?? [],
     };

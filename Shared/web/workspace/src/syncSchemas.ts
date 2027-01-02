@@ -14,7 +14,6 @@ const endpoint: SchemaNode = {
   type: 'object',
   properties: {
     connectionName: { description: 'The name of a connection of this set (config/connections/<name>.yaml).', type: 'string' },
-    database: { description: 'The database on that connection.', type: 'string' },
   },
 }
 
@@ -133,7 +132,6 @@ const table: SchemaNode = {
   type: 'object',
   properties: {
     connectionName: { description: 'The name of a connection of this set.', type: 'string' },
-    database: { type: 'string' },
     schema: { type: 'string' },
     table: { type: 'string' },
     filter: { description: 'A condition on the source rows.', type: 'string' },

@@ -43,7 +43,7 @@ public sealed class MappingPreview(ConfigRepository config, IConnectionFactory c
         var (task, mapping) = Load(config, replication, mappingName, mappingText);
         if (mapping.Sources.Count != 1) throw new PreviewException($"The mapping '{mapping.Name}' has {mapping.Sources.Count} sources; a preview reads a mapping of one source.");
         SourceTableRef source;
-        try { source = EndpointResolution.ResolveSource(task, mapping.Sources[0]); }
+        try { source = EndpointResolution.ResolveSource(task, mapping.Sources[0], config.LoadConnection); }
         catch (InvalidOperationException ex) { throw new PreviewException($"The mapping '{mapping.Name}': {ex.Message}", inner: ex); }
 
         var (connection, driver) = await connections.OpenAsync(source.ConnectionName, CredentialRole.Run, ct).ConfigureAwait(false);
@@ -113,7 +113,7 @@ public sealed class MappingPreview(ConfigRepository config, IConnectionFactory c
         try
         {
             var task = config.LoadReplicationTask(replication.Trim());
-            return (task, string.IsNullOrWhiteSpace(mappingText) ? config.LoadTableMapping(replication.Trim(), mapping.Trim()) : config.FollowBinding(task, ConfigRepository.ReadTableMapping(mappingText, file)));
+            return (task, string.IsNullOrWhiteSpace(mappingText) ? config.LoadTableMapping(replication.Trim(), mapping.Trim()) : ConfigRepository.ReadTableMapping(mappingText, file));
         }
         catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
         {

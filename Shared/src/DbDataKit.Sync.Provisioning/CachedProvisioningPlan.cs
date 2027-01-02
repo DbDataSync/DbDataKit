@@ -52,8 +52,8 @@ public static class CachedProvisioningPlan
     {
         if (mapping.Sources.Count != 1 || mapping.Targets.Count != 1)
             return new(mapping.Name, null, null, null, null, $"The mapping has {mapping.Sources.Count} source(s) and {mapping.Targets.Count} target(s): provisioning only plans 1:1 mappings.");
-        var source = EndpointResolution.ResolveSource(task, mapping.Sources[0]);
-        var target = EndpointResolution.ResolveTarget(task, mapping.Targets[0]);
+        var source = EndpointResolution.ResolveSource(task, mapping.Sources[0], repository.LoadConnection);
+        var target = EndpointResolution.ResolveTarget(task, mapping.Targets[0], repository.LoadConnection);
         var from = new Endpoint(source.ConnectionName, $"{source.Schema}.{source.Table}");
         var to = new Endpoint(target.ConnectionName, $"{target.Schema}.{target.Table}");
         try

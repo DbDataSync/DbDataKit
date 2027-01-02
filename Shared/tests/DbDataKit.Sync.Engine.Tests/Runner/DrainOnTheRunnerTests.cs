@@ -127,8 +127,8 @@ public sealed class DrainOnTheRunnerTests(ITestOutputHelper output) : IAsyncLife
         var mapping = new TableMappingConfig
         {
             Name = "main",
-            Sources = [new SourceTableSpec { ConnectionName = "src-conn", Database = _databaseName, Schema = "dbo", Table = _sourceTable }],
-            Targets = [new TableSpec { ConnectionName = "tgt-conn", Database = _databaseName, Schema = "dbo", Table = targetTable }],
+            Sources = [new SourceTableSpec { ConnectionName = "src-conn", Schema = "dbo", Table = _sourceTable }],
+            Targets = [new TableSpec { ConnectionName = "tgt-conn", Schema = "dbo", Table = targetTable }],
             ColumnMappings =
             [
                 new ColumnMapping { SourceColumn = "Id", TargetColumn = "Id" },
@@ -993,8 +993,8 @@ public sealed class DrainOnTheRunnerTests(ITestOutputHelper output) : IAsyncLife
         var mappingConfig = new TableMappingConfig
         {
             Name = mapping,
-            Sources = [new SourceTableSpec { ConnectionName = "src-conn", Database = _databaseName, Schema = "dbo", Table = source }],
-            Targets = [new TableSpec { ConnectionName = "tgt-conn", Database = _databaseName, Schema = "dbo", Table = target }],
+            Sources = [new SourceTableSpec { ConnectionName = "src-conn", Schema = "dbo", Table = source }],
+            Targets = [new TableSpec { ConnectionName = "tgt-conn", Schema = "dbo", Table = target }],
             ColumnMappings = [new ColumnMapping { SourceColumn = "Id", TargetColumn = "Id" }, new ColumnMapping { SourceColumn = "Name", TargetColumn = "Name" }],
             SourceColumns = await CachedColumnsAsync(source),
             TargetColumns = await CachedColumnsAsync(target),

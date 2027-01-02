@@ -150,7 +150,7 @@ public static class SyncDesigner
 
         SourceTableRef source;
         TableRef target;
-        try { (source, target) = (EndpointResolution.ResolveSource(task, config.Sources[0]), EndpointResolution.ResolveTarget(task, config.Targets[0])); }
+        try { (source, target) = (EndpointResolution.ResolveSource(task, config.Sources[0], repository.LoadConnection), EndpointResolution.ResolveTarget(task, config.Targets[0], repository.LoadConnection)); }
         catch (ConfigValidationException ex) { throw new SyncDesignerRefusal(ex.Message, 400, ex); }
 
         var table = string.IsNullOrEmpty(source.Schema) ? source.Table : $"{source.Schema}.{source.Table}";
@@ -245,7 +245,7 @@ public static class SyncDesigner
             };
             SourceTableRef source;
             TableRef target;
-            try { (source, target) = (EndpointResolution.ResolveSource(task, mapping.Sources[0]), EndpointResolution.ResolveTarget(task, mapping.Targets[0])); }
+            try { (source, target) = (EndpointResolution.ResolveSource(task, mapping.Sources[0], repository.LoadConnection), EndpointResolution.ResolveTarget(task, mapping.Targets[0], repository.LoadConnection)); }
             catch (ConfigValidationException ex) { throw new SyncDesignerRefusal($"Creating '{name}' failed: {ex.Message}", 400, ex); }
 
             var sourceRead = await reader.ReadAsync(source, cancellationToken);

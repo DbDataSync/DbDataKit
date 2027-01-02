@@ -1,6 +1,7 @@
 import { Field } from '@dbdatakit/shell'
 import { EndpointSideCard } from '../components/EndpointSidePair'
-import { useDatabases, useTables } from '../metadata'
+import { useTables } from '../metadata'
+import { databaseOf } from '../resolveEndpoint'
 import { tableExists } from '../tableExists'
 import { QuerySourcePanel } from './QuerySourcePanel'
 import type { ConnectionView, EndpointRef, TableSpec } from '../types'
@@ -21,7 +22,7 @@ interface Props {
   allowNewTable?: boolean
   /**
    * The source side only: **Custom query, not a table**. On, the query (`query:` of the source) replaces the schema and table pickers, which a query
-   * has no answer for; the connection and database stay, since a query still runs somewhere.
+   * has no answer for; the connection stays, since a query still runs somewhere.
    */
   query?: {
     isQuerySource: boolean
@@ -39,15 +40,14 @@ const readOnly = { display: 'flex', alignItems: 'center', background: 'var(--sun
 
 /**
  * One side of a table mapping: where it reads from or writes to, and which table. The endpoint is the replication's unless this mapping overrides
- * it (**Override for this table**: off shows the inherited connection and database read only, on makes them pickers). The table picker lists the
+ * it (**Override for this table**: off shows the inherited connection read only, on makes it a picker). The database shown is the connection's. The table picker lists the
  * tables the draft's catalog cache has for the resolved endpoint, whichever way the toggle is.
  */
 export function MappingSide({ side, label, inherited, spec, connections, onChange, testIdPrefix, allowNewTable = false, query }: Props) {
-  const overriding = spec.connectionName !== null || spec.database !== null
+  const overriding = spec.connectionName !== null
   const connectionName = spec.connectionName ?? inherited?.connectionName ?? ''
-  const database = spec.database ?? inherited?.database ?? ''
+  const database = databaseOf(connections, connectionName)
 
-  const databases = useDatabases(connectionName || undefined)
   const tables = useTables(connectionName || undefined, database || undefined)
   const list = tables.data ?? []
 
@@ -66,7 +66,7 @@ export function MappingSide({ side, label, inherited, spec, connections, onChang
 
   // turning the override on starts from what is in effect; off goes back to inheriting
   const toggleOverride = () =>
-    onChange(overriding ? { ...spec, connectionName: null, database: null } : { ...spec, connectionName: connectionName || null, database: database || null })
+    onChange(overriding ? { ...spec, connectionName: null } : { ...spec, connectionName: connectionName || null })
 
   return (
     <EndpointSideCard
@@ -86,7 +86,7 @@ export function MappingSide({ side, label, inherited, spec, connections, onChang
       <div className="form-grid">
         <Field label="Connection">
           {overriding ? (
-            <select className="select" value={connectionName} onChange={(e) => onChange({ ...spec, connectionName: e.target.value || null, database: null, schema: '', table: '' })} data-testid={`${testIdPrefix}-connection-select`}>
+            <select className="select" value={connectionName} onChange={(e) => onChange({ ...spec, connectionName: e.target.value || null, schema: '', table: '' })} data-testid={`${testIdPrefix}-connection-select`}>
               <option value="">Select…</option>
               {connections.map((c) => <option key={c.name} value={c.name}>{c.name}</option>)}
             </select>
@@ -96,15 +96,7 @@ export function MappingSide({ side, label, inherited, spec, connections, onChang
         </Field>
 
         <Field label="Database">
-          {overriding ? (
-            <select className="select" value={database} disabled={!connectionName} onChange={(e) => onChange({ ...spec, connectionName: connectionName || null, database: e.target.value || null, schema: '', table: '' })} data-testid={`${testIdPrefix}-database-select`}>
-              <option value="">Select…</option>
-              {database && !(databases.data ?? []).includes(database) && <option value={database}>{database}</option>}
-              {(databases.data ?? []).map((d) => <option key={d} value={d}>{d}</option>)}
-            </select>
-          ) : (
-            <span className="input" style={readOnly} data-testid={`${testIdPrefix}-database`}>{database || '—'}</span>
-          )}
+          <span className="input" style={readOnly} data-testid={`${testIdPrefix}-database`}>{database || '—'}</span>
         </Field>
       </div>
 

@@ -48,8 +48,8 @@ public sealed class ReplicationSetPackageTests : IDisposable
             _config.SaveTableMapping(name, new TableMappingConfig
             {
                 Name = $"t{i}",
-                Sources = [new SourceTableSpec { ConnectionName = "crm-src", Database = "App", Schema = "dbo", Table = $"T{i}" }],
-                Targets = [new TableSpec { ConnectionName = "dwh", Database = "dw", Schema = "public", Table = $"t{i}" }],
+                Sources = [new SourceTableSpec { ConnectionName = "crm-src", Schema = "dbo", Table = $"T{i}" }],
+                Targets = [new TableSpec { ConnectionName = "dwh", Schema = "public", Table = $"t{i}" }],
                 SourceColumns = cached ? [new CachedColumn("id", "bigint", false, true, false, 1)] : [],
                 TargetColumns = cached && targetCached ? [new CachedColumn("id", "bigint", false, true, false, 1)] : [],
                 Hooks = sourceHooks is null ? [] : new() { [HookPoints.BeforeStage] = sourceHooks },
@@ -77,8 +77,8 @@ public sealed class ReplicationSetPackageTests : IDisposable
     private static TableMappingConfig Orders(string name, string target) => new()
     {
         Name = name,
-        Sources = [new SourceTableSpec { ConnectionName = "crm-src", Database = "App", Schema = "dbo", Table = "Orders" }],
-        Targets = [new TableSpec { ConnectionName = "dwh", Database = "dw", Schema = "public", Table = target }],
+        Sources = [new SourceTableSpec { ConnectionName = "crm-src", Schema = "dbo", Table = "Orders" }],
+        Targets = [new TableSpec { ConnectionName = "dwh", Schema = "public", Table = target }],
         SourceColumns =
         [
             new CachedColumn("Id", "bigint", false, true, false, 1), new CachedColumn("Name", "nvarchar(50)", true, false, false),
@@ -145,7 +145,7 @@ public sealed class ReplicationSetPackageTests : IDisposable
         joined.Relationships = [new RelationshipConfig { Name = "customer", Schema = "dbo", Table = "Customers", JoinKeys = [new RelationshipJoinKey { LocalColumn = "CustomerId", ForeignColumn = "CustomerId" }] }];
         joined.RelationshipColumns = new() { ["customer"] = [new CachedColumn("CustomerId", "int", false, true, false, 1), new CachedColumn("Region", "nvarchar(10)", true, false, false)] };
         joined.ColumnMappings = [new ColumnMapping { SourceColumn = "Id", TargetColumn = "id" }, new ColumnMapping { SourceColumn = "Region", TargetColumn = "region", Relationship = "customer" }];
-        joined.Targets = [new TableSpec { ConnectionName = "dwh", Database = "reporting", Schema = "public", Table = "orders" }];
+        joined.Targets = [new TableSpec { ConnectionName = "dwh", Schema = "public", Table = "orders" }];
         Mapping("orders", "t1", joined);
         Mapping("orders", "t2", Orders("t2", "orders_copy"));
 
@@ -500,8 +500,8 @@ public sealed class ReplicationSetPackageTests : IDisposable
         _config.SaveTableMapping("customers", new TableMappingConfig
         {
             Name = "t1",
-            Sources = [new SourceTableSpec { ConnectionName = "crm-src", Database = "App", Schema = "dbo", Table = "T1" }],
-            Targets = [new TableSpec { ConnectionName = "dwh", Database = "dw", Schema = "public", Table = "renamed" }],
+            Sources = [new SourceTableSpec { ConnectionName = "crm-src", Schema = "dbo", Table = "T1" }],
+            Targets = [new TableSpec { ConnectionName = "dwh", Schema = "public", Table = "renamed" }],
             SourceColumns = [new CachedColumn("id", "bigint", false, true, false, 1)],
             TargetColumns = [new CachedColumn("id", "bigint", false, true, false, 1)],
         }, Author);

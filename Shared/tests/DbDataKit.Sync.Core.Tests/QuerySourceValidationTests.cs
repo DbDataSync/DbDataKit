@@ -14,14 +14,14 @@ public sealed class QuerySourceValidationTests
     {
         Name = "orders",
         Sources = [source],
-        Targets = [target ?? new TableSpec { ConnectionName = "t", Database = "d", Schema = "dbo", Table = "Orders" }],
+        Targets = [target ?? new TableSpec { ConnectionName = "t", Schema = "dbo", Table = "Orders" }],
     };
 
     private static SourceTableSpec TableSource(string table = "Orders") =>
-        new() { ConnectionName = "s", Database = "d", Schema = "dbo", Table = table };
+        new() { ConnectionName = "s", Schema = "dbo", Table = table };
 
     private static SourceTableSpec QuerySource(string query = "SELECT * FROM Orders", bool allowSubquery = true) =>
-        new() { ConnectionName = "s", Database = "d", Query = query, AllowSubquery = allowSubquery };
+        new() { ConnectionName = "s", Query = query, AllowSubquery = allowSubquery };
 
     [Fact]
     public void ATableShapedSource_IsFine() =>
@@ -35,7 +35,7 @@ public sealed class QuerySourceValidationTests
     public void ASourceNamingNeitherTableNorQuery_IsRejected()
     {
         var problem = Assert.Throws<ConfigValidationException>(
-            () => ConfigValidation.ValidateSources(Mapping(new SourceTableSpec { ConnectionName = "s", Database = "d" })));
+            () => ConfigValidation.ValidateSources(Mapping(new SourceTableSpec { ConnectionName = "s"  })));
 
         Assert.Contains("exactly one of a table or a query", problem.Message);
         Assert.Contains("neither", problem.Message);
@@ -57,7 +57,7 @@ public sealed class QuerySourceValidationTests
     public void ATargetNamingNoTable_IsRejected()
     {
         var problem = Assert.Throws<ConfigValidationException>(() => ConfigValidation.ValidateSources(
-            Mapping(TableSource(), target: new TableSpec { ConnectionName = "t", Database = "d" })));
+            Mapping(TableSource(), target: new TableSpec { ConnectionName = "t"  })));
 
         Assert.Contains("names no table", problem.Message);
     }

@@ -152,10 +152,10 @@ public sealed class RunExecutorTests : IDisposable
             Name = "orders",
             Sources =
             [
-                new SourceTableSpec { ConnectionName = "src1", Database = "App", Table = "Orders" },
-                new SourceTableSpec { ConnectionName = "src2", Database = "App", Table = "Orders" },
+                new SourceTableSpec { ConnectionName = "src1", Table = "Orders" },
+                new SourceTableSpec { ConnectionName = "src2", Table = "Orders" },
             ],
-            Targets = [new TableSpec { ConnectionName = "tgt", Database = "DW", Table = "Orders" }],
+            Targets = [new TableSpec { ConnectionName = "tgt", Table = "Orders" }],
         }, Author);
 
         var runId = await EnqueueAndDrainAsync("crm-sync", "orders");
@@ -175,8 +175,8 @@ public sealed class RunExecutorTests : IDisposable
         _configRepository.SaveTableMapping("crm-sync", new TableMappingConfig
         {
             Name = "orders",
-            Sources = [new SourceTableSpec { ConnectionName = "src", Database = "App", Table = "Orders" }],
-            Targets = [new TableSpec { ConnectionName = "tgt", Database = "DW", Table = "Orders" }],
+            Sources = [new SourceTableSpec { ConnectionName = "src", Table = "Orders" }],
+            Targets = [new TableSpec { ConnectionName = "tgt", Table = "Orders" }],
         }, Author);
 
         // Nothing listens on 127.0.0.1:1 — SqlClient should fail fast (Connect Timeout=1s).
@@ -209,8 +209,8 @@ public sealed class RunExecutorTests : IDisposable
             _configRepository.SaveTableMapping("crm-sync", new TableMappingConfig
             {
                 Name = name,
-                Sources = [new SourceTableSpec { ConnectionName = "src", Database = "App", Table = name }],
-                Targets = [new TableSpec { ConnectionName = "tgt", Database = "DW", Table = name }],
+                Sources = [new SourceTableSpec { ConnectionName = "src", Table = name }],
+                Targets = [new TableSpec { ConnectionName = "tgt", Table = name }],
             }, Author);
         }
         _configRepository.SaveConnection(new ConnectionInput
@@ -257,8 +257,8 @@ public sealed class RunExecutorTests : IDisposable
             _configRepository.SaveTableMapping("crm-sync", new TableMappingConfig
             {
                 Name = name,
-                Sources = [new SourceTableSpec { ConnectionName = "src", Database = "App", Table = "Orders" }],
-                Targets = [new TableSpec { ConnectionName = "tgt", Database = "DW", Table = "Orders" }],
+                Sources = [new SourceTableSpec { ConnectionName = "src", Table = "Orders" }],
+                Targets = [new TableSpec { ConnectionName = "tgt", Table = "Orders" }],
             }, Author);
         }
 
@@ -330,8 +330,8 @@ public sealed class RunExecutorTests : IDisposable
         _configRepository.SaveTableMapping("crm-sync", new TableMappingConfig
         {
             Name = "orders",
-            Sources = [new SourceTableSpec { ConnectionName = "src", Database = "App", Table = "Orders" }],
-            Targets = [new TableSpec { ConnectionName = "tgt", Database = "DW", Table = "Orders" }],
+            Sources = [new SourceTableSpec { ConnectionName = "src", Table = "Orders" }],
+            Targets = [new TableSpec { ConnectionName = "tgt", Table = "Orders" }],
         }, Author);
 
         // Unreachable — if the refusal did not happen first, this connection attempt is what would
@@ -378,8 +378,8 @@ public sealed class RunExecutorTests : IDisposable
         _configRepository.SaveTableMapping("crm-sync", new TableMappingConfig
         {
             Name = "orders",
-            Sources = [new SourceTableSpec { ConnectionName = "src", Database = "App", Table = "Orders" }],
-            Targets = [new TableSpec { ConnectionName = "tgt", Database = "DW", Table = "Orders" }],
+            Sources = [new SourceTableSpec { ConnectionName = "src", Table = "Orders" }],
+            Targets = [new TableSpec { ConnectionName = "tgt", Table = "Orders" }],
         }, Author);
 
         var task = _configRepository.LoadReplicationTask("crm-sync");
@@ -427,8 +427,8 @@ public sealed class RunExecutorTests : IDisposable
         _configRepository.SaveTableMapping("crm-sync", new TableMappingConfig
         {
             Name = "orders",
-            Sources = [new SourceTableSpec { ConnectionName = "src", Database = "App", Table = "Orders" }],
-            Targets = [new TableSpec { ConnectionName = "tgt", Database = "DW", Table = "Orders" }],
+            Sources = [new SourceTableSpec { ConnectionName = "src", Table = "Orders" }],
+            Targets = [new TableSpec { ConnectionName = "tgt", Table = "Orders" }],
         }, Author);
 
         var task = _configRepository.LoadReplicationTask("crm-sync");
@@ -479,8 +479,8 @@ public sealed class RunExecutorTests : IDisposable
         _configRepository.SaveTableMapping("crm-sync", new TableMappingConfig
         {
             Name = "orders",
-            Sources = [new SourceTableSpec { ConnectionName = "src", Database = "App", Table = "Orders" }],
-            Targets = [new TableSpec { ConnectionName = "tgt", Database = "DW", Table = "Orders" }],
+            Sources = [new SourceTableSpec { ConnectionName = "src", Table = "Orders" }],
+            Targets = [new TableSpec { ConnectionName = "tgt", Table = "Orders" }],
         }, Author);
 
         // Unreachable — if the guard did not fire first, this connection attempt is what would fail
@@ -534,8 +534,8 @@ public sealed class RunExecutorTests : IDisposable
         _configRepository.SaveTableMapping("crm-sync", new TableMappingConfig
         {
             Name = "orders",
-            Sources = [new SourceTableSpec { ConnectionName = "src", Database = "App", Table = "Orders" }],
-            Targets = [new TableSpec { ConnectionName = "tgt", Database = "DW", Table = "Orders" }],
+            Sources = [new SourceTableSpec { ConnectionName = "src", Table = "Orders" }],
+            Targets = [new TableSpec { ConnectionName = "tgt", Table = "Orders" }],
         }, Author);
 
         _configRepository.SaveConnection(new ConnectionInput
@@ -595,8 +595,8 @@ public sealed class RunExecutorTests : IDisposable
         _configRepository.SaveTableMapping("responsive", new TableMappingConfig
         {
             Name = "main",
-            Sources = [new SourceTableSpec { ConnectionName = "src", Database = "App", Table = "Orders" }],
-            Targets = [new TableSpec { ConnectionName = "tgt", Database = "DW", Table = "Orders" }],
+            Sources = [new SourceTableSpec { ConnectionName = "src", Table = "Orders" }],
+            Targets = [new TableSpec { ConnectionName = "tgt", Table = "Orders" }],
         }, Author);
 
         var state = new WatchedRunnerState(LocalState());
@@ -631,8 +631,8 @@ public sealed class RunExecutorTests : IDisposable
         _configRepository.SaveTableMapping("crm-sync", new TableMappingConfig
         {
             Name = "orders",
-            Sources = [new SourceTableSpec { ConnectionName = "src", Database = "App", Table = "Orders" }],
-            Targets = [new TableSpec { ConnectionName = "tgt", Database = "DW", Table = "Orders" }],
+            Sources = [new SourceTableSpec { ConnectionName = "src", Table = "Orders" }],
+            Targets = [new TableSpec { ConnectionName = "tgt", Table = "Orders" }],
         }, Author);
         _configRepository.SaveConnection(new ConnectionInput
         {
@@ -668,8 +668,8 @@ public sealed class RunExecutorTests : IDisposable
         _configRepository.SaveTableMapping("crm-sync", new TableMappingConfig
         {
             Name = "orders",
-            Sources = [new SourceTableSpec { ConnectionName = "src", Database = "App", Table = "Orders" }],
-            Targets = [new TableSpec { ConnectionName = "tgt", Database = "DW", Table = "Orders" }],
+            Sources = [new SourceTableSpec { ConnectionName = "src", Table = "Orders" }],
+            Targets = [new TableSpec { ConnectionName = "tgt", Table = "Orders" }],
         }, Author);
         _configRepository.SaveConnection(new ConnectionInput
         {
@@ -729,8 +729,8 @@ public sealed class RunExecutorTests : IDisposable
         _configRepository.SaveTableMapping("crm-sync", new TableMappingConfig
         {
             Name = "orders",
-            Sources = [new SourceTableSpec { ConnectionName = "src", Database = "App", Table = "Orders" }],
-            Targets = [new TableSpec { ConnectionName = "tgt", Database = "DW", Table = "Orders" }],
+            Sources = [new SourceTableSpec { ConnectionName = "src", Table = "Orders" }],
+            Targets = [new TableSpec { ConnectionName = "tgt", Table = "Orders" }],
         }, Author);
         _configRepository.SaveConnection(new ConnectionInput
         {

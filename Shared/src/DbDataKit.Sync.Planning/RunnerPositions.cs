@@ -40,7 +40,7 @@ public sealed class RunnerPositions(ConfigRepository config, ChangeWatermarkStor
         {
             var mapping = config.LoadTableMapping(task.Name, name);
             if (mapping.Sources.Count != 1) continue;
-            var source = EndpointResolution.ResolveSource(task, mapping.Sources[0]);
+            var source = EndpointResolution.ResolveSource(task, mapping.Sources[0], config.LoadConnection);
             var dialect = (drivers.Get(config.LoadConnection(source.ConnectionName).DriverType) as IDialectProvider)?.Dialect
                 ?? throw new PositionHandOverException($"The driver of the connection '{source.ConnectionName}' names no SQL dialect.");
             var key = WatermarkKey.Build(source, dialect);
@@ -69,7 +69,7 @@ public sealed class RunnerPositions(ConfigRepository config, ChangeWatermarkStor
         {
             var mapping = config.LoadTableMapping(task.Name, name);
             if (mapping.Sources.Count != 1) continue;
-            var source = EndpointResolution.ResolveSource(task, mapping.Sources[0]);
+            var source = EndpointResolution.ResolveSource(task, mapping.Sources[0], config.LoadConnection);
             var dialect = (drivers.Get(config.LoadConnection(source.ConnectionName).DriverType) as IDialectProvider)?.Dialect
                 ?? throw new PositionHandOverException($"The driver of the connection '{source.ConnectionName}' names no SQL dialect.");
             var key = WatermarkKey.Build(source, dialect);

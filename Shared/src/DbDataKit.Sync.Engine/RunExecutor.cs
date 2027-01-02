@@ -629,8 +629,8 @@ public sealed class RunExecutor(
             return (0, 0);
         }
 
-        var source = EndpointResolution.ResolveSource(task, mapping.Sources[0]);
-        var target = EndpointResolution.ResolveTarget(task, mapping.Targets[0]);
+        var source = EndpointResolution.ResolveSource(task, mapping.Sources[0], configRepository.LoadConnection);
+        var target = EndpointResolution.ResolveTarget(task, mapping.Targets[0], configRepository.LoadConnection);
 
         DbConnection? sourceConnection = null;
         DbConnection? targetConnection = null;
@@ -714,8 +714,8 @@ public sealed class RunExecutor(
     private async Task<(long RowsRead, long RowsWritten, RunTiming? Timing, WatermarkChange? Watermark)> RunMappingAsync(
         ReplicationTaskConfig task, TableMappingConfig mapping, WorkItem item, CancellationToken cancellationToken)
     {
-        var source = EndpointResolution.ResolveSource(task, mapping.Sources[0]);
-        var target = EndpointResolution.ResolveTarget(task, mapping.Targets[0]);
+        var source = EndpointResolution.ResolveSource(task, mapping.Sources[0], configRepository.LoadConnection);
+        var target = EndpointResolution.ResolveTarget(task, mapping.Targets[0], configRepository.LoadConnection);
 
         // Two levels of override, resolved in order. First the mapping's own stage config, if it
         // has one — Kind *and* Options together, since reading one stage's Kind from the mapping
@@ -1863,7 +1863,7 @@ public sealed class RunExecutor(
 
     /// <summary>Built from the script host this executor already has, rather than injected: a worker
     /// that never meets a custom segment never runs anything through it.</summary>
-    private CustomSegmentExpansion CustomSegments => field ??= new(new SegmentingStrategyRunner(scriptHost));
+    private CustomSegmentExpansion CustomSegments => field ??= new(new SegmentingStrategyRunner(scriptHost), configRepository.LoadConnection);
 
     /// <summary>Injects the work item's segment into a per-iteration copy of one role's options under
     /// the well-known key. All three roles get it: the reader needs it to scope what it reads, and a

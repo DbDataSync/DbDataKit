@@ -30,9 +30,9 @@ internal static class ReplicationSetNodes
     private static PackageNode Describe(SyncPackageNaming package, ReplicationTaskConfig task, TableMappingConfig mapping, IReadOnlyDictionary<string, ConnectionConfig> connections, string? job)
     {
         var reads = new Dictionary<string, List<string>>(StringComparer.Ordinal);
-        void Read(ConnectionConfig connection, string? database, string schema, string table, IEnumerable<string> columns)
+        void Read(ConnectionConfig connection, string schema, string table, IEnumerable<string> columns)
         {
-            var id = package.Dataset(connection, database, schema, table).ToString();
+            var id = package.Dataset(connection, schema, table).ToString();
             if (!reads.TryGetValue(id, out var list)) reads[id] = list = [];
             foreach (var column in columns)
                 if (!list.Contains(column, StringComparer.OrdinalIgnoreCase)) list.Add(column);
@@ -43,31 +43,28 @@ internal static class ReplicationSetNodes
         ConnectionConfig? sourceConnection = null;
         foreach (var source in mapping.Sources)
         {
-            var at = EndpointResolution.ResolveSource(task, source);
-            if (!connections.TryGetValue(at.ConnectionName, out var connection)) continue;
+            if (!connections.TryGetValue(EndpointResolution.SourceConnectionName(task, source), out var connection)) continue;
             var primary = source == mapping.Sources[0];
             if (primary) sourceConnection = connection;
             // a hand-written query reads tables the configuration does not name, so the node does not either
             if (!string.IsNullOrWhiteSpace(source.Query)) continue;
             var joinKeys = primary ? related.SelectMany(r => r.JoinKeys.Select(k => k.LocalColumn)) : [];
-            Read(connection, at.Database, source.Schema, source.Table, copied.Where(c => c.Relationship is null).Select(c => c.SourceColumn).Concat(joinKeys));
+            Read(connection, source.Schema, source.Table, copied.Where(c => c.Relationship is null).Select(c => c.SourceColumn).Concat(joinKeys));
         }
 
         if (sourceConnection is not null)
         {
-            var at = EndpointResolution.ResolveSource(task, mapping.Sources[0]);
             foreach (var relationship in related)
-                Read(sourceConnection, at.Database, relationship.Schema, relationship.Table,
+                Read(sourceConnection, relationship.Schema, relationship.Table,
                     copied.Where(c => c.Relationship == relationship.Name).Select(c => c.SourceColumn).Concat(relationship.JoinKeys.Select(k => k.ForeignColumn)));
         }
 
         var writes = new List<TableWrite>();
         foreach (var target in mapping.Targets)
         {
-            var at = EndpointResolution.ResolveTarget(task, target);
-            if (!connections.TryGetValue(at.ConnectionName, out var connection)) continue;
+            if (!connections.TryGetValue(EndpointResolution.TargetConnectionName(task, target), out var connection)) continue;
             var (columns, key) = Shape(task, mapping, copied, sourceConnection, connection);
-            writes.Add(new TableWrite(package.Dataset(connection, at.Database, target.Schema, target.Table).ToString(), columns, key));
+            writes.Add(new TableWrite(package.Dataset(connection, target.Schema, target.Table).ToString(), columns, key));
         }
 
         return new PackageNode(new PackageNodeKey(package.Project, SyncLineage.MappingNodeKind, $"{task.Name}/{mapping.Name}"),

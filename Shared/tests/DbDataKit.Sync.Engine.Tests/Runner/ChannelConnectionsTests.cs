@@ -45,7 +45,7 @@ public sealed class ChannelConnectionsTests : IDisposable
                 Cache = new CacheConfig { Kind = GenericDriverKinds.StagingTable },
                 Writer = new WriterConfig { Kind = GenericDriverKinds.DeleteInsert },
             },
-            Endpoints = new TaskEndpoints { Source = new EndpointRef { ConnectionName = source, Database = source }, Target = new EndpointRef { ConnectionName = targetEndpoint, Database = targetEndpoint } },
+            Endpoints = new TaskEndpoints { Source = new EndpointRef { ConnectionName = source  }, Target = new EndpointRef { ConnectionName = targetEndpoint  } },
         }, Author);
         _config.SaveTableMapping(name, new TableMappingConfig
         {

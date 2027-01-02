@@ -266,8 +266,8 @@ public class MappingProvisioner(
                     continue;
                 }
 
-                source = EndpointResolution.ResolveSource(task, mapping.Sources[0]);
-                target = EndpointResolution.ResolveTarget(task, mapping.Targets[0]);
+                source = EndpointResolution.ResolveSource(task, mapping.Sources[0], configRepository.LoadConnection);
+                target = EndpointResolution.ResolveTarget(task, mapping.Targets[0], configRepository.LoadConnection);
             }
             catch (ConfigValidationException ex)
             {
@@ -647,8 +647,8 @@ public class MappingProvisioner(
                 $"Table mapping '{mapping.Name}' has {mapping.Sources.Count} source(s) and " +
                 $"{mapping.Targets.Count} target(s) — provisioning only plans 1:1 mappings.");
 
-        var source = EndpointResolution.ResolveSource(task, mapping.Sources[0]);
-        var target = EndpointResolution.ResolveTarget(task, mapping.Targets[0]);
+        var source = EndpointResolution.ResolveSource(task, mapping.Sources[0], configRepository.LoadConnection);
+        var target = EndpointResolution.ResolveTarget(task, mapping.Targets[0], configRepository.LoadConnection);
         return (task, mapping, source, target);
     }
 

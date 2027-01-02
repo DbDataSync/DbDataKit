@@ -183,8 +183,8 @@ public sealed class ReplicationPairsTests : IAsyncLifetime
         var mapping = new TableMappingConfig
         {
             Name = name,
-            Sources = [new SourceTableSpec { ConnectionName = "src-conn", Database = _source.Database, Schema = _source.Schema, Table = _sourceTable }],
-            Targets = [new TableSpec { ConnectionName = "tgt-conn", Database = _target.Database, Schema = _target.Schema, Table = targetTable }],
+            Sources = [new SourceTableSpec { ConnectionName = "src-conn", Schema = _source.Schema, Table = _sourceTable }],
+            Targets = [new TableSpec { ConnectionName = "tgt-conn", Schema = _target.Schema, Table = targetTable }],
             ColumnMappings = new[] { "id", "name", "amount" }.Select(c => new ColumnMapping { SourceColumn = _source.Column(c), TargetColumn = _target.Column(c) }).ToList(),
         };
         // a row count per key: one group for each row, so a row on one side only is a group that differs

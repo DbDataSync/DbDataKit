@@ -44,8 +44,8 @@ public sealed class ReadIntentYamlRoundTripTests : IDisposable
         // these tests save a mapping, not just the replication.
         Endpoints = new TaskEndpoints
         {
-            Source = new EndpointRef { ConnectionName = "sales-src", Database = "App" },
-            Target = new EndpointRef { ConnectionName = "sales-tgt", Database = "Dw" },
+            Source = new EndpointRef { ConnectionName = "sales-src"  },
+            Target = new EndpointRef { ConnectionName = "sales-tgt"  },
         },
         DefaultReadIntent = defaultReadIntent,
     };

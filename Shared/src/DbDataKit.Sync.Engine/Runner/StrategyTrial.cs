@@ -44,8 +44,8 @@ public sealed class StrategyTrial(ConfigRepository config, IConnectionFactory co
         TableRef target;
         try
         {
-            source = EndpointResolution.ResolveSource(task, mapping.Sources[0]);
-            target = EndpointResolution.ResolveTarget(task, mapping.Targets[0]);
+            source = EndpointResolution.ResolveSource(task, mapping.Sources[0], config.LoadConnection);
+            target = EndpointResolution.ResolveTarget(task, mapping.Targets[0], config.LoadConnection);
         }
         catch (InvalidOperationException ex) { throw new PreviewException($"The mapping '{mapping.Name}': {ex.Message}", inner: ex); }
 

@@ -127,8 +127,8 @@ public sealed class DuckDbTargetTests : IDisposable
         _config.SaveTableMapping("copy", new TableMappingConfig
         {
             Name = "main",
-            Sources = [new SourceTableSpec { ConnectionName = "src", Database = "source", Query = "SELECT id, customer, amount FROM orders", AllowSubquery = true }],
-            Targets = [new TableSpec { ConnectionName = "tgt", Database = "target", Schema = "main", Table = "orders" }],
+            Sources = [new SourceTableSpec { ConnectionName = "src", Query = "SELECT id, customer, amount FROM orders", AllowSubquery = true }],
+            Targets = [new TableSpec { ConnectionName = "tgt", Schema = "main", Table = "orders" }],
             ColumnMappings =
             [
                 new ColumnMapping { SourceColumn = "id", TargetColumn = "id" },

@@ -134,8 +134,8 @@ public sealed class SetPreflight(ConfigRepository config, IConnectionFactory con
         TableRef target;
         try
         {
-            source = EndpointResolution.ResolveSource(task, mapping.Sources[0]);
-            target = EndpointResolution.ResolveTarget(task, mapping.Targets[0]);
+            source = EndpointResolution.ResolveSource(task, mapping.Sources[0], config.LoadConnection);
+            target = EndpointResolution.ResolveTarget(task, mapping.Targets[0], config.LoadConnection);
         }
         catch (InvalidOperationException ex)
         {

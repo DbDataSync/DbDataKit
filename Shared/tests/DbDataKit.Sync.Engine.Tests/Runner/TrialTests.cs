@@ -20,9 +20,9 @@ public sealed class TrialTests
         Properties = new Dictionary<string, string> { ["TrustServerCertificate"] = "true" },
     };
 
-    private static ConnectionGrant Grant(string engine = DbDataKit.Dialect.EngineNames.SqlServer, string authMode = "sql", string? user = "svc_test", string? password = "pw", string? host = "sql-test") => new()
+    private static ConnectionGrant Grant(string engine = DbDataKit.Dialect.EngineNames.SqlServer, string authMode = "sql", string? user = "svc_test", string? password = "pw", string? host = "sql-test", string? database = "dw_test", string? connectionString = null) => new()
     {
-        Slot = "conn_dw", Connection = "dw-test", Engine = engine, Host = host, Port = 14330, Database = "dw_test", AuthMode = authMode, User = user, Password = password,
+        Slot = "conn_dw", Connection = "dw-test", Engine = engine, Host = host, Port = 14330, Database = database!, ConnectionString = connectionString, AuthMode = authMode, User = user, Password = password,
     };
 
     [Fact]
@@ -35,8 +35,18 @@ public sealed class TrialTests
         Assert.False(connection.HasRunLogin);
         Assert.Equal(DriverIds.MsSql, connection.DriverType);
         Assert.Equal("true", connection.Properties["TrustServerCertificate"]);
-        Assert.Equal("dw_test", ConfigRepository.FollowsBinding("dw", "dw", connection.Database));
-        Assert.Equal("archive", ConfigRepository.FollowsBinding("archive", "dw", connection.Database));
+    }
+
+    [Fact]
+    public void ABindingByConnectionString_NeverKeepsTheDefinitionsDatabase()
+    {
+        var grant = Grant(host: null, database: "", connectionString: "Server=sql-test;Database=dw_test");
+
+        var connection = ChannelConnections.Bound("dw", "conn_dw", Defined(), grant);
+
+        // the bound string's database, not `dw`: a channel bound to a test database never reaches the definition's
+        Assert.Null(connection.Database);
+        Assert.Equal("dw_test", connection.TableDatabase());
     }
 
     [Fact]

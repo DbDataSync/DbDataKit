@@ -254,7 +254,7 @@ public sealed class ReplicationPlanner(
             if (mapping.Sources.Count != 1)
                 return ReadHold.None;
 
-            var source = EndpointResolution.ResolveSource(task, mapping.Sources[0]);
+            var source = EndpointResolution.ResolveSource(task, mapping.Sources[0], configRepository.LoadConnection);
             var connection = configRepository.LoadConnection(source.ConnectionName);
             if (driverRegistry.Get(connection.DriverType) is not IDialectProvider dialectProvider)
                 return ReadHold.None;
