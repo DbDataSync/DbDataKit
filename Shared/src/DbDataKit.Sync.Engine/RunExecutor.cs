@@ -629,7 +629,7 @@ public sealed class RunExecutor(
         }
 
         // a check compares one source's rows with the whole target, which holds every source's rows
-        if (mapping.Sources.Count != 1 || mapping.SourceColumn is not null)
+        if (mapping.Sources.Count != 1)
             throw new ConfigValidationException(
                 $"Table mapping '{mapping.Name}' reads {mapping.Sources.Count} source(s) into one table; a verification check compares a mapping of one source with its target.");
 
@@ -815,12 +815,6 @@ public sealed class RunExecutor(
         // watermark, InitialLoad) — the one case these readers no longer have anywhere to go with — so
         // without this check the failure would be whatever ReadChangesAsync's own internals do with a
         // null they were never written to expect, unrelated to what actually went wrong.
-        // Such a reader's first pass becomes a bulk load of the whole mapping, which waits on one position; a mapping of several sources keeps one position per source.
-        if (sourceName is not null && reader is IPositionCapturing)
-            throw new ConfigValidationException(
-                $"Table mapping '{mapping.Name}' reads its sources with '{reader.Kind}', whose first pass becomes a bulk load that waits on one position. " +
-                "A mapping with a source column reads each source with a reader that keeps its position as it reads, such as Watermark, or reloads it, such as BatchReload.");
-
         if (item.RunKind == RunKind.BulkLoad && reader is IPositionCapturing)
             throw new InvalidOperationException(
                 $"Table mapping '{mapping.Name}' has its Bulk Load reader set to '{reader.Kind}', which " +
@@ -891,6 +885,7 @@ public sealed class RunExecutor(
 
         DbConnection? sourceConnection = null;
         DbConnection? targetConnection = null;
+        CapturedPosition? sourceInitialLoad = null;
         try
         {
             sourceConnection = await OpenAsync(sourceConnectionConfig, sourceDriverForResolution, cancellationToken);
@@ -909,7 +904,29 @@ public sealed class RunExecutor(
             // table must still replay on this mapping's first ordinary Changes pass afterward, which is
             // exactly what handing the state owner *this* position — rather than one read any later —
             // guarantees.
+            // A source of a mapping with a source column loads in this pass instead: the mapping's bulk load is one batch waiting on one position, and each source keeps
+            // its own. Its position is captured first, as for a queued load, its rows are read by the Bulk Load reader, and the captured position becomes its watermark
+            // once they are written.
+            // Design: DbDataSync/docs/replication-concepts.md#many-sources-into-one-table
             if (item.RunKind == RunKind.Primary && intent == ReadIntent.InitialLoad
+                && sourceName is not null && reader is IPositionCapturing sourceCapturing)
+            {
+                await ThrowIfTargetTableMissingAsync(task, sourceDriver, sourceConnection, source, target, mapping, cancellationToken);
+                sourceInitialLoad = await sourceCapturing.CapturePositionAsync(sourceConnection, source, effectiveReader.Options, cancellationToken);
+                var loadReader = PipelineResolution.BulkLoadReader(task, mapping);
+                reader = driverRegistry.FindReader(sourceDriverForResolution.DriverType, loadReader.Kind)
+                    ?? throw new InvalidOperationException($"Source driver does not support reader kind '{loadReader.Kind}'.");
+                if (reader is IPositionCapturing)
+                    throw new InvalidOperationException(
+                        $"Table mapping '{mapping.Name}' has its Bulk Load reader set to '{reader.Kind}', which reads changes and cannot load the source '{sourceName}' " +
+                        "that has no position yet. Point the Bulk Load reader at a reader built for reloading a table (BatchReload, or this driver's own equivalent).");
+                Log(item.RunId, LogSeverity.Info,
+                    $"'{mapping.Name}': the source '{sourceName}' has no position; position captured ('{sourceInitialLoad.Position}'). Its rows are read with '{loadReader.Kind}' " +
+                    "in this pass, and the captured position becomes its watermark once they are written.");
+                effectiveReader = loadReader;
+                readerKind = loadReader.Kind;
+            }
+            else if (item.RunKind == RunKind.Primary && intent == ReadIntent.InitialLoad
                 && reader is IPositionCapturing capturing)
             {
                 // Plan 33 SC22l: a target that is not there yet (a set activated before anyone applied its setup) refuses this pass now, before a position is captured and a
@@ -1295,6 +1312,10 @@ public sealed class RunExecutor(
             // A failure here is said and does not fail a pass whose data is already committed.
             if (positionLogTracking is not null)
                 await positionLogTracking.PruneAsync(targetConnection, task, mapping.Name, TimeProvider.System.GetUtcNow(), (level, text) => Log(item.RunId, level, text), cancellationToken);
+
+            // a source that loaded in this pass starts from the position captured before it was read
+            if (sourceInitialLoad is not null)
+                (newWatermark, newWatermarkTime) = (sourceInitialLoad.Position, sourceInitialLoad.PositionTimeUtc);
 
             // Segmented passes only ever happen with a reload reader, which has no watermark of its
             // own and echoes back whatever it was given — so taking the last segment's value is the

@@ -1117,16 +1117,17 @@ started these foundational tasks of phases 1 and 2, and phase 3's tasks (the key
 
 ## Proposed decisions
 
-### RELEASES-P2: A change reader that captures a position is refused for a mapping of several sources (awaiting the owner)
+### RELEASES-P2: A source with no position loads in the pass itself, without a Bulk Load batch (awaiting the owner)
 
-Ana's replication `pos` reads with SQL Server change tracking. She adds a second shop to its mapping `orders`: two sources, `store_east` and
-`store_west`, and `sourceColumn: {name: store_id}`. The first pass of a change-tracking reader captures a position and loads the whole mapping
-as one bulk load, and that load and its position are kept per mapping, for one source. Preflight and the pass now refuse the mapping: "Table
-mapping 'orders' reads its sources with 'MsSqlChangeTracking', whose first pass becomes a bulk load that waits on one position. A mapping with a
-source column reads each source with a reader that keeps its position as it reads, such as Watermark, or reloads it, such as BatchReload." The same holds for CDC and a PostgreSQL logical slot. Watermark and BatchReload run with several
-sources, each source with its own position (`DbDataSync/docs/replication-concepts.md`, "Many sources into one table").
+Ana's replication `pos` reads with SQL Server change tracking and its mapping `orders` has two shops, `store_east` and `store_west`, with
+`sourceColumn: {name: store_id}`. For a mapping of one source, the first pass captures a position and queues a Bulk Load batch of the whole
+mapping; the mapping is held as loading until the batch ends, and the Bulk Load tab shows the batch. That batch and the position waiting on it
+are kept per mapping, for one source. So for a mapping with a source column, a source with no position loads in the Primary pass itself: the
+pass captures its position, reads its rows with the Bulk Load reader (`BatchReload` by default), writes them, and keeps the captured position
+as that source's watermark. When Ana adds a third shop later, the next pass loads it this way while the two others read their changes
+(`DbDataSync/docs/replication-concepts.md`, "Many sources into one table").
 
-- Option A (recommended): keep the refusal until a task makes the first pass's bulk load and its captured position per source. Fan-in today is
-  mostly a reload or a watermark over shop databases, and the refusal names what to use instead.
-- Option B: build the per-source bulk load now: `DrainBulkLoads` tracks one load per source of a mapping, and the captured position is kept per
-  source. It is about a task of size M more before fan-in merges.
+- Option A (recommended, built): the load in the pass, as above. It needs no change to the batch records and works for every reader. Its cost
+  is that a large first load runs as one pass, with no segments and no progress on the Bulk Load tab.
+- Option B: a Bulk Load batch per source. `DrainBulkLoads` and the batch record hold a position per source, the mapping is held only for the
+  source that is loading, and the Bulk Load tab shows each source's batch. About a task of size M more.

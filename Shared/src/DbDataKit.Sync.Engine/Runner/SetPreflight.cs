@@ -154,11 +154,6 @@ public sealed class SetPreflight(ConfigRepository config, IConnectionFactory con
         await using var sourceSide = await OpenAsync(source, "source", found, ct).ConfigureAwait(false);
         await using var targetSide = await OpenAsync(target, "target", found, ct).ConfigureAwait(false);
 
-        // Design: DbDataSync/docs/replication-concepts.md#many-sources-into-one-table
-        var readerKind = PipelineResolution.Reader(task, mapping).Kind;
-        if (mapping.SourceColumn is not null && sourceSide?.Driver.Readers.FirstOrDefault(r => r.Kind == readerKind) is IPositionCapturing)
-            found.Add(new(Preflight.Error, $"The mapping '{mapping.Name}' declares a source column and reads {Label(source)} with '{readerKind}', whose first pass becomes a bulk load that waits on one position; a pass would refuse it. Read each source with a reader such as Watermark or BatchReload.", source.ConnectionName));
-
         IReadOnlyList<ColumnMetadata>? sourceColumns = null;
         if (sourceSide is not null) sourceColumns = await SourceAsync(task, mapping, source, sourceSide, found, ct).ConfigureAwait(false);
         IReadOnlyList<ColumnMetadata>? targetColumns = null;

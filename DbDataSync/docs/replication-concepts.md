@@ -405,6 +405,10 @@ How a run of such a mapping works:
 - A writer that replaces a scope, such as `DeleteInsert`, replaces only the rows with the source's name. A pass of `store_west` leaves every
   `store_east` row as it is.
 - Each source keeps its own position, keyed by its connection, schema and table, so a watermark of one shop never skips the other's changes.
+- A source with no position yet loads in the pass itself, where a mapping of one source [queues a Bulk Load](#why-some-readers-first-pass-becomes-a-bulk-load).
+  The pass captures the source's position first, reads its rows with the mapping's Bulk Load reader (`BatchReload` unless the replication or the
+  mapping names another), writes them, and then keeps the captured position as the source's watermark. A shop added to the mapping later loads
+  the same way on the next pass, while the other shops read their changes.
 - A source that fails does not stop the others: the run logs `the source 'store_west' failed`, the other sources' passes go on, and the run ends
   failed once they are done. The next pass of the failed source picks up from its own position.
 
@@ -422,9 +426,6 @@ What the configuration refuses when a mapping is saved, naming the mapping:
 
 What runs only for a mapping of one source:
 
-- A reader whose first pass captures a position and loads the whole mapping (SQL Server change tracking or CDC, a PostgreSQL logical slot) is
-  refused for a mapping with a source column, at preflight and when the pass starts. Use a reader that reads each source on its own, such as
-  `Watermark` or `BatchReload`.
 - A verification check compares one source with its target, so a run of checks on a mapping of several sources fails naming the mapping.
 - Reconcile-deletes are queued for a mapping of one source.
 
