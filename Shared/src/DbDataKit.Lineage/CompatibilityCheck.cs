@@ -19,8 +19,13 @@ public sealed record CompatibilityFinding(string Reader, string Project, string 
     /// <summary>The finding in words: "the build-model 'fct_orders' of 'sales-dw' (dbdatakit://...) reads 'amount' of 'staging.orders', which the change removes".</summary>
     public string Text =>
         Via is not null
-            ? $"the {Kind} '{Name}' of '{Project}' ({Reader}) reads {ViaText(Via)}, which reads '{Column}' of '{CompatibilityCheck.ShortName(Table)}', which the change {(Change == ColumnChanges.Removed ? "removes" : TypeBefore is null ? "retypes" : $"retypes from {TypeBefore} to {TypeAfter}")}"
-            : $"the {Kind} '{Name}' of '{Project}' ({Reader}) reads {(WholeTable ? "the whole table" : $"'{Column}' of")} '{CompatibilityCheck.ShortName(Table)}'{(WholeTable ? $", and the change {(Change == ColumnChanges.Removed ? "removes" : "retypes")} its column '{Column}'" : $", which the change {(Change == ColumnChanges.Removed ? "removes" : TypeBefore is null ? "retypes" : $"retypes from {TypeBefore} to {TypeAfter}")}")}";
+            ? $"the {Kind} '{Name}' of '{Project}' ({Reader}) reads {ViaText(Via)}, which reads '{Column}' of '{CompatibilityCheck.ShortName(Table)}', which the change {Changes()}"
+            : GatewayNodes.TryDefinitionReference(Table, out var modelKind, out var model)
+                ? $"the {Kind} '{Name}' of '{Project}' ({Reader}) {(WholeTable ? "may use any member of" : $"uses '{Column}' of")} the {MemberCompatibility.ModelWords(modelKind)} '{model}'{(WholeTable ? $", and the change {(Change == ColumnChanges.Removed ? "removes" : "retypes")} '{Column}'" : $", which the change {Changes()}")}"
+                : $"the {Kind} '{Name}' of '{Project}' ({Reader}) reads {(WholeTable ? "the whole table" : $"'{Column}' of")} '{CompatibilityCheck.ShortName(Table)}'{(WholeTable ? $", and the change {(Change == ColumnChanges.Removed ? "removes" : "retypes")} its column '{Column}'" : $", which the change {Changes()}")}";
+
+    // how the change treats the column, in words: removes, retypes, or retypes from one type to another
+    private string Changes() => Change == ColumnChanges.Removed ? "removes" : TypeBefore is null ? "retypes" : $"retypes from {TypeBefore} to {TypeAfter}";
 
     /// <summary>The channel the reader is served in: the part after <c>~</c> of its deployment; null for a reader of no channel.</summary>
     public string? Channel => CompatibilityCheck.ChannelOf(Reader);

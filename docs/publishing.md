@@ -481,6 +481,8 @@ A publish, activation, switch or rollback of a Runner package that removes or re
 
 Every activation runs the check again, including a staged version that activates by itself once every runner has prepared it. For example, `erp-copy` version 2, which stops copying `amount`, is staged while nothing reads `amount`, so it is stored with no hold. While the runners prepare it, `sales-dw` is served with `fct_orders` reading `amount`. When the last runner reports version 2 ready, the activation finds `fct_orders`, leaves version 2 staged behind a hold naming it (the hold is in the channel's `staging` and in the package's events), and `prod` keeps serving version 1 until an administrator activates version 2 with `confirm_compatibility: true`. A staged version with no finding at that moment activates by itself as before. The Runner checks the readers of its own group; the console adds the readers of the Gateway groups linked with it before it relays the move. Both keep the confirmation in their audit and in the note of the move. How the check works and an example: [lineage.md](lineage.md#the-compatibility-check).
 
+A change to a semantic model or an entity model a Gateway serves is held the same way when it drops or retypes a member that a published definition or a saved dashboard, report or query uses: [lineage.md](lineage.md#models-a-gateway-serves).
+
 ### A Build plan that drops a column a Gateway serves
 
 Before Build's `apply_plan` is queued, the console asks the compatibility check which nodes read the columns the plan takes away: the nodes the

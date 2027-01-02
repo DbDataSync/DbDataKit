@@ -142,7 +142,8 @@ public static partial class ViewDefinitions
                     Add(ModelKind, model.ToLowerInvariant(), members);
                     break;
                 }
-                case "semantic_sql":
+                // SQL and a saved query may ask for any member
+                case "semantic_sql" or "saved":
                     Add(ModelKind, model.ToLowerInvariant(), null);
                     break;
                 case StoreForm:

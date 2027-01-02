@@ -252,7 +252,7 @@ export function ExplorerPage() {
         } catch (e) { if (live) setError(say(e)) } finally { if (live) setRunning(false) }
       }).catch((e) => live && setError(say(e)))
     }
-    else if (savedName) gatewayApi.savedQueries.read(name, savedName, savedOwner ?? undefined).then((q) => { open(q.sql ?? JSON.stringify(q.request, null, 2)); if (live && q.own) setSave((s) => ({ ...s, name: q.name, description: q.description ?? '' })) }).catch((e) => live && setError(say(e)))
+    else if (savedName) gatewayApi.savedQueries.read(name, savedName, savedOwner ?? undefined).then((q) => { open(q.sql ?? JSON.stringify(q.request, null, 2)); if (live && q.own) setSave((s) => ({ ...s, name: q.name, description: q.description ?? '' })); if (live && q.problem) setError(q.problem) }).catch((e) => live && setError(say(e)))
     else if (given) open(given)
     return () => { live = false }
   }, [runId, savedName, savedOwner, given, name])

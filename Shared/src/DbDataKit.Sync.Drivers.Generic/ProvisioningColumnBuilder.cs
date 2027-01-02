@@ -16,6 +16,29 @@ namespace DbDataKit.Sync.Drivers.Generic;
 /// </summary>
 public static class ProvisioningColumnBuilder
 {
+    /// <summary>
+    /// <paramref name="sourceColumns"/> with the mapped columns this source lacks and the mapping allows it to lack: the ones with a default, and every one when a source that does not match is
+    /// left out (<see cref="SourceMismatch.Skip"/>). Each is taken from the mapping's column cache, or else declared by its <see cref="ColumnMapping.TargetType"/>, so the target's shape is the mapping's
+    /// whichever source it is planned from. A column with neither is not added, and <see cref="Build"/> refuses it.
+    /// Design: DbDataSync/docs/replication-concepts.md#a-source-that-does-not-match
+    /// </summary>
+    public static IReadOnlyList<ColumnMetadata> WithLacking(IReadOnlyList<ColumnMetadata> sourceColumns, TableMappingConfig mapping)
+    {
+        var present = sourceColumns.Select(c => c.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var added = new List<ColumnMetadata>();
+        foreach (var column in mapping.ColumnMappings.Where(c => string.IsNullOrEmpty(c.Relationship) && (c.HasDefault || SourceMismatch.Skips(mapping))))
+        {
+            if (!present.Add(column.SourceColumn))
+                continue;
+            if (mapping.SourceColumns.FirstOrDefault(c => string.Equals(c.Name, column.SourceColumn, StringComparison.OrdinalIgnoreCase)) is { } cached)
+                added.Add(cached.ToColumnMetadata() with { Name = column.SourceColumn });
+            else if (column.TargetType is { Length: > 0 })
+                added.Add(new ColumnMetadata(column.SourceColumn, "", IsNullable: true, IsPrimaryKey: false, IsIdentity: false));
+        }
+
+        return added.Count == 0 ? sourceColumns : [.. sourceColumns, .. added];
+    }
+
     public static (IReadOnlyList<ProvisioningColumn> Columns, IReadOnlyList<string> Warnings) Build(
         SqlDialect sourceDialect, IReadOnlyList<ColumnMetadata> sourceColumns, IReadOnlyList<ColumnMapping> columnMappings)
     {
@@ -27,7 +50,8 @@ public static class ProvisioningColumnBuilder
         {
             if (!byName.TryGetValue(mapping.SourceColumn, out var sourceColumn))
                 throw new InvalidOperationException(
-                    $"Source column '{mapping.SourceColumn}' was not found while planning provisioning.");
+                    $"Source column '{mapping.SourceColumn}' was not found while planning provisioning."
+                    + (mapping.HasDefault ? " State the column's targetType, so the target's column can be declared from a source that lacks it." : ""));
 
             // Never recreated on the target: DbDataSync writes explicit values into every column it
             // writes, and an identity column there would need every write to bracket itself with
@@ -41,7 +65,7 @@ public static class ProvisioningColumnBuilder
             var read = sourceDialect.ReadColumnType(sourceColumn.NativeType);
             var canonical = read is { IsMapped: true, Result: { } type } ? type : CanonicalType.Unmappable;
             columns.Add(new ProvisioningColumn(
-                mapping.TargetColumn, canonical, sourceColumn.IsNullable, sourceColumn.IsPrimaryKey,
+                mapping.TargetColumn, canonical, sourceColumn.IsNullable || mapping.DefaultNull, sourceColumn.IsPrimaryKey,
                 mapping.TargetType, mapping.Renames, sourceColumn.KeyOrdinal, read.Fidelity == Fidelity.Exact ? null : read.Note));
         }
 
