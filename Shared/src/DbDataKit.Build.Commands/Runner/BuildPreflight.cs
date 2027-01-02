@@ -133,6 +133,29 @@ public static class BuildPreflight
         static string Slots(IReadOnlyList<string> slots) => slots.Count == 1 ? $"its slot `{slots[0]}`" : $"its slots {string.Join(", ", slots.Select(s => $"`{s}`"))}";
     }
 
+    /// <summary>
+    /// The findings about the runs of the mappings the package's models read: each mapping the package's record names (<paramref name="recorded"/>) is asked of the Runner as the start a refresh would make
+    /// (<paramref name="refusalOf"/>: package, task, inputs), and a start it would refuse is a warning naming the mapping, its package and the Runner's reason (the package is not served in the channel, say). A mapping of a
+    /// continuous replication is asked too: nothing fills its table while its package is not served. Nothing is started.
+    /// Design: DbDataBuild/DESIGN.md#107-mapping-runs-in-a-refresh
+    /// </summary>
+    public static async Task<IReadOnlyList<PreflightFinding>> MappingRunFindingsAsync(DbDataKit.Build.Models.RecordedReplications? recorded,
+        Func<string, string, IReadOnlyDictionary<string, string>, CancellationToken, Task<string?>> refusalOf, CancellationToken ct)
+    {
+        var found = new List<PreflightFinding>();
+        foreach (var m in (recorded?.Mappings ?? []).DistinctBy(m => m.Reference).OrderBy(m => m.Reference, StringComparer.Ordinal))
+        {
+            var refusal = await refusalOf(m.Package, m.Replication, DbDataKit.Build.Models.ReplicationStarts.Inputs([m.Mapping]), ct).ConfigureAwait(false);
+            found.Add(refusal is null
+                ? new(Preflight.Info, $"The mapping `{m.Reference}` of the Sync package `{m.Package}` can be run in this channel{(m.Continuous ? " (its replication is continuous: a refresh reads what has arrived)" : " before the models that read its table")}.", m.Reference)
+                : new(Preflight.Warning, $"The mapping `{m.Reference}` of the Sync package `{m.Package}` cannot be run in this channel, so the models that read its table {(m.Continuous ? "read what it holds" : "are skipped")}: {refusal}", m.Reference));
+        }
+        return found;
+    }
+
+    /// <summary>The part of the preflight that asks whether the mappings the package's models read can be run.</summary>
+    public const string MappingRunsPart = "mapping runs";
+
     /// <summary>The step each connection's findings are recorded under, keyed by the part (<c>status &lt;connection&gt;</c>).</summary>
     public static readonly ValueStep<JsonObject, JsonObject> Result = Step.Value<JsonObject, JsonObject>(Preflight.StepName, r => (string?)r["part"] ?? "preflight");
 }

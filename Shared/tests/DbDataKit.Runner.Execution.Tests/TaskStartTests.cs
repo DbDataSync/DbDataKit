@@ -172,6 +172,30 @@ public sealed class TaskStartTests : IDisposable
         Assert.Equal(1, starter.Calls);
     }
 
+    [Theory, MemberData(nameof(Engines))]
+    public async Task A_run_asks_whether_a_start_would_be_allowed_and_gets_the_refusal_a_start_would_fail_with_and_nothing_is_started(string engine)
+    {
+        using var h = new ExecutorHarness(engine);
+        using var scheduler = await SchedulerFor(h);
+        (Dictionary<string, string> Asks, string Words)[] cases =
+        [
+            (Asks(Sync, "erp", "[\"orders\"]"), "would start"),
+            (Asks("hr-sync", "hr", "[\"people\"]"), $"would refuse: {Caller} may not start hr-sync/prod/hr: the package 'hr-sync' is not served in the channel 'prod'."),
+            (Asks(Sync, "erp", "[\"invoices\"]"), $"would refuse: {Caller} may not start {Sync}/prod/erp: none of its models reads the mapping 'invoices' of the replication 'erp'"),
+        ];
+
+        foreach (var (asks, words) in cases)
+        {
+            asks["check"] = "true";
+            var callerId = scheduler.RunNow(Caller, asks)!.Value;
+            await Settle(scheduler);
+            Assert.True(h.Runs.Get(callerId)!.Run.Outcome == RunOutcome.Succeeded, Text(h, callerId));
+            Assert.Contains(words, Text(h, callerId), StringComparison.Ordinal);
+        }
+
+        Assert.DoesNotContain(h.Runs.Read(new RunQuery("runner")), r => r.Package != ExecutorHarness.Package);
+    }
+
     private sealed class CountingStarter : ITaskStarter
     {
         private int _calls;
@@ -183,6 +207,8 @@ public sealed class TaskStartTests : IDisposable
             Interlocked.Increment(ref _calls);
             return Task.FromResult(new StartedRun(Guid.CreateVersion7(), RunOutcomeNames.Succeeded, true, null));
         }
+
+        public string? Refusal(string package, string task, IReadOnlyDictionary<string, string> inputs) => null;
     }
 
     [Theory, MemberData(nameof(Engines))]

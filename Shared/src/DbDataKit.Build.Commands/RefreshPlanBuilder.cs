@@ -167,6 +167,26 @@ internal static class RefreshPlanBuilder
         return new RefreshCopy($"{stagingSchema}.{stagingTable}", create, ddl.DropTableIfExists(stagingSchema, stagingTable), def.Columns.Select(x => new PlanColumn(x.Name, x.Type)).ToList(), watermark, list);
     }
 
+    /// <summary>
+    /// The mapping runs of a connection's refreshes: one for each mapped model on the connection that names a mapping of a scheduled replication and that a loaded model reads, directly or through views and models that are
+    /// not loaded here (the dependency rows are closed over every path). A mapping of a continuous replication gets none: its own run keeps the table current, and the readers read what has arrived.
+    /// Design: DbDataBuild/DESIGN.md#107-mapping-runs-in-a-refresh
+    /// </summary>
+    internal static IReadOnlyList<RefreshReplication> MappingRuns(ProjectContext ctx, string connection, IReadOnlyList<DependencyRow> dependencies, IEnumerable<string> loaded)
+    {
+        var loadedModels = loaded.ToHashSet(StringComparer.Ordinal);
+        var runs = new List<RefreshReplication>();
+        foreach (var mapped in ctx.Project.MappedModels.Where(m => m.Replication is { Continuous: false } && (m.Connections ?? ctx.Config.DefaultConnections).Contains(connection)).OrderBy(m => m.Name, StringComparer.Ordinal))
+        {
+            var readers = dependencies.Where(d => string.Equals(d.DependsOn, mapped.Name, StringComparison.OrdinalIgnoreCase) && loadedModels.Contains(d.Subject))
+                .Select(d => d.Subject).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
+            if (readers.Count == 0) continue;
+            var m = mapped.Replication!;
+            runs.Add(new RefreshReplication(mapped.Name, m.Reference, m.Package, m.Replication, m.Mapping, readers));
+        }
+        return runs;
+    }
+
     /// <param name="dependencies">The dependency rows of the whole project (<see cref="MetadataBuilder.Dependencies"/>, computed once for all connections): the file keeps the ones between the models it loads.</param>
     /// <param name="models">Every model of the project that declares <paramref name="connection"/>, with its query as that connection reads it, and its rendering for the connection.</param>
     public static CompiledRefresh Build(ProjectContext ctx, string connection, IReadOnlyList<(LoadedModel Model, RenderResult Render)> models, IReadOnlyList<DependencyRow> dependencies, List<Diagnostic> diags)
@@ -243,7 +263,8 @@ internal static class RefreshPlanBuilder
         var loadedKinds = loads.Select(l => l.Model).Distinct(StringComparer.Ordinal).ToDictionary(n => n, n => sources[n].Definition.Kind, StringComparer.OrdinalIgnoreCase);
         var loadsFile = new LoadsFile(connection, ProjectHash(ctx, connection, models.Select(x => x.Model).ToList()), loads, excluded.OrderBy(x => x.Model, StringComparer.Ordinal).ThenBy(x => x.Reason, StringComparer.Ordinal).ToList(),
             MetadataBuilder.LoadDependencies(dependencies, loadedKinds),
-            ctx.Models.Where(m => loadedKinds.ContainsKey(m.Name)).OrderBy(m => m.Name, StringComparer.Ordinal).Select(ModelFacts.Of).ToList());
+            ctx.Models.Where(m => loadedKinds.ContainsKey(m.Name)).OrderBy(m => m.Name, StringComparer.Ordinal).Select(ModelFacts.Of).ToList(),
+            MappingRuns(ctx, connection, dependencies, loadedKinds.Keys));
 
         // ---- the refresh plans: who is in which, in what order ----
         var members = new Dictionary<string, List<RefreshMember>>(StringComparer.Ordinal);

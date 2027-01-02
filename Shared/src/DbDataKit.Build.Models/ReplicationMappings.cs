@@ -13,8 +13,10 @@ namespace DbDataKit.Build.Models;
 /// <param name="Project">The Sync project of the workspace.</param>
 /// <param name="Package">The package the Sync project is published as on a Runner, whose target slots <paramref name="TargetSlots"/> name.</param>
 /// <param name="TargetSlots">The slot of each target connection of the mapping (one, or one per target of a mapping that writes several).</param>
+/// <param name="Continuous">True when the replication runs continuously (its own run keeps the table current, and a refresh runs no pass of it); false for a scheduled replication, whose mapping a refresh runs before the
+/// models that read its table.</param>
 public sealed record ReplicationMapping(string Reference, string Project, string Package, string Replication, string Mapping, IReadOnlyList<string> TargetSlots, string Schema, string Table,
-    IReadOnlyList<ColumnDefinition> Columns, IReadOnlyList<string> Key)
+    IReadOnlyList<ColumnDefinition> Columns, IReadOnlyList<string> Key, bool Continuous = false)
 {
     /// <summary>The table the mapping writes, as a model names it: <c>schema.table</c>.</summary>
     public string TableName => $"{Schema}.{Table}";
@@ -73,7 +75,7 @@ public static class ReplicationReferences
 /// <c>project publish</c> beside the project's files. A Runner loads the project's models from it, and Build's preflight reads the Sync package and its target slots from it. The Workspace never reads it: it resolves the
 /// references from the draft.
 /// <code>
-/// {"schema": "build-replications/1", "references": [{"reference": "erp-sync/erp/orders", "project": "erp-sync", "package": "erp-sync", "replication": "erp", "mapping": "orders",
+/// {"schema": "build-replications/1", "references": [{"reference": "erp-sync/erp/orders", "project": "erp-sync", "package": "erp-sync", "replication": "erp", "mapping": "orders", "continuous": false,
 ///   "target_slots": ["warehouse"], "schema_name": "staging", "table": "orders", "columns": [{"name": "order_id", "type": "BIGINT", "nullable": false}], "key": ["order_id"]}]}
 /// </code>
 /// </summary>
@@ -122,8 +124,11 @@ public sealed class RecordedReplications(IReadOnlyList<ReplicationMapping> mappi
         foreach (var item in root["references"] as JsonArray ?? [])
         {
             var columns = (item?["columns"] as JsonArray ?? []).Select(c => new ColumnDefinition(Text(c, "name"), Text(c, "type"), (bool?)c?["nullable"] ?? true)).ToList();
+            // whether the replication is continuous decides whether a refresh runs the mapping: a record without it was made before the key existed, and is published again rather than guessed
+            var continuous = item?["continuous"] is JsonValue flag && flag.TryGetValue<bool>(out var isContinuous) ? isContinuous
+                : throw new InvalidDataException($"{Path}: the reference `{(string?)item?["reference"]}` does not say whether its replication is continuous (`continuous`); publish the project again from the Workspace.");
             mappings.Add(new ReplicationMapping(Text(item, "reference"), Text(item, "project"), Text(item, "package"), Text(item, "replication"), Text(item, "mapping"), List(item, "target_slots"),
-                Text(item, "schema_name"), Text(item, "table"), columns, List(item, "key")));
+                Text(item, "schema_name"), Text(item, "table"), columns, List(item, "key"), continuous));
         }
         return new RecordedReplications(mappings);
     }
@@ -135,7 +140,7 @@ public sealed class RecordedReplications(IReadOnlyList<ReplicationMapping> mappi
         foreach (var m in mappings.DistinctBy(m => m.Reference).OrderBy(m => m.Reference, StringComparer.Ordinal))
             references.Add(new JsonObject
             {
-                ["reference"] = m.Reference, ["project"] = m.Project, ["package"] = m.Package, ["replication"] = m.Replication, ["mapping"] = m.Mapping,
+                ["reference"] = m.Reference, ["project"] = m.Project, ["package"] = m.Package, ["replication"] = m.Replication, ["mapping"] = m.Mapping, ["continuous"] = m.Continuous,
                 ["target_slots"] = new JsonArray([.. m.TargetSlots.Select(s => (JsonNode?)s)]),
                 ["schema_name"] = m.Schema, ["table"] = m.Table,
                 ["columns"] = new JsonArray([.. m.Columns.Select(c => (JsonNode?)new JsonObject { ["name"] = c.Name, ["type"] = c.Type, ["nullable"] = c.Nullable })]),

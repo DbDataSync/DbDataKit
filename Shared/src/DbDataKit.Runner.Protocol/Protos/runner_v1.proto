@@ -71,6 +71,8 @@ service RunnerApi {
   // derives from what it depends on (Build's rendered/replications.json: the replication mappings its models read), refuses a run in the sandbox, and lends the waiting run's slot
   // to the started one
   rpc StartTask(StartTaskRequest) returns (StartTaskReply);
+  // whether StartTask with the same request would be allowed now, without starting anything: a preflight reports a start its runs will need and may not make (additive)
+  rpc CheckStart(StartTaskRequest) returns (CheckStartReply);
 
   // ---- engine work (plan 28c E11): the durable queue of an engine's own items, bound to the run's own owner (the run's package, channel and task)
   rpc EnqueueWork(EnqueueWorkRequest) returns (EnqueueWorkReply);
@@ -552,6 +554,12 @@ message StartTaskReply {
   string outcome = 2;
   bool succeeded = 3;
   string failure = 4;
+}
+
+// Whether a start would be allowed: the sentence of the refusal StartTask would give (it names both tasks and why), or allowed.
+message CheckStartReply {
+  bool allowed = 1;
+  string refusal = 2;   // empty when allowed
 }
 
 // A task asks for the connection a slot of its manifest is bound to in its own channel, with the login of one role ("default", "read" or "write").

@@ -58,6 +58,12 @@ public interface IRun
     /// </summary>
     Task<StartedRun> StartTaskAsync(string package, string task, IReadOnlyDictionary<string, string> inputs, CancellationToken ct);
 
+    /// <summary>
+    /// Why the runner would refuse <see cref="StartTaskAsync"/> with the same arguments now, in the sentence it would refuse it with, or null when it would start it. Nothing is started or queued. A preflight asks it for the
+    /// starts its package's runs will need.
+    /// </summary>
+    Task<string?> StartRefusalAsync(string package, string task, IReadOnlyDictionary<string, string> inputs, CancellationToken ct);
+
     /// <summary>Says in the run's log what a dry run would have sent or written (nothing is written by this call but the log line); a job calls it where it skips a write because <see cref="DryRun"/> is true.</summary>
     void WouldDo(string what);
 
