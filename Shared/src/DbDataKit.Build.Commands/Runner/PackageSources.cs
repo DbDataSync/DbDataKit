@@ -1,4 +1,5 @@
 using DbDataKit.Build.Core;
+using DbDataKit.Build.Models;
 
 namespace DbDataKit.Build.Commands.Runner;
 
@@ -28,6 +29,19 @@ internal static class PackageSources
         }
 
         foreach (var file in extra) Add(file, Path.GetFullPath(Path.Combine(root, file)));
+        // the package's record of the replication mappings is made when the package is (Replications), never copied from the project
+        files.Remove(RecordedReplications.Path);
         return [.. files.Select(f => new PackageFile(f.Key, f.Value))];
+    }
+
+    /// <summary>
+    /// The text of <see cref="RecordedReplications.Path"/> for the package: each replication mapping a model of the project refers to, as the loader resolved it (in the Workspace, from the Sync project of the same draft),
+    /// so a Runner loads the same models; null when no model refers to one.
+    /// Design: DbDataBuild/DESIGN.md#65-mapped-models
+    /// </summary>
+    public static string? Replications(string root)
+    {
+        var referred = ProjectValidator.Validate(root).DeclaredModels.Select(d => d.Replication).OfType<ReplicationMapping>().ToList();
+        return referred.Count == 0 ? null : RecordedReplications.Write(referred);
     }
 }

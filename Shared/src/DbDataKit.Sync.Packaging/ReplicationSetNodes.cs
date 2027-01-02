@@ -67,7 +67,7 @@ internal static class ReplicationSetNodes
             var at = EndpointResolution.ResolveTarget(task, target);
             if (!connections.TryGetValue(at.ConnectionName, out var connection)) continue;
             var (columns, key) = Shape(task, mapping, copied, sourceConnection, connection);
-            writes.Add(new TableWrite(package.Dataset(connection, at.Database, target.Schema, target.Table).ToString(), columns, key));
+            writes.Add(new TableWrite(package.Dataset(connection, at.Database, target.Schema, target.Table).ToString(), [.. columns.Select(c => new WrittenColumn(c.Name, c.Type))], key));
         }
 
         return new PackageNode(new PackageNodeKey(package.Project, SyncLineage.MappingNodeKind, $"{task.Name}/{mapping.Name}"),
@@ -75,14 +75,14 @@ internal static class ReplicationSetNodes
     }
 
     /// <summary>The columns the mapping copies: its column list, or, when it lists none, every column of its source column cache under the same name.</summary>
-    private static IReadOnlyList<ColumnMapping> CopiedColumns(TableMappingConfig mapping) =>
+    internal static IReadOnlyList<ColumnMapping> CopiedColumns(TableMappingConfig mapping) =>
         mapping.ColumnMappings.Count > 0 ? mapping.ColumnMappings : [.. mapping.SourceColumns.Select(c => new ColumnMapping { SourceColumn = c.Name, TargetColumn = c.Name })];
 
     /// <summary>
     /// The columns the target needs and its key, as a run would create them: the cached source columns read by the source's dialect and written by the target's (a column's chosen type as it is), with the columns the writer adds.
     /// A column whose type cannot be worked out offline (a driver whose dialect is not known, a type with no translation) takes the type the target's column cache has; one that has neither is left out.
     /// </summary>
-    private static (IReadOnlyList<WrittenColumn> Columns, IReadOnlyList<string> Key) Shape(ReplicationTaskConfig task, TableMappingConfig mapping, IReadOnlyList<ColumnMapping> copied,
+    internal static (IReadOnlyList<MappingTargetColumn> Columns, IReadOnlyList<string> Key) Shape(ReplicationTaskConfig task, TableMappingConfig mapping, IReadOnlyList<ColumnMapping> copied,
         ConnectionConfig? source, ConnectionConfig target)
     {
         var sourceDialect = source is null ? null : BuiltInSqlDialects.Find(source.DriverType);
@@ -101,13 +101,13 @@ internal static class ReplicationSetNodes
         }
 
         var provisioned = HistorizedProvisioning.Extend(ProvisioningColumnBuilder.WithSourceColumn(columns, mapping.SourceColumn), PipelineResolution.Writer(task, mapping).Kind);
-        var written = new List<WrittenColumn>();
+        var written = new List<MappingTargetColumn>();
         foreach (var column in provisioned)
         {
             var type = column.TypeOverride
                 ?? (targetDialect is not null && column.Type.Kind != CanonicalKind.Unmappable ? targetDialect.WriteColumnType(column.Type, column.TypeNote).Sql : null)
                 ?? mapping.TargetColumns.FirstOrDefault(c => string.Equals(c.Name, column.Name, StringComparison.OrdinalIgnoreCase))?.NativeType;
-            if (type is not null) written.Add(new WrittenColumn(column.Name, type));
+            if (type is not null) written.Add(new MappingTargetColumn(column.Name, type, column.IsNullable && !column.IsPrimaryKey));
         }
 
         var key = provisioned.Where(c => c.IsPrimaryKey).OrderBy(c => c.KeyOrdinal == 0 ? int.MaxValue : c.KeyOrdinal).Select(c => c.Name).ToList();

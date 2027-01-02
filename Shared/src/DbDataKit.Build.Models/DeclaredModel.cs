@@ -24,6 +24,9 @@ public sealed record DeclaredModel(string Name, IReadOnlyList<ColumnDefinition> 
     /// <summary>The definition file this descriptor was read from (project-relative; empty for one the tool generates). A model's name is not its path, so the file is kept.</summary>
     public string File { get; init; } = "";
 
+    /// <summary>The replication mapping the model refers to (`replication:`), whose target gave its name, columns and grain; null for a mapped model that declares its own. Such a model is never imported or updated from a catalog: the Sync project describes it.</summary>
+    public ReplicationMapping? Replication { get; init; }
+
     /// <summary>True for a table the tool declares itself, not a file of the project: the staging table a copy is read from (`CopyModels`). It is bound by queries like any mapped model and is left out of what is listed, imported and checked.</summary>
     public bool IsGenerated => Generated;
 
@@ -63,7 +66,10 @@ public sealed record ForeignKeyDefinition(string Name, IReadOnlyList<string> Col
 
 public static class DeclaredModelLoader
 {
-    private static readonly string[] Keys = ["name", "kind", "connections", "columns", "grain", "indexes", "foreign_keys", "reads", "parameters", "track_definition", "refresh", .. YamlFieldReader.InfoKeys];
+    private static readonly string[] Keys = ["name", "kind", "connections", "columns", "grain", "indexes", "foreign_keys", "reads", "parameters", "track_definition", "refresh", ReplicationReferences.Key, .. YamlFieldReader.InfoKeys];
+
+    /// <summary>The keys a model that refers to a replication mapping takes from its mapping, so it does not write them.</summary>
+    private static readonly string[] FromTheMapping = ["columns", "grain", "indexes", "foreign_keys"];
 
     /// <summary>The kind of a model that maps an existing table: no query, nothing built, everything declared.</summary>
     public const string MappedKind = "mapped";
@@ -85,20 +91,25 @@ public static class DeclaredModelLoader
     }
 
     /// <summary>Reads a mapped model that was merged from the project files above it and its own file (`kind` and `connections` may come from a folder).</summary>
-    public static DeclaredModel? LoadMerged(MergedYaml merged, string file, string? expectedName, List<Diagnostic> diags, IReadOnlySet<string>? connections = null, string? nativeFile = null)
+    /// <param name="replications">Where a `replication:` reference is resolved (<see cref="ReplicationReferences.For"/>); null: nothing resolves it, and such a model is an error.</param>
+    public static DeclaredModel? LoadMerged(MergedYaml merged, string file, string? expectedName, List<Diagnostic> diags, IReadOnlySet<string>? connections = null, string? nativeFile = null, IReplicationMappings? replications = null)
     {
         var before = diags.Count;
-        var result = new Reader(file, diags, connections ?? TargetNames.All.ToHashSet(StringComparer.Ordinal), nativeFile) { NodeFiles = merged.FileOf }.Read(merged.Root, expectedName);
+        var result = new Reader(file, diags, connections ?? TargetNames.All.ToHashSet(StringComparer.Ordinal), nativeFile, replications) { NodeFiles = merged.FileOf }.Read(merged.Root, expectedName);
         return diags.Count > before ? null : result;
     }
 
-    private sealed class Reader(string file, List<Diagnostic> diags, IReadOnlySet<string> knownConnections, string? nativeFile = null) : YamlFieldReader(file, diags)
+    private sealed class Reader(string file, List<Diagnostic> diags, IReadOnlySet<string> knownConnections, string? nativeFile = null, IReplicationMappings? replications = null) : YamlFieldReader(file, diags)
     {
         public DeclaredModel? Read(YamlNode root, string? expectedName)
         {
             if (root is not YamlMapping top) { Add(DiagnosticCatalog.InvalidValue, root, "A mapped model must be a mapping with `name`, `kind` and `columns`."); return null; }
             CheckKeys(top, Keys, "a mapped or native model");
-            var reading = ModelKindShape.Read(top.Get("kind"), top, (d, n, f, fix) => Add(d, n, f, fix: fix));
+            // a model that refers to a replication mapping is mapped: it may say so, and need not
+            var replication = top.Get(ReplicationReferences.Key);
+            if (replication != null && top.Get("kind") is { } said && ModelKindShape.NameOf(said) is { } saidKind && saidKind != MappedKind)
+                return Refuse(said, $"A model that reads the table a replication mapping writes is `kind: mapped` (or says no kind), not `{saidKind}`.");
+            var reading = replication != null && top.Get("kind") is null ? null : ModelKindShape.Read(top.Get("kind"), top, (d, n, f, fix) => Add(d, n, f, fix: fix));
             var isNative = reading?.Name == NativeQuery.Kind;
             NativeQuery? native = null;
             if (isNative) native = ReadNative(top, reading!);
@@ -114,6 +125,7 @@ public static class DeclaredModelLoader
             var connections = StringList(top, "connections", required: false, allowEmpty: false, unique: true);
             foreach (var c in (connections ?? []).Where(c => !knownConnections.Contains(c.Value)))
                 Add(DiagnosticCatalog.InvalidValue, c, $"Unknown connection `{c.Value}`.", $"One of: {string.Join(", ", knownConnections.Order(StringComparer.Ordinal))}.");
+            if (replication is not null) return ReadReplication(top, replication, connections, expectedName);
             var name = Scalar(top, "name", required: true, at: top);
             if (name != null && expectedName != null && name.Value != expectedName)
                 Add(DiagnosticCatalog.NameMismatch, name, $"name is `{name.Value}`, but the path implies `{expectedName}`.", fix: $"Change `name:` to `{expectedName}`, or move the file.");
@@ -127,6 +139,34 @@ public static class DeclaredModelLoader
             var foreignKeys = ReadForeignKeys(top, columns);
             var info = ReadInfo(top);
             return name == null ? null : new DeclaredModel(name.Value, columns, grain?.Select(g => g.Value).ToList() ?? [], indexes, foreignKeys, connections?.Select(c => c.Value).ToList(), Native: native, DeclaredInfo: info);
+        }
+
+        private DeclaredModel? Refuse(YamlNode at, string found)
+        {
+            Add(DiagnosticCatalog.InvalidValue, at, found);
+            return null;
+        }
+
+        /// <summary>
+        /// A model that reads the table a replication mapping of a Sync project writes (`replication: erp-sync/erp/orders`): its name, columns and grain are the mapping's target, so the file writes none of them (a `name:` it
+        /// gives must be the same). The file still says which of the project's connections the table is read through (`connections`, the project's default without it).
+        /// </summary>
+        private DeclaredModel? ReadReplication(YamlMapping top, YamlNode reference, List<YamlScalar>? connections, string? expectedName)
+        {
+            foreach (var key in FromTheMapping.Where(k => top.Get(k) != null))
+                Add(DiagnosticCatalog.UnknownKey, top.Entries.First(e => e.Key.Value == key).Key, $"`{key}` comes from the replication mapping the model refers to, so the model does not write it.", fix: $"Remove `{key}`; change it in the Sync project's mapping.");
+            if (reference is not YamlScalar { Value.Length: > 0 } text || ReplicationReferences.Parse(text.Value) is not { } parts)
+                return Refuse(reference, "`replication` names one mapping of a Sync project of the workspace: `<sync project>/<replication>/<mapping>`, like `erp-sync/erp/orders`.");
+            if (replications is null)
+                return Refuse(reference, $"`replication: {text.Value}` is resolved in the workspace that holds the Sync project `{parts.Project}`: check and publish the project in the Workspace, which records the mapping in the package ({RecordedReplications.Path}).");
+            var lookup = replications.Find(parts.Project, parts.Replication, parts.Mapping);
+            if (lookup.Mapping is not { } mapping) return Refuse(reference, lookup.Problem ?? $"`{text.Value}` is not a replication mapping of the workspace.");
+            if (Scalar(top, "name", required: false, at: top) is { } name && !string.Equals(name.Value, mapping.TableName, StringComparison.Ordinal))
+                Add(DiagnosticCatalog.NameMismatch, name, $"name is `{name.Value}`, and the mapping `{text.Value}` writes `{mapping.TableName}`.", fix: "Remove `name:`: the model is named after the table the mapping writes.");
+            if (expectedName != null && !string.Equals(expectedName, mapping.TableName, StringComparison.OrdinalIgnoreCase))
+                Add(DiagnosticCatalog.NameMismatch, reference, $"the path implies `{expectedName}`, and the mapping `{text.Value}` writes `{mapping.TableName}`.", fix: $"Move the file to the path of `{mapping.TableName}`.");
+            var info = ReadInfo(top);
+            return new DeclaredModel(mapping.TableName, mapping.Columns, mapping.Key, DeclaredConnections: connections?.Select(c => c.Value).ToList(), DeclaredInfo: info) { Replication = mapping };
         }
 
         /// <summary>`kind: {native: {access, query}}` and the model's `reads` and `parameters`. The text is `query:` or the `.native.sql` file beside the definition, never both.</summary>

@@ -298,6 +298,8 @@ internal sealed class RunFacade(RunContext context, RunIdentity identity, ILogge
 
     public bool DryRun => dryRun;
 
+    public Task<string?> SlotBindingAsync(string package, string slot, CancellationToken ct) => backend.SlotBindingAsync(package, slot, ct);
+
     public string? ApprovedStatements => approvedStatements;
 
     public void WouldDo(string what) => backend.Log("Information", $"Dry run, would: {what}", DryRunItem);

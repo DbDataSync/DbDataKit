@@ -1,4 +1,5 @@
 using DbDataKit.Build.Commands;
+using DbDataKit.Build.Models;
 using DbDataKit.Authoring.Server;
 using DbDataKit.Config.Yaml;
 
@@ -12,21 +13,38 @@ internal sealed class InProcessBuildEngine : IBuildEngine
 {
     private static BuildAnswer Of(CommandOutcome result) => new(result.Exit, result.Document);
 
+    /// <summary>
+    /// Runs one of Build's commands on the project at <paramref name="root"/> with the replication mappings its models refer to resolved in the Sync projects of the workspace that holds it (<see cref="WorkspaceMappings"/>).
+    /// A folder in no workspace runs as it is, and a call inside <see cref="InWorkspace"/> keeps that workspace's resolver.
+    /// </summary>
+    private static BuildAnswer In(string root, Func<CommandOutcome> run)
+    {
+        if (WorkspaceReplications.WorkspaceRootOf(root) is not { } workspace) return Of(run());
+        using var scope = ReplicationReferences.Use(new WorkspaceMappings(workspace));
+        return Of(run());
+    }
+
+    public BuildAnswer InWorkspace(string workspaceRoot, Func<BuildAnswer> call)
+    {
+        using var scope = ReplicationReferences.Use(new WorkspaceMappings(workspaceRoot));
+        return call();
+    }
+
     public BuildAnswer Create(string template, string folder, CancellationToken cancellationToken) => Of(ProjectCommands.Create(template, folder, cancellationToken));
-    public BuildAnswer Check(string root, CancellationToken cancellationToken) => Of(ProjectCommands.Check(root, cancellationToken));
-    public BuildAnswer Compile(string root, CancellationToken cancellationToken) => Of(ProjectCommands.Compile(root, cancellationToken));
-    public BuildAnswer Lower(string root, string model, CancellationToken cancellationToken) => Of(ProjectCommands.Lower(root, model, cancellationToken));
-    public BuildAnswer Sample(string root, IReadOnlyList<string> models, int rows, int seed, int limit, CancellationToken cancellationToken) => Of(ProjectCommands.Sample(root, models, rows, seed, limit, cancellationToken));
-    public BuildAnswer Lineage(string root, string? column, CancellationToken cancellationToken) => Of(ProjectCommands.Lineage(root, column, cancellationToken));
-    public BuildAnswer Import(string root, string connection, IReadOnlyList<string> tables, string cache, CancellationToken cancellationToken) => Of(ProjectCommands.Import(root, connection, tables, cache, cancellationToken));
-    public BuildAnswer PackageForRunner(string root, string folder, string package, CancellationToken cancellationToken) => Of(ProjectCommands.PackageForRunner(root, folder, package, cancellationToken));
-    public BuildAnswer OperationsPackageForRunner(string root, string folder, string package, CancellationToken cancellationToken) => Of(ProjectCommands.OperationsPackageForRunner(root, folder, package, cancellationToken));
-    public BuildAnswer ModelsForGateway(string root, string folder, CancellationToken cancellationToken) => Of(ProjectCommands.ModelsForGateway(root, folder, cancellationToken));
-    public BuildAnswer CreateModel(string root, string name, string kind, IReadOnlyList<string> connections, CancellationToken cancellationToken) => Of(ProjectCommands.CreateModel(root, name, kind, connections, cancellationToken));
-    public BuildAnswer UpdateModels(string root, IReadOnlyList<string> paths, string? answers, bool acceptInferred, bool check, string? cache, CancellationToken cancellationToken) => Of(ProjectCommands.UpdateModels(root, paths, answers, acceptInferred, check, cache, cancellationToken));
-    public BuildAnswer UpdateProject(string root, IReadOnlyList<string> selectors, string? answers, bool acceptInferred, bool check, string? cache, CancellationToken cancellationToken) => Of(ProjectCommands.UpdateProject(root, selectors, answers, acceptInferred, check, cache, cancellationToken));
-    public BuildAnswer ListTests(string root, string? kind, IReadOnlyList<string> tags, CancellationToken cancellationToken) => Of(ProjectCommands.ListTests(root, kind, tags, cancellationToken));
-    public BuildAnswer RunTests(string root, IReadOnlyList<string> names, IReadOnlyList<string> tags, string? kind, int? limit, bool strict, CancellationToken cancellationToken) => Of(ProjectCommands.RunTests(root, names, tags, kind, limit, strict, cancellationToken));
+    public BuildAnswer Check(string root, CancellationToken cancellationToken) => In(root, () => ProjectCommands.Check(root, cancellationToken));
+    public BuildAnswer Compile(string root, CancellationToken cancellationToken) => In(root, () => ProjectCommands.Compile(root, cancellationToken));
+    public BuildAnswer Lower(string root, string model, CancellationToken cancellationToken) => In(root, () => ProjectCommands.Lower(root, model, cancellationToken));
+    public BuildAnswer Sample(string root, IReadOnlyList<string> models, int rows, int seed, int limit, CancellationToken cancellationToken) => In(root, () => ProjectCommands.Sample(root, models, rows, seed, limit, cancellationToken));
+    public BuildAnswer Lineage(string root, string? column, CancellationToken cancellationToken) => In(root, () => ProjectCommands.Lineage(root, column, cancellationToken));
+    public BuildAnswer Import(string root, string connection, IReadOnlyList<string> tables, string cache, CancellationToken cancellationToken) => In(root, () => ProjectCommands.Import(root, connection, tables, cache, cancellationToken));
+    public BuildAnswer PackageForRunner(string root, string folder, string package, CancellationToken cancellationToken) => In(root, () => ProjectCommands.PackageForRunner(root, folder, package, cancellationToken));
+    public BuildAnswer OperationsPackageForRunner(string root, string folder, string package, CancellationToken cancellationToken) => In(root, () => ProjectCommands.OperationsPackageForRunner(root, folder, package, cancellationToken));
+    public BuildAnswer ModelsForGateway(string root, string folder, CancellationToken cancellationToken) => In(root, () => ProjectCommands.ModelsForGateway(root, folder, cancellationToken));
+    public BuildAnswer CreateModel(string root, string name, string kind, IReadOnlyList<string> connections, CancellationToken cancellationToken) => In(root, () => ProjectCommands.CreateModel(root, name, kind, connections, cancellationToken));
+    public BuildAnswer UpdateModels(string root, IReadOnlyList<string> paths, string? answers, bool acceptInferred, bool check, string? cache, CancellationToken cancellationToken) => In(root, () => ProjectCommands.UpdateModels(root, paths, answers, acceptInferred, check, cache, cancellationToken));
+    public BuildAnswer UpdateProject(string root, IReadOnlyList<string> selectors, string? answers, bool acceptInferred, bool check, string? cache, CancellationToken cancellationToken) => In(root, () => ProjectCommands.UpdateProject(root, selectors, answers, acceptInferred, check, cache, cancellationToken));
+    public BuildAnswer ListTests(string root, string? kind, IReadOnlyList<string> tags, CancellationToken cancellationToken) => In(root, () => ProjectCommands.ListTests(root, kind, tags, cancellationToken));
+    public BuildAnswer RunTests(string root, IReadOnlyList<string> names, IReadOnlyList<string> tags, string? kind, int? limit, bool strict, CancellationToken cancellationToken) => In(root, () => ProjectCommands.RunTests(root, names, tags, kind, limit, strict, cancellationToken));
     public BuildSupportMatrix SupportMatrix(string root)
     {
         var (matrix, others) = ProjectCommands.SupportFor(root);
@@ -37,16 +55,16 @@ internal sealed class InProcessBuildEngine : IBuildEngine
     public IReadOnlyList<BuildColumnType> ColumnTypes(string root, string connection, IReadOnlyList<BuildColumn> columns) =>
         [.. ProjectCommands.ColumnTypes(root, connection, [.. columns.Select(c => (c.Name, c.Type, c.Nullable))]).Select(c => new BuildColumnType(c.Name, c.Type.LogicalType, c.Nullable, c.Type.Reason))];
 
-    public BuildAnswer ShowLoads(string root, CancellationToken cancellationToken) => Of(ProjectCommands.ShowLoads(root, cancellationToken));
-    public BuildAnswer ShowSemantic(string root, IReadOnlyList<string> names, CancellationToken cancellationToken) => Of(ProjectCommands.ShowSemantic(root, names, cancellationToken));
-    public BuildAnswer ShowRefresh(string root, string? plan, string? connection, bool resolve, CancellationToken cancellationToken) => Of(ProjectCommands.ShowRefresh(root, plan, connection, resolve, cancellationToken));
-    public BuildAnswer ShowPlan(string root, string? plan, string? connection, CancellationToken cancellationToken) => Of(ProjectCommands.ShowPlan(root, plan, connection, cancellationToken));
-    public BuildAnswer NewView(string view, string root, string name, string? title, CancellationToken cancellationToken) => Of(ProjectCommands.NewView(ViewKindOf(view), root, name, title, cancellationToken));
-    public BuildAnswer ValidateViews(string view, string root, IReadOnlyList<string> files, CancellationToken cancellationToken) => Of(ProjectCommands.ValidateViews(ViewKindOf(view), root, files, cancellationToken));
+    public BuildAnswer ShowLoads(string root, CancellationToken cancellationToken) => In(root, () => ProjectCommands.ShowLoads(root, cancellationToken));
+    public BuildAnswer ShowSemantic(string root, IReadOnlyList<string> names, CancellationToken cancellationToken) => In(root, () => ProjectCommands.ShowSemantic(root, names, cancellationToken));
+    public BuildAnswer ShowRefresh(string root, string? plan, string? connection, bool resolve, CancellationToken cancellationToken) => In(root, () => ProjectCommands.ShowRefresh(root, plan, connection, resolve, cancellationToken));
+    public BuildAnswer ShowPlan(string root, string? plan, string? connection, CancellationToken cancellationToken) => In(root, () => ProjectCommands.ShowPlan(root, plan, connection, cancellationToken));
+    public BuildAnswer NewView(string view, string root, string name, string? title, CancellationToken cancellationToken) => In(root, () => ProjectCommands.NewView(ViewKindOf(view), root, name, title, cancellationToken));
+    public BuildAnswer ValidateViews(string view, string root, IReadOnlyList<string> files, CancellationToken cancellationToken) => In(root, () => ProjectCommands.ValidateViews(ViewKindOf(view), root, files, cancellationToken));
     public BuildAnswer Seed(string root, string scratch, int seed, int? scale, CancellationToken cancellationToken)
     {
         Directory.CreateDirectory(scratch);
-        return Of(ProjectCommands.Seed(root, seed, scale, Path.Combine(scratch, IBuildEngine.SampleDataFile), cancellationToken));
+        return In(root, () => ProjectCommands.Seed(root, seed, scale, Path.Combine(scratch, IBuildEngine.SampleDataFile), cancellationToken));
     }
 
     /// <summary>The line of <c>server.yaml</c> that sets how long one call of Build's engine may run: a whole number of seconds from 5 to 3600.</summary>
