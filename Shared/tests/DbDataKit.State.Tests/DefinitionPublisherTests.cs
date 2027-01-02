@@ -538,7 +538,7 @@ public sealed class DefinitionPublisherTests : IDisposable
         clock.Advance(TimeSpan.FromDays(31));
         var result = new RetentionJob(database).Run();
 
-        Assert.Equal(2, result.Removed["definitions.definition_instance_status"]);
+        Assert.Equal(2, result.Removed["definitions.deployment_instance_status"]);
         Assert.Equal(["r1"], status.List("integration", "nightly", "prod").Select(s => s.Instance));
         Assert.Empty(status.List("integration", "other", "prod"));
 
@@ -601,7 +601,7 @@ public sealed class DefinitionPublisherTests : IDisposable
     private static string ReadNote(StateDatabase database)
     {
         using var connection = database.OpenConnection();
-        using var command = database.Command(DefinitionsModule.Name, connection, "SELECT note FROM {table:definition_event} WHERE action = 'activate' ORDER BY id DESC;");
+        using var command = database.Command(DefinitionsModule.Name, connection, "SELECT note FROM {table:deployment_event} WHERE action = 'activate' ORDER BY id DESC;");
         return (string)command.ExecuteScalar()!;
     }
 }

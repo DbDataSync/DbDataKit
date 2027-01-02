@@ -129,6 +129,8 @@ public static class RunnerServer
     public static WebApplication Build(RunnerSettings settings, X509Certificate2 certificate, Action<string> log, StateDatabase state)
     {
         if (settings.Listen.Scheme != Uri.UriSchemeHttps) throw new ArgumentException("A DbDataRunner server listens on HTTPS only.", nameof(settings));
+        // what opening the state did that the administrator must know: a module at an earlier release's layout, not carried over
+        foreach (var notice in state.Notices) log(notice);
         var instanceId = InstanceId(state);
         // the loggers of the parts made before the host, which write through the host's logger factory once it is made: to the log, the error stream, at the Runner's levels
         var loggers = new EarlyLoggers();

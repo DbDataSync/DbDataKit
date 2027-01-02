@@ -9,9 +9,15 @@ Back-end products (Build, the apps back end, DbDataStore, DbDataIntegration) **p
 | Table | Holds |
 | --- | --- |
 | versions | every version of a definition, keyed by kind, name and number: the manifest as text, its SHA-256, the format of the manifest (`definition_version.format`, plan 24a UC01), what it depends on (`kind:name@version`), the files (path, SHA-256, size, media type, payload id), who published it, when, a note. Never changed or removed |
-| serving | per kind, name and **channel**: the active version, the one before it and a staged version |
-| instance status | per instance, kind, name and channel: the version it holds and its state (`preparing`, `ready`, `active`, `failed`), the error; an instance that left the group is marked gone and removed by retention (`InstanceStatusStore`) |
-| events | append-only: publish, stage, activate, switch, rollback, retire, bind; followers poll it and it is the audit of what a channel serves |
+| channels | each channel the group has held anything under: a stable id, its lifecycle and its name. The name is a label; a rename changes it and nothing else |
+| deployments | each deployment of the group: its name, its lifecycle and its channel's id, and whether it is a channel's own (implicit) deployment |
+| serving | per **deployment**, kind and name: the active version, the one before it and a staged version |
+| instance status | per instance, deployment, kind and name: the version it holds and its state (`preparing`, `ready`, `active`, `failed`), the error; an instance that left the group is marked gone and removed by retention (`InstanceStatusStore`) |
+| events | append-only, with the deployment each happened in: publish, stage, activate, switch, rollback, retire, bind; followers poll it and it is the audit of what a deployment serves |
+
+Versions and their files belong to the group, not to a deployment: every deployment of the group can serve any stored version. The holds of
+activation and of a staged version are kept per deployment too. [Deployments and the channel id](#deployments-and-the-channel-id) says how a
+channel's route finds its deployment.
 
 What each **slot** a definition declares (a connection, a secret, a data source) is bound to, per channel, kind and name, is not a table: it is
 `bindings.yaml` of each server's part of the central configuration, which the server reads from its own copy (`DefinitionBindings`).
@@ -69,6 +75,35 @@ test_group: false
 - A kind on neither list is required, unless `test_group` is `true`.
 
 A kind under both lists, an unknown key or another `schema` is refused with the file and the line. A configuration folder the console sends with such a file is refused whole; a file edited by hand that does not read stops each publish with a 409 that names the file. The Gateway does not read these settings from its state.
+
+### Deployments and the channel id
+
+A group keeps what it serves by deployment. A deployment belongs to one channel of one lifecycle, and the group's state names that channel by a
+stable id, made the first time the group holds anything under the channel. The channel's name is a label on the id: the files people edit
+(`lifecycles/<name>.yaml`, a Runner group's `runner.yaml`, `bindings.yaml`) carry the name, and the state carries the id, so renaming a channel
+changes one row and leaves every version, serving pointer and event where it was.
+
+- **A channel's own deployment.** Each channel has one implicit deployment per group, made with the channel's id the first time something is
+  published, moved or held in it. The routes that name a channel (`PUT /api/v1/definitions/{kind}/{name}` with `channel`, activate, switch,
+  rollback, retire, the instance status and the activation holds) read and write that deployment, so a publish to `prod` serves from `prod`'s own
+  deployment and its answers name `prod` as before. A read of a channel the group never held anything under finds nothing and makes nothing.
+- **Named deployments.** A deployment with a name of its own is registered in the group (`DefinitionDeployments.Register`, with its channel and
+  lifecycle) before anything is published to it, and its publishes, moves and reads go through `DefinitionPublisher.Deployment(<name>)`. A name
+  follows the rule for channel names. Two deployments on one group, say `sales-dw-eu` and `sales-dw-us` in `prod`, each serve their own version of
+  `sales-dw`. The channel routes do not list a named deployment's definitions, holds or status, so a screen that reads a channel sees only the
+  channel's own deployment. A publish to a deployment the group has not registered is refused, naming it.
+- **Renaming a channel.** `DefinitionDeployments.RenameChannel` changes the name of the channel's id in the group. The versions, what each
+  deployment serves and the events stay, and the events and the channel routes read the new name from then on. A rename to a name the group
+  already holds under the same lifecycle is refused, naming both, because two ids cannot share a name. The console does not send renames to the
+  groups yet: a rename on the Channels page is a removal and an addition
+  ([What is left under a channel off the list](#what-is-left-under-a-channel-off-the-list)).
+- **Storage keys.** A Gateway's app instances and an app's stored values keep their own keys (`~` and the key), and an approval of trusted code
+  belongs to no deployment; those pass through as they are, with no channel id.
+- **A group kept by channel name.** A group's state from a release that kept the definitions module by channel name is not converted. The
+  module's new version drops what each channel served, its holds, the instance status and the events, and keeps every version and its files. The
+  Runner and the Gateway log a warning when they open such a database, naming the database and the module `definitions`, and ask the
+  administrator to publish each definition again, or promote it again, to every channel that served it. The Runner's and the Gateway's screens
+  then show nothing served until that is done.
 
 ## Deploying a build from the control service
 
@@ -696,7 +731,7 @@ for a viewer of the server) and keeps what is under a channel the list does not 
 - **runner-channel**: a channel a Runner group's `runner.yaml` names (read from the console's copy of the group's configuration);
 - **console-binding**: a delivery or model binding under that channel in the console's `bindings.yml`.
 
-Each item names its server and channel. A server that does not answer, or answers with an error, is named with the reason, and what it holds is not
+Each item names its server, and its channel by the lifecycle and the name (`lifecycle`, `channel`; the page shows `default / test`). A server that does not answer, or answers with an error, is named with the reason, and what it holds is not
 listed, so an empty list with no server named means nothing is left. The Channels page shows the list under the channels.
 
 Each item moves to a channel of the list (`channel-orphan move`, with `to`) or is removed (`channel-orphan remove`), as the signed-in administrator,
