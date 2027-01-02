@@ -378,7 +378,7 @@ public sealed class RunnerSlotResolver(DefinitionPublisher publisher, IConnectio
             throw new SlotResolutionException($"The login of the connection '{connection}' bound to the slot '{slot}' cannot be written as a connection string: {ex.Message}", ex) { AboutConnection = true };
         }
 
-        redactor?.Register(text);
+        using (var whole = SecretValue.From(text)) redactor?.Register(whole);
         return text;
     }
 
