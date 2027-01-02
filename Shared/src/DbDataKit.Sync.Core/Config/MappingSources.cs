@@ -43,8 +43,4 @@ public static class MappingSources
         mapping.SourceColumn is { } column
             ? [.. mapping.ColumnMappings, new ColumnMapping { SourceColumn = column.Name, TargetColumn = column.Name, TargetType = column.Type }]
             : mapping.ColumnMappings;
-
-    /// <summary>The target's key as a stated key names it: the source column first, then the mapping's own <see cref="TableMappingConfig.PrimaryKey"/>; empty when neither is stated.</summary>
-    public static IReadOnlyList<string> Key(TableMappingConfig mapping) =>
-        mapping.SourceColumn is { } column && mapping.PrimaryKey.Count > 0 ? [column.Name, .. mapping.PrimaryKey] : mapping.PrimaryKey;
 }
