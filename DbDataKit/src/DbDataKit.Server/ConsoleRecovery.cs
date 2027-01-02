@@ -30,6 +30,9 @@ public sealed class ConsoleRecovery(ConsoleSettings settings, X509Certificate2 c
     /// <summary>Where each server's copy of its configuration folder stands, shown beside its report; null when the console sends no configuration folders.</summary>
     public ConsoleConfigDistribution? Distribution { get; init; }
 
+    /// <summary>The console's part of the backup set, whose plan its own report names; null: its own <c>state.housekeeping</c>.</summary>
+    public ServerBackup? Backup { get; init; }
+
     /// <summary>The folder the last report of each server is kept in.</summary>
     public string Folder => Path.Combine(settings.Volume, DbDataKit.Recovery.RecoveryFiles.ConsoleRecoveryFolder);
 
@@ -51,6 +54,7 @@ public sealed class ConsoleRecovery(ConsoleSettings settings, X509Certificate2 c
             State = settings.State ?? resolved!.Settings,
             StateFrom = settings.State is null ? resolved!.Sources.Connection.ToString() : $"file {settings.SettingsPath}",
             StateDatabase = state,
+            Backup = Backup is { } backup ? backup.Plan : null,
             RunsService = ConsoleState.ServiceId,
             Modules = [.. ConsoleState.Modules.Select(m => m.Name)],
             Store = _ => Task.FromResult<ISecretAdmin?>(store),

@@ -212,7 +212,7 @@ the server's own read of its copy (`problem` in `GET /api/v1/config/copy`, kept 
   are `POST /api/config/servers/<id>/resolve?keep=server` and `?keep=console`. A file both sides changed to the same text is no conflict, and
   a change to different files on each side is taken and sent as usual.
 - **A secret's value**: a changed YAML file holds a literal value for a key such as `password`, `certificatePassword` or `signingKey`, or a
-  `connection_string` holds one in a credential key such as `Pwd=`. A
+  `connection_string` or `connection` (a Gateway's `state.connection`) holds one in a credential key such as `Pwd=` or `Password=`. A
   secret's value never enters the repository. The card names the file, line and key, never the value: `runners-eu holds a secret's value in
   connections/billing.yaml at line 5 (password)`. Replace the value with a secret reference (`secret:`, `env:`, `file:` or `dpapi:`), and the
   next pass takes the file. **Keep the console's version** also ends it, putting the console's files over the server's.
