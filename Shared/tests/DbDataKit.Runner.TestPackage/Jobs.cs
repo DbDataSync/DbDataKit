@@ -634,13 +634,22 @@ public sealed class EvaluateAgent : RunnerJob<AgentInput, NoProgress, NoSlots>
     }
 }
 
-public sealed record StartsInput(string Package = "", string Task = "", string Mappings = "");
+public sealed record StartsInput(string Package = "", string Task = "", string Mappings = "", bool Check = false);
 
-/// <summary>Starts a pass of the named mappings of another package's task, waits for its end and prints it; a refusal is printed and fails the run.</summary>
+/// <summary>Starts a pass of the named mappings of another package's task, waits for its end and prints it; a refusal is printed and fails the run. With <c>check</c> it only asks whether the start would be allowed and prints the answer.</summary>
 [RunnerTask("starts")]
 public sealed class Starts : RunnerJob<StartsInput, NoProgress, NoSlots>
 {
-    protected override async Task RunAsync(CancellationToken ct) => await StartPass.RunAsync(Run, Input.Package, Input.Task, Input.Mappings, ct);
+    protected override async Task RunAsync(CancellationToken ct)
+    {
+        if (!Input.Check)
+        {
+            await StartPass.RunAsync(Run, Input.Package, Input.Task, Input.Mappings, ct);
+            return;
+        }
+        var refusal = await Run.StartRefusalAsync(Input.Package, Input.Task, new Dictionary<string, string> { ["run_all"] = "true", ["mappings"] = Input.Mappings }, ct);
+        Console.WriteLine(refusal is null ? "would start" : $"would refuse: {refusal}");
+    }
 }
 
 /// <summary>The call both jobs that start a pass make, with the words the tests read.</summary>

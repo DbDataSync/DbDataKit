@@ -112,8 +112,12 @@ public static class ConsoleHost
         ConsoleBindings.RefuseEarlierChoicesFile(settings.Volume);
         builder.Services.AddSingleton(_ => ConsoleState.Open(settings.Directory, settings.State));
         // the console's own state's retention and snapshot, in its process (plan 35 I1): state.housekeeping of settings.yaml. Packages run on a Runner, never here
+        // and its part of the suite's backup set (backup.yml of its configuration repository): the state with the part of its volume a restore needs, its configuration repository among it
+        builder.Services.AddSingleton(sp => new DbDataKit.Recovery.ServerBackup(ConsoleBackupSet.Service, settings.Directory, settings.Volume,
+            (settings.State ?? ConsoleState.Resolve(settings.Directory).Settings).Housekeeping, settings.Volume, log: sp.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataKit.Server.Housekeeping")));
         builder.Services.AddSingleton<Microsoft.Extensions.Hosting.IHostedService>(sp => new DbDataKit.State.Engines.Housekeeping.StateHousekeeping(sp.GetRequiredService<StateDatabase>(), ConsoleState.Modules, ConsoleState.Scope,
-            ConsoleState.ServiceId, settings.State ?? ConsoleState.Resolve(settings.Directory).Settings, settings.Directory, sp.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataKit.Server.Housekeeping")));
+            ConsoleState.ServiceId, settings.State ?? ConsoleState.Resolve(settings.Directory).Settings, settings.Directory, sp.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataKit.Server.Housekeeping"),
+            sp.GetRequiredService<DbDataKit.Recovery.ServerBackup>().Plan, sp.GetRequiredService<DbDataKit.Recovery.ServerBackup>().CopyVolumeAsync));
         builder.Services.AddSingleton(sp => new NotificationFeedStore(sp.GetRequiredService<StateDatabase>(), ConsoleState.ServiceId));
         builder.Services.AddSingleton(sp => new AuditLog(sp.GetRequiredService<StateDatabase>(), ConsoleState.ServiceId));
         builder.Services.AddSingleton<DbDataKit.Monitoring.INotificationFeed>(sp => sp.GetRequiredService<NotificationFeedStore>());
@@ -190,6 +194,7 @@ public static class ConsoleHost
         {
             Config = sp.GetRequiredService<ConsoleConfigRepository>(),
             Distribution = sp.GetRequiredService<ConsoleConfigDistribution>(),
+            Backup = sp.GetRequiredService<DbDataKit.Recovery.ServerBackup>(),
         });
         builder.Services.AddSingleton(sp => new ConsoleStateConnections(settings.Volume, sp.GetRequiredService<EncryptedFileSecretStore>()));
         builder.Services.AddSingleton(RelayTimeouts.Default);
@@ -217,6 +222,8 @@ public static class ConsoleHost
         builder.Services.AddSingleton<ConsoleChannels>();   // the install's channels, lifecycles/default.yaml of the configuration repository, copied into every Gateway's and Runner's folder
         builder.Services.AddSingleton<ConsoleChannelOrphans>();
         builder.Services.AddSingleton(sp => new ConsoleChannelOperations(sp.GetRequiredService<ConsoleChannels>(), sp.GetRequiredService<ConsoleChannelOrphans>()));
+        builder.Services.AddSingleton(sp => new ConsoleBackupSet(sp.GetRequiredService<ConsoleConfigRepository>(), sp.GetRequiredService<ConsoleInstances>()));
+        builder.Services.AddSingleton(sp => new ConsoleBackupSetOperations(sp.GetRequiredService<ConsoleBackupSet>()));
         builder.Services.AddSingleton<ConsoleGroupLinks>();
         builder.Services.AddSingleton<KnowledgeOperations>();
         builder.Services.AddSingleton<ReleaseOperations>();

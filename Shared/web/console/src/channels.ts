@@ -65,6 +65,8 @@ export interface ChannelOrphan {
   /** A Gateway's or Runner's instance id, or `console` for the console's bindings.yml. */
   server: string
   server_name: string
+  /** The lifecycle the channel is of (an install has one, `default`). */
+  lifecycle?: string
   channel: string
   /** version, binding, app-instance, runner-channel or console-binding. */
   what: string
@@ -80,6 +82,9 @@ export interface ChannelOrphans {
   not_read: { server: string; server_name: string; problem: string }[]
 }
 
+/** The channel an item is kept under, named by its lifecycle and its name (`default / test`). */
+export const orphanChannel = (item: ChannelOrphan): string => (item.lifecycle ? `${item.lifecycle} / ${item.channel}` : item.channel)
+
 /** The words the list shows for what an item is. */
 export function orphanLabel(item: ChannelOrphan): string {
   switch (item.what) {
@@ -94,7 +99,7 @@ export function orphanLabel(item: ChannelOrphan): string {
 
 const orphanBody = (item: ChannelOrphan, to?: string, confirmPreflight?: boolean, confirmEvaluation?: boolean) =>
   JSON.stringify({
-    server: item.server, channel: item.channel, what: item.what, name: item.name, kind: item.kind, slot: item.slot, ...(to ? { to } : {}), ...(confirmPreflight ? { confirm_preflight: true } : {}),
+    server: item.server, ...(item.lifecycle ? { lifecycle: item.lifecycle } : {}), channel: item.channel, what: item.what, name: item.name, kind: item.kind, slot: item.slot, ...(to ? { to } : {}), ...(confirmPreflight ? { confirm_preflight: true } : {}),
     ...(confirmEvaluation ? { confirm_evaluation: true } : {}),
   })
 

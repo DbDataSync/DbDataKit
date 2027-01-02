@@ -68,8 +68,8 @@ public sealed class ConsoleOperationsTests
     public async Task Every_operation_that_changes_something_names_the_input_that_says_what_it_acts_on()
     {
         await using var host = new ConsoleOperationsHost();
-        // `outbound set`, `channels set` and `vault-audit set` replace one thing of the console's, so there is nothing to name; what each stored is in the commit of its file
-        string[] whole = ["outbound set", "channels set", "vault-audit set"];
+        // `outbound set`, `channels set`, `vault-audit set` and `backup-set set` replace one thing of the console's, so there is nothing to name; what each stored is in the commit of its file
+        string[] whole = ["outbound set", "channels set", "vault-audit set", "backup-set set"];
         var unnamed = host.Operations.Where(o => o.Traits.Changes() && o.TargetInput.Count == 0 && !whole.Contains(o.Name)).Select(o => o.Name).ToList();
         Assert.Empty(unnamed);
     }

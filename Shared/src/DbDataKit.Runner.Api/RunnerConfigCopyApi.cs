@@ -27,7 +27,7 @@ public static class RunnerConfigCopyApi
     /// The paths of the runner's folder the copy owns. The retired channels list (<see cref="LifecycleFile.RetiredFileName"/>) stays one of them so that a
     /// folder the console sends without it takes an earlier copy of it away.
     /// </summary>
-    public static readonly IReadOnlyList<string> Roots = ["connections/", RunnerGroupConfig.FileName, DefinitionBindingsFile.DefaultFileName, LifecycleFile.FileName, LifecycleFile.RetiredFileName, ServerAlertFolder.Folder];
+    public static readonly IReadOnlyList<string> Roots = ["connections/", RunnerGroupConfig.FileName, DefinitionBindingsFile.DefaultFileName, LifecycleFile.FileName, LifecycleFile.RetiredFileName, ServerAlertFolder.Folder, DbDataKit.Hosting.Startup.BackupSetNames.FileName];
 
     /// <summary>The install's lifecycle in the runner's copy under <paramref name="directory"/>, read again when the console sends a new one.</summary>
     public static LifecycleSource ChannelsOf(string directory) => new(directory);

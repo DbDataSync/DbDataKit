@@ -200,6 +200,14 @@ internal sealed class GrpcRunBackend : IRunBackend, IAsyncDisposable
         return new StartedRun(WireConvert.ParseId(reply.RunId, "run id"), reply.Outcome, reply.Succeeded, reply.Failure is { Length: > 0 } failure ? failure : null);
     }
 
+    public async Task<string?> StartRefusalAsync(string package, string task, IReadOnlyDictionary<string, string> inputs, CancellationToken ct)
+    {
+        var request = new StartTaskRequest { Package = package, Task = task };
+        foreach (var (name, value) in inputs) request.Inputs[name] = value;
+        var reply = await CallAsync(h => _client.CheckStartAsync(request, h, cancellationToken: ct).ResponseAsync).ConfigureAwait(false);
+        return reply.Allowed ? null : reply.Refusal;
+    }
+
     public async Task FailStepAsync(string name, string key, string error, IReadOnlyDictionary<string, long>? counts, CancellationToken ct)
     {
         var request = new FailStepRequest { Name = name, Key = key, Error = error ?? "" };

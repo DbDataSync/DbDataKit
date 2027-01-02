@@ -48,8 +48,15 @@ public static class LoadStatus
 /// <param name="MaxWait">With `wait`: how long to wait for a busy load; <see cref="Timeout.InfiniteTimeSpan"/> until it is free.</param>
 /// <param name="MaxRuntime">Opt-in: past it the statement in flight is cancelled, the transaction rolls back and the load fails.</param>
 /// <param name="CheckFinding">The finding of the refresh check about this load's object, when it blocks: the load fails with kind `check` instead of running.</param>
+/// <param name="Mapping">For a mapping run in place of a load: the mapping, run on the Runner before the loads that read its table. Its <see cref="Model"/> is the mapped model (the table), it holds no lock and no session,
+/// and it writes no row of its own to the tracking tables: the Runner's run history has the run it started.</param>
 public sealed record RefreshUnit(int Position, string Membership, string Model, string Load, string Display, string LoadPlanHash, string? DefinitionHash, string LoadStepId,
-    string OnFailure, string OnBusy, TimeSpan MaxWait, TimeSpan? MaxRuntime, string? MaxRuntimeText, Diagnostic? CheckFinding);
+    string OnFailure, string OnBusy, TimeSpan MaxWait, TimeSpan? MaxRuntime, string? MaxRuntimeText, Diagnostic? CheckFinding, RefreshReplication? Mapping = null)
+{
+    /// <summary>A mapping run of a refresh: it runs before the loads that read the mapping's table, under the plan's <c>on_failure</c>.</summary>
+    public static RefreshUnit ForMapping(RefreshReplication mapping, string onFailure) =>
+        new(0, mapping.Reference, mapping.Model, MappingRuns.LoadName, mapping.Display, "", null, MappingRuns.LoadName, onFailure, OnBusyModes.Skip, TimeSpan.Zero, null, null, null, mapping);
+}
 
 /// <summary>A load made ready to run just before its turn: its steps with the values of every input, and the inputs as the event records them. A <see cref="Problem"/> says why it cannot run (an input that has no value, a resolver that failed).</summary>
 public sealed record PreparedLoad(IReadOnlyList<PlanStep> Steps, string InputsJson, string? Problem = null, string ProblemStatus = LoadStatus.FailedInput);
@@ -62,6 +69,9 @@ public sealed record RefreshExecution(IReadOnlyList<RefreshUnit> Units, PrepareL
 {
     /// <summary>Called on the coordinator with a load's model once its result has been taken into account (a failure under `stop` has halted the run by then). A test seam: a load that must not end before the run knows another one's result waits for this, not for a pause.</summary>
     public Action<string>? Settled { get; init; }
+
+    /// <summary>Runs a mapping on the Runner and answers how its run ended (<see cref="MappingRuns"/>); null when no Runner runs the refresh, and then the refresh has no mapping runs.</summary>
+    public Func<RefreshReplication, CancellationToken, Task<MappingRunEnd>>? RunMapping { get; init; }
 
     /// <summary>Plan 23a FQ14: the reason a model must not run because a dataset it reads is blocked by a check (naming the dataset and the check), or null. The blocked dataset's own load is not asked about: a block stops dependents, not its writers (D7).</summary>
     public Func<string, string?>? BlockedBy { get; init; }
@@ -146,6 +156,7 @@ internal static class RefreshEngine
         var preparedSteps = new List<PlanStep>?[units.Count];
         var refusals = new List<Diagnostic>();
         var failedModels = new List<string>();                  // loads that failed under `continue`: what reads them is skipped
+        var failedMappings = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);     // of those, the mapping runs: the mapped model and the mapping, which a skipped reader names
         var skippedModels = new List<(int Index, string Model, string Reason)>();      // loads skipped because they were busy or an input found nothing and said skip_load: what reads them runs, and says so
         var halted = false; var stopTriggered = false; var operatorStopped = false;
 
@@ -153,7 +164,7 @@ internal static class RefreshEngine
 
         async Task<LoadOutcome> NoRunAsync(RefreshUnit unit, string status, string? detail, string inputs = "[]")
         {
-            if (!gate.DryRun)
+            if (!gate.DryRun && unit.Mapping is null)
                 await tracker.UnrunLoadAsync(unit.LoadStepId, runId, unit.Model, unit.Load, status, plan.Id, o.GitCommit, unit.DefinitionHash, new RefreshStepRecord(unit.Membership, unit.LoadPlanHash, inputs), CancellationToken.None);
             return new LoadOutcome(unit, status, null, null, detail, null);
         }
@@ -178,7 +189,18 @@ internal static class RefreshEngine
                 return null;
             }
             if (exec.BlockedBy?.Invoke(unit.Model) is { } blocked) { results[i] = await NoRunAsync(unit, LoadStatus.SkippedBlocked, blocked); return null; }
-            if (Reads(failedModels, unit.Model)) { results[i] = await NoRunAsync(unit, LoadStatus.SkippedUpstreamFailed, "a load it reads failed"); return null; }
+            if (Reads(failedModels, unit.Model))
+            {
+                var mapping = failedMappings.FirstOrDefault(f => exec.DownstreamOf(f.Key).Contains(unit.Model)).Value;
+                results[i] = await NoRunAsync(unit, LoadStatus.SkippedUpstreamFailed, mapping is null ? "a load it reads failed" : $"the run of the mapping `{mapping}`, whose table it reads, failed");
+                return null;
+            }
+
+            if (unit.Mapping is { } run)
+            {
+                progress($"{unit.Display}: run on the Runner before the loads that read `{run.Model}`");
+                return async () => results[i] = await RunMappingAsync(unit, run, exec, gate.DryRun, ct);
+            }
 
             progress($"load {unit.Position}/{units.Count}: {unit.Display}");
             var upstreamSkipped = skippedModels.OrderBy(k => k.Index).FirstOrDefault(k => exec.DownstreamOf(k.Model).Contains(unit.Model));
@@ -207,7 +229,10 @@ internal static class RefreshEngine
                 {
                     case OnFailureModes.Stop: halted = stopTriggered = true; break;
                     case OnFailureModes.Ignore: break;                            // a warning, written from the results at the end
-                    default: failedModels.Add(unit.Model); break;
+                    default:
+                        failedModels.Add(unit.Model);
+                        if (unit.Mapping is { } failedMapping) failedMappings[unit.Model] = failedMapping.Reference;
+                        break;
                 }
             }
             else if (result.Status == LoadStatus.SkippedBusy) skippedModels.Add((i, unit.Model, "busy"));
@@ -231,8 +256,27 @@ internal static class RefreshEngine
             : all.Any(r => r.State == "done") ? RefreshSummary.CompletedWithFailures : RefreshSummary.Failed;
         if (!gate.DryRun) await tracker.MigrationAsync("migration:" + outcome, plan.Id, planHash, planText, o.GitCommit, o.Invoker, outcome, null, null, o.Lane, o.ProjectHash, o.Run?.PlanName, ApplyEngine.SelectionOf(o), CancellationToken.None);
 
-        var stepOutcomes = all.Select(r => new StepOutcome(r.Unit.LoadStepId, $"load {r.Unit.Display}", gate.DryRun && r.State == "done" ? "dry-run" : r.State == "done" ? "ok" : r.State == "failed" ? "failed" : r.State, r.Status == LoadStatus.Done ? r.Note : r.Detail is { } d ? $"{r.Status}: {d}" : r.Status)).ToList();
+        var stepOutcomes = all.Select(r => new StepOutcome(r.Unit.LoadStepId, r.Unit.Mapping is null ? $"load {r.Unit.Display}" : r.Unit.Display, gate.DryRun && r.State == "done" ? "dry-run" : r.State == "done" ? "ok" : r.State == "failed" ? "failed" : r.State, r.Status == LoadStatus.Done ? r.Note : r.Detail is { } d ? $"{r.Status}: {d}" : r.Status)).ToList();
         return new ApplyResult(stepOutcomes, refusals, new RefreshSummary(outcome, all, warnings), preparedSteps.Where(p => p != null).SelectMany(p => p!).ToList());
+    }
+
+    /// <summary>
+    /// Runs one mapping on the Runner and waits for its run's end: done when that run succeeded, failed with the Runner's words otherwise. A dry run starts nothing and says what it would start.
+    /// Design: DbDataBuild/DESIGN.md#107-mapping-runs-in-a-refresh
+    /// </summary>
+    private static async Task<LoadOutcome> RunMappingAsync(RefreshUnit unit, RefreshReplication mapping, RefreshExecution exec, bool dryRun, CancellationToken ct)
+    {
+        var clock = Stopwatch.StartNew();
+        if (dryRun) return new LoadOutcome(unit, LoadStatus.Done, null, 0, $"would run the task `{mapping.Replication}` of `{mapping.Package}` for the mapping `{mapping.Mapping}`", null);
+        if (exec.RunMapping is not { } run) return new LoadOutcome(unit, LoadStatus.Failed, null, 0, "no Runner runs this refresh, so the mapping cannot be run", null);
+        MappingRunEnd end;
+        try { end = await run(mapping, ct); }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // recovery: the Runner's refusal comes back as the end's words; anything else fails the mapping run, named by its type only
+            return new LoadOutcome(unit, LoadStatus.Failed, null, clock.ElapsedMilliseconds, $"the run of the mapping could not be started ({ex.GetType().Name})", null);
+        }
+        return new LoadOutcome(unit, end.Succeeded ? LoadStatus.Done : LoadStatus.Failed, null, clock.ElapsedMilliseconds, end.Detail, null);
     }
 
     /// <summary>`, error 1234` for a database exception, else nothing: what went wrong without the driver's message, which can quote data.</summary>

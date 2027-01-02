@@ -11,6 +11,7 @@
     <EmbeddedResource Include="schemas\*.schema.json" LogicalName="DbDataKit.Backlog.schemas.%(Filename)%(Extension)" />
     <EmbeddedResource Include="default-workflow.yml" LogicalName="DbDataKit.Backlog.default-workflow.yml" />
     <ProjectReference Include="..\DbDataKit.Config.Yaml\DbDataKit.Config.Yaml.csproj" />
+    <ProjectReference Include="..\DbDataKit.Lineage\DbDataKit.Lineage.csproj" />
     <ProjectReference Include="..\DbDataKit.State\DbDataKit.State.csproj" />
   </ItemGroup>
 </Project>

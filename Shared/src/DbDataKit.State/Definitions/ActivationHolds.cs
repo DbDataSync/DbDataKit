@@ -18,10 +18,13 @@ public sealed class ActivationHolds(StateDatabase database)
         database.Retry(() =>
         {
             using var connection = database.OpenConnection();
-            using var cmd = database.Command(Module, connection, database.Dialect.Upsert("{table:definition_activation_hold}", "kind, name, channel, held_by, held_at, expires_at", "$kind, $name, $channel, $by, $now, $expires",
-                "kind, name, channel", "held_by = EXCLUDED.held_by, held_at = EXCLUDED.held_at, expires_at = EXCLUDED.expires_at"));
-            cmd.Bind(database, "kind", kind).Bind(database, "name", name).Bind(database, "channel", channel).Bind(database, "by", by).Bind(database, "now", now).Bind(database, "expires", now + lease);
+            using var transaction = connection.BeginTransaction();
+            var place = DefinitionPublisher.ForWrite(database, connection, transaction, channel, now);
+            using var cmd = database.Command(Module, connection, transaction, database.Dialect.Upsert("{table:deployment_activation_hold}", "deployment, kind, name, held_by, held_at, expires_at", "$deployment, $kind, $name, $by, $now, $expires",
+                "deployment, kind, name", "held_by = EXCLUDED.held_by, held_at = EXCLUDED.held_at, expires_at = EXCLUDED.expires_at"));
+            cmd.Bind(database, "kind", kind).Bind(database, "name", name).Bind(database, "deployment", place.Key).Bind(database, "by", by).Bind(database, "now", now).Bind(database, "expires", now + lease);
             cmd.ExecuteNonQuery();
+            transaction.Commit();
         });
     }
 
@@ -30,8 +33,9 @@ public sealed class ActivationHolds(StateDatabase database)
         database.Retry(() =>
         {
             using var connection = database.OpenConnection();
-            using var cmd = database.Command(Module, connection, "DELETE FROM {table:definition_activation_hold} WHERE kind = $kind AND name = $name AND channel = $channel AND held_by = $by;");
-            cmd.Bind(database, "kind", kind).Bind(database, "name", name).Bind(database, "channel", channel).Bind(database, "by", by);
+            if (DefinitionPublisher.ForRead(database, connection, null, channel) is not { } place) return false;
+            using var cmd = database.Command(Module, connection, "DELETE FROM {table:deployment_activation_hold} WHERE deployment = $deployment AND kind = $kind AND name = $name AND held_by = $by;");
+            cmd.Bind(database, "kind", kind).Bind(database, "name", name).Bind(database, "deployment", place.Key).Bind(database, "by", by);
             return cmd.ExecuteNonQuery() == 1;
         });
 
@@ -45,11 +49,18 @@ public sealed class ActivationHolds(StateDatabase database)
         return database.Retry(() =>
         {
             using var connection = database.OpenConnection();
-            using var cmd = database.Command(Module, connection, "SELECT kind, name, channel, held_by, held_at, expires_at FROM {table:definition_activation_hold} WHERE kind = $kind AND expires_at > $now ORDER BY name, channel;");
+            var labels = DefinitionPublisher.Labels(database, connection, null);
+            using var cmd = database.Command(Module, connection, "SELECT kind, name, deployment, held_by, held_at, expires_at FROM {table:deployment_activation_hold} WHERE kind = $kind AND expires_at > $now;");
             cmd.Bind(database, "kind", kind).Bind(database, "now", now);
             using var reader = cmd.ExecuteReader();
             var found = new List<ActivationHold>();
-            while (reader.Read()) found.Add(new ActivationHold(reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetString(3), reader.Time(4), reader.Time(5)));
+            while (reader.Read())
+            {
+                // a named deployment's hold is not a channel's
+                if (labels(reader.GetString(2)) is (var channel, null))
+                    found.Add(new ActivationHold(reader.GetString(0), reader.GetString(1), channel, reader.GetString(3), reader.Time(4), reader.Time(5)));
+            }
+            found = [.. found.OrderBy(h => h.Name, StringComparer.Ordinal).ThenBy(h => h.Channel, StringComparer.Ordinal)];
             return (IReadOnlyList<ActivationHold>)found;
         });
     }

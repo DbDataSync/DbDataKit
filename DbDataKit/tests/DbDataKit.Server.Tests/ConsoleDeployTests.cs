@@ -1,3 +1,4 @@
+using DbDataKit.Lineage;
 using System.Net;
 using System.Text;
 using System.Text.Json.Nodes;
@@ -867,7 +868,7 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
         Directory.CreateDirectory(Path.Combine(folder, "files", "lineage"));
         File.WriteAllText(Path.Combine(folder, "files", "bin", "Copy.dll"), "a stand-in");
         string Table(string table) => DbDataKit.Lineage.LineageIdentity.Dataset(DbDataKit.Lineage.PackageLineage.SlotConnection("wh", EngineNames.Postgres), table.Split('.')[0], table.Split('.')[1]).ToString();
-        var key = new DbDataKit.Lineage.PackageNodeKey("erp-copy", "sync-mapping", "erp/orders");
+        var key = new DbDataKit.Lineage.PackageNodeKey("erp-copy", NodeKinds.SyncMapping, "erp/orders");
         var node = new DbDataKit.Lineage.PackageNode(key, [new DbDataKit.Lineage.TableRead(Table("sales.orders"), ["order_id", "region"])],
             [new DbDataKit.Lineage.TableWrite(Table("staging.orders"), [new DbDataKit.Lineage.WrittenColumn("order_id", "bigint"), new DbDataKit.Lineage.WrittenColumn("region", "text")], ["order_id"])], DbDataKit.Lineage.NodeReports.None);
         var graph = new DbDataKit.Lineage.LineageGraph([new(Table("sales.orders"), DbDataKit.Lineage.NodeKind.Dataset, "sales.orders"), new(Table("staging.orders"), DbDataKit.Lineage.NodeKind.Dataset, "staging.orders")],
@@ -887,8 +888,8 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
         const string Page = "dbdatakit://gateway-1~test/page/sales-dw/overview";
         var definitions = DbDataKit.Lineage.LineageJson.WriteDefinitions(
         [
-            new(Model, new DbDataKit.Lineage.PackageNode(new("sales-dw", "semantic-model", "sales"), [new DbDataKit.Lineage.TableRead(WarehouseOrders, ["region"])], [], DbDataKit.Lineage.NodeReports.None)),
-            new(Page, new DbDataKit.Lineage.PackageNode(new("sales-dw", "page", "overview"), [], [], DbDataKit.Lineage.NodeReports.None, [new DbDataKit.Lineage.EntityModelRead(Model, ["orders.region"])])),
+            new(Model, new DbDataKit.Lineage.PackageNode(new("sales-dw", NodeKinds.SemanticModel, "sales"), [new DbDataKit.Lineage.TableRead(WarehouseOrders, ["region"])], [], DbDataKit.Lineage.NodeReports.None)),
+            new(Page, new DbDataKit.Lineage.PackageNode(new("sales-dw", NodeKinds.Page, "overview"), [], [], DbDataKit.Lineage.NodeReports.None, [new DbDataKit.Lineage.EntityModelRead(Model, ["orders.region"])])),
         ]);
         await using var gateway = await PairableServer.StartAsync(product: "dbdatakit-gateway", instanceId: "gateway-1",
             map: server => server.MapGet("/api/v1/lineage", () => Microsoft.AspNetCore.Http.Results.Json(new JsonObject { ["definitions"] = definitions.DeepClone() })));
@@ -936,9 +937,9 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
         Assert.Contains($"the page 'overview' of 'sales-dw' ({Page}) reads the semantic-model 'sales'", error);
         var findings = DbDataKit.Lineage.CompatibilityJson.Read(refused.Body["findings"]);
         var copy = Assert.Single(findings, f => f.Project == "erp-copy");
-        Assert.Equal(("sync-mapping", "dev"), (copy.Kind, copy.Channel));
+        Assert.Equal((NodeKinds.SyncMapping, "dev"), (copy.Kind, copy.Channel));
         var named = refused.Body["consumers"]!.AsArray().Single(c => (string?)c!["allow"] == Page)!;
-        Assert.Equal(("overview", "page", "test", "Edge gateway"), ((string?)named["name"], (string?)named["kind"], (string?)named["channel"], (string?)named["gateways"]![0]));
+        Assert.Equal(("overview", NodeKinds.Page, "test", "Edge gateway"), ((string?)named["name"], (string?)named["kind"], (string?)named["channel"], (string?)named["gateways"]![0]));
         Assert.Equal("Runner one", (string?)refused.Body["consumers"]!.AsArray().Single(c => (string?)c!["allow"] == copy.Reader)!["gateways"]![0]);
         var confirm = string.Join(",", refused.Body["confirm"]!.AsArray().Select(c => (string?)c));
         Assert.Equal(3, refused.Body["confirm"]!.AsArray().Count);

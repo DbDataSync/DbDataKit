@@ -24,8 +24,8 @@ public static class RefreshCounters
     public static readonly Counter Rows = new("rows");
 }
 
-/// <summary>One load of a refresh as the command's JSON document reports it (`data.results`).</summary>
-public sealed record LoadResult(string Name, string State, string? Detail, long Rows);
+/// <summary>One load of a refresh as the command's JSON document reports it (`data.results`), or a mapping run before the loads (<paramref name="Mapping"/>, then named by the mapping).</summary>
+public sealed record LoadResult(string Name, string State, string? Detail, long Rows, string? Mapping = null);
 
 /// <summary>
 /// One refresh plan as a runner task: runs `connection refresh &lt;connection&gt; &lt;plan&gt;` in this process with the command's own class (<see cref="BuildCall.Refresh"/>), so the rows written to the target
@@ -84,6 +84,8 @@ public sealed class RefreshJob : RunnerJob<RefreshInput, NoProgress, NoSlots>
         using var journalState = TrackingJournalSource.Use(new RemoteBuildTrackingSink(Tracking));
         // the checks of the models that loaded are evaluated after the loads, in this process, and recorded in the Runner's quality module under this run
         using var qualityResults = ModelQuality.UseRunner(Quality);
+        // the replication mappings the loads read run before them, each as a run of its Sync package's task in this channel, which this run waits for
+        using var mappingRuns = DbDataKit.Build.Apply.MappingRuns.Use(RunMappingAsync);
         var invoked = await Task.Run(() => Invoke(call, Env, Run, slots: Slots), ct).ConfigureAwait(false);
         var (exit, document) = (invoked.Exit, invoked.Document);
         using var _ = document;
@@ -100,7 +102,8 @@ public sealed class RefreshJob : RunnerJob<RefreshInput, NoProgress, NoSlots>
         ReportLineage(project, Env, document);
         await ForEachAsync(RefreshUnits.Load, results, parallelism: 1, (load, _) =>
         {
-            if (load.State == "failed") throw new TaskFailureException(TaskFailureKind.Permanent, $"The load `{load.Name}` failed{(string.IsNullOrEmpty(load.Detail) ? "" : ": " + load.Detail)}", load.Name);
+            if (load.State == "failed")
+                throw new TaskFailureException(TaskFailureKind.Permanent, $"{(load.Mapping is null ? "The load" : "The run of the mapping")} `{load.Mapping ?? load.Name}` failed{(string.IsNullOrEmpty(load.Detail) ? "" : ": " + load.Detail)}", load.Name);
             return Task.CompletedTask;
         }, ct).ConfigureAwait(false);
 
@@ -110,6 +113,26 @@ public sealed class RefreshJob : RunnerJob<RefreshInput, NoProgress, NoSlots>
             var first = results.FirstOrDefault(l => l.State == "failed");
             throw new TaskFailureException(TaskFailureKind.Permanent, first is null ? $"The refresh ended {outcome ?? "with exit code " + exit}: {Describe(document)}" : $"The load `{first.Name}` failed and no load of the plan finished", first?.Name);
         }
+    }
+
+    /// <summary>
+    /// Runs one mapping the refresh's loads read: the task named after its replication, in the Sync package, with <c>run_all</c> and the mapping (<see cref="DbDataKit.Build.Models.ReplicationStarts.Inputs"/>), in this run's channel.
+    /// The Runner checks the start against this package's record of the mappings its models read, waits behind a run of the task that is already going, and answers when the started run has ended. A refusal is the end's words.
+    /// Design: DbDataBuild/DESIGN.md#107-mapping-runs-in-a-refresh
+    /// </summary>
+    private async Task<DbDataKit.Build.Apply.MappingRunEnd> RunMappingAsync(DbDataKit.Build.Planning.RefreshReplication mapping, CancellationToken ct)
+    {
+        var target = $"{mapping.Package}/{Run.Channel}/{mapping.Replication}";
+        Console.Out.WriteLine($"mapping {mapping.Reference}: starting {target} for the mapping `{mapping.Mapping}`");
+        StartedRun ended;
+        try { ended = await Run.StartTaskAsync(mapping.Package, mapping.Replication, DbDataKit.Build.Models.ReplicationStarts.Inputs([mapping.Mapping]), ct).ConfigureAwait(false); }
+        catch (Exception ex) when (ex is DbDataKit.Jobs.RunnerProtocolException or InvalidOperationException)
+        {
+            // recovery: the Runner refused the start (the package is not served, the record does not allow it, this Runner starts no task) and its sentence is the step's failure, so the readers' skip names it
+            return new DbDataKit.Build.Apply.MappingRunEnd(false, ex.Message);
+        }
+        var said = $"run {ended.RunId:D} of {target} ended {ended.Outcome}";
+        return new DbDataKit.Build.Apply.MappingRunEnd(ended.Succeeded, ended.Succeeded || string.IsNullOrEmpty(ended.Failure) ? said : $"{said}: {ended.Failure}");
     }
 
     /// <summary>
@@ -170,7 +193,9 @@ public sealed class RefreshJob : RunnerJob<RefreshInput, NoProgress, NoSlots>
         string Text(string name) => e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()! : "";
         var model = Text("model");
         var load = Text("member") is { Length: > 0 } member ? member : Text("load");
-        return new LoadResult(model + "." + load, Text("state"), Text("detail") is { Length: > 0 } detail ? detail : null, e.TryGetProperty("rows", out var rows) && rows.ValueKind == JsonValueKind.Number ? rows.GetInt64() : 0);
+        var mapping = Text("mapping") is { Length: > 0 } reference ? reference : null;
+        return new LoadResult(mapping is null ? model + "." + load : DbDataKit.Build.Apply.MappingRuns.LoadName + " " + mapping, Text("state"), Text("detail") is { Length: > 0 } detail ? detail : null,
+            e.TryGetProperty("rows", out var rows) && rows.ValueKind == JsonValueKind.Number ? rows.GetInt64() : 0, mapping);
     }).ToList();
 
     internal static string Describe(JsonDocument document) => CommandDocument.Describe(document);
@@ -224,7 +249,8 @@ internal static class RefreshOutput
         if (data["connection"] is not System.Text.Json.Nodes.JsonValue c || !c.TryGetValue<string>(out var connection) || connection.Length == 0 || data["results"] is not System.Text.Json.Nodes.JsonArray results) return [];
         var loaded = new List<(string, string)>();
         foreach (var result in results.OfType<System.Text.Json.Nodes.JsonObject>())
-            if (result["state"] is System.Text.Json.Nodes.JsonValue s && s.TryGetValue<string>(out var state) && state == "done" && result["model"] is System.Text.Json.Nodes.JsonValue m && m.TryGetValue<string>(out var model) && model.Length > 0)
+            // a mapping run is left out: the Sync package's run reports the table it wrote
+            if (result["mapping"] is not System.Text.Json.Nodes.JsonValue && result["state"] is System.Text.Json.Nodes.JsonValue s && s.TryGetValue<string>(out var state) && state == "done" && result["model"] is System.Text.Json.Nodes.JsonValue m && m.TryGetValue<string>(out var model) && model.Length > 0)
                 loaded.Add((connection, model));
         return loaded;
     }

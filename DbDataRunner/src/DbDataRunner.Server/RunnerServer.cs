@@ -81,7 +81,8 @@ public static class RunnerServer
     }
 
     /// <summary>What this runner's report of what restoring it depends on is built from (<c>GET /api/v1/recovery</c>).</summary>
-    private static DbDataKit.Recovery.RecoverySources RecoverySources(RunnerSettings settings, string instanceId, ManagementCertificate management, StateDatabase state, RunnerGroupSecrets groupSecrets)
+    private static DbDataKit.Recovery.RecoverySources RecoverySources(RunnerSettings settings, string instanceId, ManagementCertificate management, StateDatabase state, RunnerGroupSecrets groupSecrets,
+        DbDataKit.Recovery.ServerBackup backup)
     {
         var resolved = settings.State is null ? RunnerState.Resolve(settings.Directory) : null;
         return new DbDataKit.Recovery.RecoverySources
@@ -98,6 +99,7 @@ public static class RunnerServer
             State = settings.State ?? resolved!.Settings,
             StateFrom = settings.State is null ? resolved!.Sources.Connection.ToString() : $"file {settings.ServerYaml}",
             StateDatabase = state,
+            Backup = backup.Plan,
             RunsService = RunnerState.ServiceId,
             Modules = [.. RunnerState.Modules.Select(m => m.Name)],
             Store = _ => Task.FromResult<DbDataKit.Secrets.Store.ISecretAdmin?>(new RunnerSecretStore(settings.Directory).Open()),
@@ -129,6 +131,8 @@ public static class RunnerServer
     public static WebApplication Build(RunnerSettings settings, X509Certificate2 certificate, Action<string> log, StateDatabase state)
     {
         if (settings.Listen.Scheme != Uri.UriSchemeHttps) throw new ArgumentException("A DbDataRunner server listens on HTTPS only.", nameof(settings));
+        // what opening the state did that the administrator must know: a module at an earlier release's layout, not carried over
+        foreach (var notice in state.Notices) log(notice);
         var instanceId = InstanceId(state);
         // the loggers of the parts made before the host, which write through the host's logger factory once it is made: to the log, the error stream, at the Runner's levels
         var loggers = new EarlyLoggers();
@@ -238,8 +242,11 @@ public static class RunnerServer
         // a change of the group's outbound list made on another instance or with `outbound set` is applied here within the interval
         builder.Services.AddSingleton<IHostedService>(outboundRefresh);
         // its own state's retention and snapshot, in this process (plan 35 I1): state.housekeeping; the tasks' work on customer data is the engine's
+        // and its part of the suite's backup set: the console's backup.yml in its copy, the state with the part of its volume a restore needs (its packages are in the state)
+        var backup = new DbDataKit.Recovery.ServerBackup(RunnerSettings.ServiceName, settings.Directory, settings.Volume, settings.State?.Housekeeping, settings.Volume,
+            log: loggers.CreateLogger("DbDataRunner.Housekeeping"));
         builder.Services.AddSingleton<IHostedService>(sp => new DbDataKit.State.Engines.Housekeeping.StateHousekeeping(state, RunnerState.Modules, RunnerState.ScopeOf(settings.Group), RunnerState.ServiceId,
-            settings.State, settings.Directory, sp.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataRunner.Housekeeping")));
+            settings.State, settings.Directory, sp.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataRunner.Housekeeping"), backup.Plan, backup.CopyVolumeAsync));
 
         var app = builder.Build();
         app.UseManagementApiVersion();
@@ -260,7 +267,7 @@ public static class RunnerServer
         app.UseMaintenance(maintenance, context => context.ManagementTokenOrNull() is { } token && ManagementAuthorization.Authorize(token, ServerRole.Admin).Allowed);
         app.MapState(StateApi(settings, instanceId, maintenance, state));
         // what restoring this runner depends on: its folders, keys, configuration and state, for the console's restore screens
-        app.MapRecoveryReport(() => RecoverySources(settings, instanceId, management, state, groupSecrets));
+        app.MapRecoveryReport(() => RecoverySources(settings, instanceId, management, state, groupSecrets, backup));
         // the management audit: the upgrade calls and the operations below, in the state
         var auditLog = loggers.CreateLogger("DbDataRunner.Audit");
         var audit = DbDataKit.State.Api.StateAuditLog.Management(state, RunnerState.ServiceId, (message, ex) => auditLog.LogWarning(ex, "{Line}", message));

@@ -23,7 +23,7 @@ public sealed class GatewayNodesTests
         var notes = new List<string>();
         var node = GatewayNodes.SemanticModel("sales-dw", "sales", Catalog(), new Dictionary<string, string>(), s => s == "dw" ? "sqlserver" : null, notes);
 
-        Assert.Equal(new PackageNodeKey("sales-dw", "semantic-model", "sales"), node.Key);
+        Assert.Equal(new PackageNodeKey("sales-dw", NodeKinds.SemanticModel, "sales"), node.Key);
         // two catalog tables of one physical table are one read; a column named through brackets is the column; the Analysis Services source is said and left out
         var read = Assert.Single(node.Reads);
         Assert.Equal("sqlserver://@dw/mart.fct_orders", read.Table);

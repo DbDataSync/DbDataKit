@@ -68,7 +68,7 @@ public static partial class PackageManifestWriter
         {
             w.Append("    inputs:\n");
             foreach (var i in task.Inputs)
-                w.Append("      - ").Append(Flow(("name", S(i.Name)), ("type", i.Type == ProgressType.Text ? null : PackageManifestValidator.TypeWord(i.Type)), ("required", i.Required ? "true" : null), ("default", D(i.Default)), ("description", S(i.Description)))).Append('\n');
+                w.Append("      - ").Append(Flow(("name", S(i.Name)), ("type", i.Type == ProgressType.Text ? null : PackageManifestValidator.TypeWord(i.Type)), ("required", i.Required ? "true" : null), ("default", D(i.Default)), ("description", S(i.Description)), ("wait_for_running", i.WaitForRunning ? "true" : null))).Append('\n');
         }
 
         if (task.Connections.Count > 0)

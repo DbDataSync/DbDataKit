@@ -308,6 +308,14 @@ internal sealed class RunFacade(RunContext context, RunIdentity identity, ILogge
         return backend.StartTaskAsync(package, task, inputs, ct);
     }
 
+    public Task<string?> StartRefusalAsync(string package, string task, IReadOnlyDictionary<string, string> inputs, CancellationToken ct)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(package);
+        ArgumentException.ThrowIfNullOrWhiteSpace(task);
+        ArgumentNullException.ThrowIfNull(inputs);
+        return backend.StartRefusalAsync(package, task, inputs, ct);
+    }
+
     public string? ApprovedStatements => approvedStatements;
 
     public void WouldDo(string what) => backend.Log("Information", $"Dry run, would: {what}", DryRunItem);

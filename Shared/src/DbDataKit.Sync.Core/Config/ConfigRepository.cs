@@ -548,6 +548,7 @@ public sealed class ConfigRepository
         ConfigValidation.ValidateRelationships(mapping);
         var primaryReader = PipelineResolution.Reader(task, mapping);
         ConfigValidation.ValidateQuerySourceReader(mapping, primaryReader.Kind);
+        ConfigValidation.ValidateTargets(mapping, primaryReader.Kind, primaryReader.Options);
 
         // The mapping's own primary writer — computed once and reused below, both for the
         // already-existing historized-target check and for the Scd2-specific reconcile checks,

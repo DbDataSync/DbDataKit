@@ -16,6 +16,10 @@ namespace DbDataKit.Sync.Engine.Runner;
 /// continuous drain stays alive between passes and ends once it has gone a whole <see cref="SchedulingConfig.IdleTimeout"/> without a primary pass reading anything, so a live load is not restarted several times a minute;
 /// that process churn is why the idle timeout exists. A cancel (the run's token) is a stop at an item's boundary: nothing more is claimed, passes in flight finish, and what was claimed and not run goes back.
 /// </para>
+/// <para>
+/// With <c>only</c> (a run limited to named mappings, <see cref="DrainMappings"/>) the drain queues a pass of each named mapping, runs what the queue holds for those mappings (a pass can queue more, such as the segments of
+/// an initial load) and ends, whatever the mode; it plans nothing. An item of another mapping is held until the run ends and then given back unrun.
+/// </para>
 /// </summary>
 internal sealed class DrainLoop(
     string replication,
@@ -31,7 +35,8 @@ internal sealed class DrainLoop(
     TimeSpan? cycleInterval = null,
     TimeSpan? sweepInterval = null,
     IDrainOutputs? outputs = null,
-    Func<DbDataKit.Jobs.Api.RunnerWorkItem, Task>? requestItem = null) : IDisposable
+    Func<DbDataKit.Jobs.Api.RunnerWorkItem, Task>? requestItem = null,
+    IReadOnlyList<string>? only = null) : IDisposable
 {
     /// <summary>Sweeps that find nothing to claim, with nothing of ours in flight, before a periodic drain ends (the worker's <c>EmptyPollsBeforeExit</c>).</summary>
     public const int EmptySweepsBeforeExit = 5;
@@ -43,6 +48,7 @@ internal sealed class DrainLoop(
     private readonly SemaphoreSlim _slots = new(Math.Max(1, parallelism), Math.Max(1, parallelism));
     private long _lastProductiveTicks = DateTimeOffset.UtcNow.UtcTicks;
     private long _claimedInSweep;
+    private readonly List<long> _setAside = [];
 
     public void Dispose() => _slots.Dispose();
 
@@ -85,7 +91,7 @@ internal sealed class DrainLoop(
         {
             Cycles++;
             task = config.LoadReplicationTask(replication);
-            var mappings = config.ListTableMappings(replication).Order(StringComparer.Ordinal).ToList();
+            var mappings = only?.ToList() ?? config.ListTableMappings(replication).Order(StringComparer.Ordinal).ToList();
 
             // A pause on the runner stops the next start of a drain, and a drain that is up sees it here: it plans nothing new (what is queued still runs, as on the worker, whose scheduler is what a pause stops), and
             // "Run now" still queues its passes (an operator asked). Enabled is the definition's own (the manifest's schedule being active is the runner's).
@@ -96,7 +102,7 @@ internal sealed class DrainLoop(
                 {
                     foreach (var mapping in mappings)
                         plannerState.EnqueuePrimary(replication, mapping);
-                    log.LogInformation("Run all: a pass is queued for each of the {Count} mapping(s) of '{Replication}'.", mappings.Count, replication);
+                    log.LogInformation("Run all: a pass is queued for each of {Count} mapping(s) of '{Replication}': {Mappings}.", mappings.Count, replication, string.Join(", ", mappings));
                 }
                 else if (TaskScheduling.ShouldRun(task.Enabled, plannerState.Paused))
                 {
@@ -110,6 +116,10 @@ internal sealed class DrainLoop(
                 }
 
                 if (!plannerState.Paused) pausedSaid = false;
+            }
+            else if (first && only is not null && !task.Enabled)
+            {
+                log.LogWarning("'{Replication}' is disabled: no pass of {Mappings} is run.", replication, string.Join(", ", only));
             }
 
             first = false;
@@ -125,7 +135,7 @@ internal sealed class DrainLoop(
             }
             while (claimed > 0 && !ct.IsCancellationRequested);
 
-            if (ct.IsCancellationRequested)
+            if (ct.IsCancellationRequested || only is not null)
                 break;
 
             if (!continuous)
@@ -199,6 +209,14 @@ internal sealed class DrainLoop(
                 yield break;
             }
 
+            if (only is not null && !only.Contains(item.Subject, StringComparer.Ordinal))
+            {
+                // another mapping's item: held so the next claim gets the item behind it, and given back when the run ends
+                _slots.Release();
+                _setAside.Add(item.Id);
+                continue;
+            }
+
             if (item.Kind == DrainRequestText.ItemKind)
             {
                 // a request of the API that came while this drain was up (plan 28c E12c): applied here, in the drain that owns the replication's progress, and not run as a pass
@@ -215,9 +233,24 @@ internal sealed class DrainLoop(
         }
     }
 
-    /// <summary>What was claimed and never finished (the run was told to stop with items buffered, a pass threw before it could say how) goes back to the queue, as Pending.</summary>
+    /// <summary>What was claimed and never finished (the run was told to stop with items buffered, a pass threw before it could say how, an item of a mapping the run is not limited to) goes back to the queue, as Pending.</summary>
     public async Task ReleaseUnfinishedAsync()
     {
+        foreach (var id in _setAside.ToArray())
+        {
+            try
+            {
+                await queue.ReleaseAsync(id, CancellationToken.None).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                // recovery: the run's end gives back what is left
+                log.LogWarning(ex, "Could not give back the claim on item {Id}.", id);
+            }
+
+            _setAside.Remove(id);
+        }
+
         foreach (var (id, mapping) in _inHand.ToArray())
         {
             try

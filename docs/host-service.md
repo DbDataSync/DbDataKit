@@ -565,14 +565,16 @@ itself, and every service gets the same options:
   10104). An image that runs as root, or names its account by name, is not started;
 - every capability is dropped, `no-new-privileges` is set, and the container is never privileged;
 - the root file system is read-only, with an in-memory `/tmp` of 256 MB;
-- three mounts and no others: the service's host folder at `/data`, the service's own volume `dbdatakit-<service>` at `/volume`
-  ([install.md](install.md#the-data-folder-and-the-volume) says what each holds), and the host's `relay` folder at `/host/relay`, read-only, which
-  holds the program that serves the container's endpoint ([The host API](#the-host-api)). No container gets the platform's socket or another
-  service's folder or volume;
-- two variables: `DBDATAKIT_HOST_ENDPOINT=unix:/tmp/dbdatakit-host/host.sock`, which tells the service where it asks the host for its key, and
+- four mounts and no others: the service's host folder at `/data`, the service's own volume `dbdatakit-<service>` at `/volume`
+  ([install.md](install.md#the-data-folder-and-the-volume) says what each holds), the host's `relay` folder at `/host/relay`, read-only, which
+  holds the program that serves the container's endpoint ([The host API](#the-host-api)), and the service's part of the backup set,
+  `/etc/dbdatakit/backups/<service>`, at `/backup` ([backup-and-recovery.md](backup-and-recovery.md#the-backup-set)). The host makes that folder
+  for the service's account with mode 0700; when it cannot, it says so in its output and starts the service without it. No container gets the
+  platform's socket or another service's folder or volume;
+- three variables: `DBDATAKIT_HOST_ENDPOINT=unix:/tmp/dbdatakit-host/host.sock`, which tells the service where it asks the host for its key,
   `DBDATAKIT_HOST_MACHINE=db-01`, the machine's name, which the service's messages name
-  ([error-handling.md](error-handling.md#a-message-names-a-file-by-its-service)). Every other variable comes from the image. A machine that is
-  renamed gets new containers at the host's next start;
+  ([error-handling.md](error-handling.md#a-message-names-a-file-by-its-service)), and `DBDATAKIT_BACKUP=/backup`, where the service writes its
+  snapshots. Every other variable comes from the image. A machine that is renamed gets new containers at the host's next start;
 - the host name is the service's name (`runner`), so the console calls the service back at that name;
 - the ports `publish` names, and no others;
 - the platform's restart policy is off, since the host itself starts a container that stops;
@@ -3157,6 +3159,11 @@ account.
 - **Planned, once wslc is stable:** the host service runs on Windows on wslc as well as in the keeper's VM, with [the Windows front](#the-windows-front) in front of it. There the containers end when the host's session ends, so the host starts them again at
   its start instead of adopting them. The host keeps its master key under DPAPI for the machine, and starts each container's relay with wslc's process
   calls.
-- **Planned:** the host's backup command, as part of the suite's one backup set.
+- **Planned:** the host's backup command, which copies `host.yaml` beside the machine's part of the backup set, `/etc/dbdatakit/backups`. The
+  host's keys (`host-keys/`) never go there as they are: the set holds each service's encrypted secret store, and the master key beside it would
+  open every one. Only an export of the keys encrypted to the suite's recovery key may leave the machine.
+- **Planned:** an upgrade on a machine whose `host.yaml` has no `state` section keeps its way back in the backup set: a snapshot of each service,
+  taken with the services stopped, which `dbdatakit upgrade rollback` restores. Until then the host refuses that upgrade, and the way back of an
+  upgrade holds the state and the host folders, not the services' volumes.
 - **Planned:** sandboxed runs on wslc, once wslc is stable. On Windows they run in the keeper's VM today, on gVisor ([gVisor](#gvisor)).
 - **Planned:** the gateway network on wslc once it is stable and the lab's checks ([On Windows (wslc)](#on-windows-wslc)) show how.

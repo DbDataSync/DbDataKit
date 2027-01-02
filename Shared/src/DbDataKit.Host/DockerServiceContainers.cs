@@ -501,7 +501,7 @@ public sealed class DockerServiceContainers(DockerApi api) : IServiceContainers,
 
     /// <summary>
     /// The body of <c>POST /containers/create</c> for a service: the spec's image, account, mounts, networks and ports, and the options every service
-    /// container has. Nothing else reaches the container: no platform socket, no other folder of the machine but the host's relay folder (read-only), no capability, and
+    /// container has. Nothing else reaches the container: no platform socket, no other folder of the machine but the host's relay folder (read-only) and the service's part of the backup set, no capability, and
     /// no variable from the host but the machine's name and, with an
     /// endpoint, the one that names it.
     /// </summary>
@@ -519,6 +519,12 @@ public sealed class DockerServiceContainers(DockerApi api) : IServiceContainers,
         if (spec.Volume is { } volume) binds.Add($"{volume}:{ServiceContainerSpec.VolumePath}:rw");
         // the machine's name, which a message of the service names a file's server by: the container's own host name is the service's name
         var environment = new JsonArray($"{ServicePaths.MachineVariable}={spec.Machine}");
+        if (spec.BackupFolder is { } backups)
+        {
+            // the service's part of the backup set, and the variable that tells the service where it is
+            binds.Add(ServiceContainerSpec.BackupFolderBind(backups));
+            environment.Add($"{DbDataKit.Hosting.Startup.BackupSetNames.FolderVariable}={DbDataKit.Hosting.Startup.BackupSetNames.ContainerFolder}");
+        }
         if (spec.RelayFolder is not null)
         {
             // the host's relay program, which serves the container's endpoint, and the variable that names the endpoint (never a key)

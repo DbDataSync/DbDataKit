@@ -27,7 +27,7 @@ public sealed class PreflightJob : RunnerJob<PreflightInput, NoProgress, NoSlots
         var reads = BuildPreflight.ReplicationReads(project);
         if (Run.DryRun)
         {
-            Run.WouldDo($"read the status of {string.Join(", ", connections)} (connection status){(reads.Count == 0 ? "" : " and compare the bindings of the models that read a replication mapping's table")}; nothing is written");
+            Run.WouldDo($"read the status of {string.Join(", ", connections)} (connection status){(reads.Count == 0 ? "" : ", compare the bindings of the models that read a replication mapping's table and ask whether each mapping can be run")}; nothing is written");
             return;
         }
 
@@ -44,6 +44,11 @@ public sealed class PreflightJob : RunnerJob<PreflightInput, NoProgress, NoSlots
         }
 
         if (reads.Count == 0) return;
+        Status($"{Preflight.TaskName} {BuildPreflight.MappingRunsPart}");
+        var runs = await BuildPreflight.MappingRunFindingsAsync(DbDataKit.Build.Models.RecordedReplications.Read(project), Run.StartRefusalAsync, ct).ConfigureAwait(false);
+        var asked = Preflight.Document(BuildPreflight.MappingRunsPart, runs);
+        await Step(BuildPreflight.Result, asked).Repeatable().RunAsync(_ => Task.FromResult(asked), ct).ConfigureAwait(false);
+
         Status($"{Preflight.TaskName} {BuildPreflight.ReplicationsPart}");
         var bindings = await BuildPreflight.ReplicationFindingsAsync(reads, Run.Package, Run.SlotBindingAsync, ct).ConfigureAwait(false);
         var compared = Preflight.Document(BuildPreflight.ReplicationsPart, bindings);

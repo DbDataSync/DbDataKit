@@ -259,6 +259,12 @@ export const joinTokensKey = ['join-tokens'] as const
 export const joinChoicesKey = ['join-choices'] as const
 export const pendingKey = ['instances', 'pending'] as const
 
+/** The suite's backup set as the console holds it (`GET /api/backup-set`). */
+export interface BackupSetShown { directory: string | null; every_hours: number; keep: number; host_folder: string; problem: string | null }
+
+/** The backup set a save sends (`PUT /api/backup-set`): an empty folder is none. */
+export interface BackupSetChosen { directory: string | null; every_hours: number; keep: number }
+
 export interface VaultAuditSettings { days: number; syslog: string | null; syslogCa: string | null }
 export interface VaultAuditSearch { certificate: string; from: string; to: string; limit: number }
 export interface VaultAuditEntry { time: string; name: string; commonName: string; role: string; serial: string; operation: string; path: string; allowed: boolean; error: string | null; remoteAddress: string }
@@ -308,6 +314,11 @@ export const consoleApi = {
     check: (entries: string[] | null) => request<{ cut_off: OutboundConnectionProblem[] }>('/api/outbound/check', { method: 'POST', body: JSON.stringify({ entries }) }),
   },
   /** The single-use tokens a server joins the console with (the Add a server screen). */
+  /** The suite's backup set (`backup.yml` of the console's repository, copied to every Gateway, Runner and Workspace). Only an administrator saves it. */
+  backupSet: {
+    get: () => request<BackupSetShown>('/api/backup-set'),
+    set: (set: BackupSetChosen) => request<BackupSetShown>('/api/backup-set', { method: 'PUT', body: JSON.stringify(set) }),
+  },
   /** The audit logs of the zones' OpenBao nodes: their settings (`vault-audit.yaml` of the console's repository) and the search of the node on the console's machine. Only an administrator saves or searches. */
   vaultAudit: {
     get: () => request<VaultAuditSettings>('/api/vault-audit'),

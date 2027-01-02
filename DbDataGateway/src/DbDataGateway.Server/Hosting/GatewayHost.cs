@@ -473,8 +473,10 @@ public static class GatewayHost
         builder.Services.AddSingleton(sp => new GatewayOwnCertificate(() => options.Tls.Mode == TlsMode.None ? null : GatewayTls.Manage(options, dataDirectory, sp.GetRequiredService<ILoggerFactory>().CreateLogger("Tls"),
             secrets: sp.GetRequiredService<SecretsRuntime>())));
         // the slots' bindings of the group's definitions are a file of its configuration folder, which every publisher over the state reads
-        builder.Services.AddSingleton(sp => GatewayDefinitionsManagement.UseBindings(DbDataGateway.Server.State.GatewayState.Open(dataDirectory, options.State.ToSettings(),
-            text => sp.GetRequiredService<SecretsRuntime>().ResolveConnectionString("Gateway:State:Connection", text, "state")), sp.GetRequiredService<DbDataKit.Config.Git.LocalConfigCopy>()));
+        // what opening the state did that the administrator must know (a module at an earlier release's layout, not carried over) is a warning of the log
+        builder.Services.AddSingleton(sp => GatewayDefinitionsManagement.UseBindings(LogNotices(DbDataGateway.Server.State.GatewayState.Open(dataDirectory, options.State.ToSettings(),
+            text => sp.GetRequiredService<SecretsRuntime>().ResolveConnectionString("Gateway:State:Connection", text, "state")), sp.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataGateway.State")),
+            sp.GetRequiredService<DbDataKit.Config.Git.LocalConfigCopy>()));
         builder.Services.AddSingleton(sp => new DbDataKit.State.NotificationFeedStore(sp.GetRequiredService<DbDataKit.State.StateDatabase>(), DbDataGateway.Server.State.GatewayState.ServiceId));
         builder.Services.AddSingleton<DbDataKit.Monitoring.INotificationFeed>(sp => sp.GetRequiredService<DbDataKit.State.NotificationFeedStore>());
         builder.Services.AddSingleton(sp => new DbDataGateway.Server.State.SavedQueryStore(sp.GetRequiredService<DbDataKit.State.StateDatabase>()));
@@ -493,9 +495,12 @@ public static class GatewayHost
             : DbDataGateway.Server.Management.GatewayKerberosAccounts.Over(DbDataGateway.Server.Secrets.SecretsRuntime.OpenStore(sp.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<GatewayOptions>>().CurrentValue), sp.GetRequiredService<DbDataKit.State.Api.StateAuditLog>()));
         builder.Services.AddHostedService<DbDataGateway.Server.State.GatewayStateStartup>();
         // its own state's retention and snapshot, in this process (plan 35 I1): state.housekeeping
+        // and its part of the suite's backup set: the console's backup.yml in its copy of its configuration folder, the state with the part of its volume a restore needs
+        builder.Services.AddSingleton(sp => BackupOf(options, sp.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataGateway.Housekeeping")));
         builder.Services.AddHostedService(sp => new DbDataKit.State.Engines.Housekeeping.StateHousekeeping(sp.GetRequiredService<DbDataKit.State.StateDatabase>(), DbDataGateway.Server.State.GatewayState.Modules,
             DbDataGateway.Server.State.GatewayState.ScopeOf(), DbDataGateway.Server.State.GatewayState.ServiceId, options.State.ToSettings(), dataDirectory,
-            sp.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataGateway.Housekeeping")));
+            sp.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataGateway.Housekeeping"), sp.GetRequiredService<DbDataKit.Recovery.ServerBackup>().Plan,
+            sp.GetRequiredService<DbDataKit.Recovery.ServerBackup>().CopyVolumeAsync));
         // the outbox of run requests to the linked Runner group, and its sender: a request waits there while the Runner group is away
         builder.Services.AddSingleton(DbDataGateway.Server.Serving.GatewayRunRequests.Create);
         builder.Services.AddHostedService(sp => new DbDataGateway.Server.Serving.GatewayRunRequestSender(sp.GetRequiredService<DbDataKit.RunRequests.RunRequestOutbox>()));
@@ -545,6 +550,13 @@ public static class GatewayHost
         });
     }
 
+    /// <summary>Writes each notice of opening <paramref name="state"/> (<see cref="DbDataKit.State.StateDatabase.Notices"/>) to <paramref name="log"/> as a warning, and returns the database.</summary>
+    private static DbDataKit.State.StateDatabase LogNotices(DbDataKit.State.StateDatabase state, ILogger log)
+    {
+        foreach (var notice in state.Notices) log.LogWarning("{Notice}", notice);
+        return state;
+    }
+
     /// <summary>
     /// The folder of the Gateway's working files: its certificate, the secret store and its key ring, the identity home's keys, the apps, the export
     /// component and the audit files. It is <see cref="VolumeOf"/> the data folder (<see cref="ResolveHostDirectory"/>).
@@ -557,10 +569,27 @@ public static class GatewayHost
     /// and the startup logs. <c>dataDirectory</c> in the settings, else <c>DBDATAKIT_DATA_GATEWAY</c>, or the folder gateway under <c>DBDATAKIT_DATA</c>,
     /// else the machine folder (%ProgramData%\DbDataKit\gateway, /var/lib/dbdatakit/gateway).
     /// </summary>
-    public static string ResolveHostDirectory(GatewayOptions options)
+    public static string ResolveHostDirectory(GatewayOptions options, Func<string, string?>? environment = null)
     {
         if (!string.IsNullOrWhiteSpace(options.DataDirectory)) return Path.GetFullPath(options.DataDirectory);
-        return Path.GetFullPath(DbDataKit.State.SuiteEnvironment.ResolveServiceFolder("gateway"));
+        return Path.GetFullPath(DbDataKit.State.SuiteEnvironment.ResolveServiceFolder("gateway", environment));
+    }
+
+    /// <summary>
+    /// The Gateway's part of the suite's backup set: each snapshot copies the Gateway's volume (<see cref="VolumeOf"/> its data folder: <c>/volume</c>
+    /// in its image), reads the console's <c>backup.yml</c> from its configuration folder in the data folder, and reads a relative
+    /// <c>backup_directory</c> of its own settings from the volume, as its recovery report does.
+    /// Design: docs/backup-and-recovery.md#the-backup-set
+    /// </summary>
+    /// <param name="options">The Gateway's settings.</param>
+    /// <param name="log">Where a set that does not read is told.</param>
+    /// <param name="environment">Reads an environment variable; null reads the process's.</param>
+    public static DbDataKit.Recovery.ServerBackup BackupOf(GatewayOptions options, ILogger? log = null, Func<string, string?>? environment = null)
+    {
+        var dataFolder = ResolveHostDirectory(options, environment);
+        var volume = VolumeOf(dataFolder, environment);
+        return new DbDataKit.Recovery.ServerBackup("gateway", volume, volume, options.State.ToSettings().Housekeeping, GatewayConfigFile.DirectoryIn(dataFolder), log: log,
+            environment: environment);
     }
 
     /// <summary>The volume folder of a data folder: <c>DBDATAKIT_VOLUME_GATEWAY</c>, else the data folder itself.</summary>
