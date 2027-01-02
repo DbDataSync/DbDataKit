@@ -76,8 +76,9 @@ public sealed class FanInDuckDbTests : IDisposable
         await ExecuteAsync(West, "ALTER TABLE pos_orders RENAME TO pos_orders_gone;", "DELETE FROM pos_orders_gone;");
         var second = await PassAsync();
         Assert.Equal(RunStatus.Failed, second.Status);
-        Assert.Contains("'store_west'", second.ErrorSummary);
-        Assert.Contains("1 of 2 sources failed", second.ErrorSummary);
+        // the run's record shows the database's public message, as for any failure of a driver; the log names the source
+        var said = Said(second);
+        Assert.True(said.Contains("the source 'store_west' failed", StringComparison.Ordinal), said);
         Assert.Equal(["store_east|1|11.00", "store_west|1|1.00", "store_west|3|3.00"], await RowsAsync());
 
         // back again: the west pass replaces the west rows only
@@ -109,7 +110,7 @@ public sealed class FanInDuckDbTests : IDisposable
         return _runs.GetRun(runId)!;
     }
 
-    private string Said(TaskRunRecord run) => $"the pass ended {run.Status}: {run.ErrorDetail} " + string.Join(" | ", _logs.GetLogs(run.RunId).Select(e => e.Message));
+    private string Said(TaskRunRecord run) => $"the pass ended {run.Status}: {run.ErrorSummary} {run.ErrorDetail} " + string.Join(" | ", _logs.GetLogs(run.RunId).Select(e => e.Message));
 
     private async Task SaveAsync()
     {

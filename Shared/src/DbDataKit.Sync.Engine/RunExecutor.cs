@@ -1150,7 +1150,7 @@ public sealed class RunExecutor(
                 await LogPlannedStatementsAsync(
                     item.RunId, mapping.Name, scope, reader, sourceConnection, readerOptions,
                     stagingProvider, cacheOptions, writer, writerOptions, targetConnection, source, target,
-                    columnMappings, mapping, previousWatermark, cancellationToken);
+                    columnMappings, stagingColumnMappings, writtenColumnMappings, mapping, previousWatermark, cancellationToken);
 
                 ReadResult read;
                 try
@@ -1882,8 +1882,8 @@ public sealed class RunExecutor(
         IStagingProvider stagingProvider, IReadOnlyDictionary<string, string> cacheOptions,
         IChangeWriter writer, IReadOnlyDictionary<string, string> writerOptions,
         DbConnection targetConnection, SourceTableRef source, TableRef target,
-        IReadOnlyList<ColumnMapping> columnMappings, TableMappingConfig mapping, string? previousWatermark,
-        CancellationToken cancellationToken)
+        IReadOnlyList<ColumnMapping> columnMappings, IReadOnlyList<ColumnMapping> stagedColumnMappings, IReadOnlyList<ColumnMapping> writtenColumnMappings,
+        TableMappingConfig mapping, string? previousWatermark, CancellationToken cancellationToken)
     {
         try
         {
@@ -1893,15 +1893,16 @@ public sealed class RunExecutor(
                 kv => kv.Key, IReadOnlyList<ColumnMetadata> (kv) => kv.Value.Select(c => c.ToColumnMetadata()).ToList(),
                 StringComparer.OrdinalIgnoreCase);
 
-            PreviewRequest Request(DbConnection connection, IReadOnlyDictionary<string, string> options) => new(
-                connection, source, target, columnMappings, options, previousWatermark,
+            // each stage described with the columns it is given: the staging and the write carry the source column the reader does not read
+            PreviewRequest Request(DbConnection connection, IReadOnlyDictionary<string, string> options, IReadOnlyList<ColumnMapping> columns) => new(
+                connection, source, target, columns, options, previousWatermark,
                 sourceColumns, targetColumns, mapping.Relationships, relationshipColumns);
 
             var stages = new (string Stage, object Component, PreviewRequest Request)[]
             {
-                ("source read", reader, Request(sourceConnection, readerOptions)),
-                ("staging", stagingProvider, Request(targetConnection, cacheOptions)),
-                ("write", writer, Request(targetConnection, writerOptions)),
+                ("source read", reader, Request(sourceConnection, readerOptions, columnMappings)),
+                ("staging", stagingProvider, Request(targetConnection, cacheOptions, stagedColumnMappings)),
+                ("write", writer, Request(targetConnection, writerOptions, writtenColumnMappings)),
             };
 
             foreach (var (stage, component, request) in stages)
