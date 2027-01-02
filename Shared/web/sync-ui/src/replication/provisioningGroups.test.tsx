@@ -4,8 +4,8 @@ import type { ProvisioningPlan } from '@dbdatakit/workspace'
 import { groupPlan, scriptFor } from './provisioningGroups'
 import { ReplicationProvisioningPanel } from './ReplicationProvisioningPanel'
 
-const create = (table: string) => ({ title: `Create ${table}`, command_text: `CREATE TABLE ${table} (id int);`, rationale: 'The target table does not exist.', scope: 'table' })
-const schema = { title: 'Create schema dbo', command_text: 'CREATE SCHEMA dbo;', rationale: null, scope: 'database' }
+const create = (table: string) => ({ object: 'dbo.t', description: `Create ${table}`, text: `CREATE TABLE ${table} (id int);`, risk: 'safe' as const, reasons: ['The target table does not exist.'], scope: 'table' })
+const schema = { object: 'dbo.t', description: 'Create schema dbo', text: 'CREATE SCHEMA dbo;', risk: 'safe' as const, reasons: [], scope: 'database' }
 
 const plan: ProvisioningPlan = {
   replication: 'orders', cache_generated_at: '2026-11-20T10:00:00Z', cache_server: 'runners-eu',
@@ -27,7 +27,7 @@ describe('a replication\'s plan in the old layout', () => {
     expect(groups).toHaveLength(1)
     const [dw] = groups
     expect(dw).toMatchObject({ connection: 'dw', side: 'target' })
-    expect(dw!.steps.map((s) => [s.commandText, s.mappings])).toEqual([
+    expect(dw!.steps.map((s) => [s.text, s.mappings])).toEqual([
       ['CREATE SCHEMA dbo;', ['dbo.orders', 'dbo.lines']],
       ['CREATE TABLE dbo.orders (id int);', ['dbo.orders']],
       ['CREATE TABLE dbo.lines (id int);', ['dbo.lines']],

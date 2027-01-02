@@ -43,8 +43,8 @@ public static class DraftStorage
         string[] key = shared ? [ModelStorage.InstanceColumn, "draft_id", "seq"] : ["draft_id", "seq"];
         return
         [
-            ModelStorage.Created($"{schema}.{Table}", $"create table {schema}.{Table}", ddl.CreateTable(schema, Table, native), "a new table"),
-            ModelStorage.Created($"{schema}.{Table}", $"primary key of {schema}.{Table}", ddl.AddPrimaryKey(schema, Table, "pk__draft", key), "a key of a new table"),
+            StructureStep.Safe($"{schema}.{Table}", $"create table {schema}.{Table}", ddl.CreateTable(schema, Table, native), "a new table"),
+            StructureStep.Safe($"{schema}.{Table}", $"primary key of {schema}.{Table}", ddl.AddPrimaryKey(schema, Table, "pk__draft", key), "a key of a new table"),
         ];
     }
 

@@ -46,7 +46,7 @@ const PLAN = {
     replication: 'orders', cache_generated_at: '2026-11-20T10:00:00Z', cache_server: 'runners-eu', mappings: [{
       mapping: 'dbo.orders', source: { connection: 'erp', table: 'dbo.orders' }, target: { connection: 'dw', table: 'dbo.orders' }, excluded: null,
       source_plan: { action: 'enableSourceChangeCapture', state: 'satisfied', steps: [], warnings: [] },
-      target_plan: { action: 'createTargetTable', state: 'missing', steps: [{ title: 'Create the table', command_text: 'CREATE TABLE "dbo"."orders" ("id" integer)', rationale: 'it is not there', scope: 'table' }], warnings: [] },
+      target_plan: { action: 'createTargetTable', state: 'missing', steps: [{ object: 'dbo.t', description: 'Create the table', text: 'CREATE TABLE "dbo"."orders" ("id" integer)', risk: 'safe', reasons: ['it is not there'], scope: 'table' }], warnings: [] },
     }],
   },
 }

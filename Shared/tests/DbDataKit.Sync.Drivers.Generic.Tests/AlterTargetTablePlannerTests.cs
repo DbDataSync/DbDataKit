@@ -1,3 +1,4 @@
+using DbDataKit.Schema.Planning;
 using DbDataKit.Dialect;
 using DbDataKit.Sync.Core.Config;
 using DbDataKit.Sync.Drivers.Abstractions;
@@ -40,8 +41,9 @@ public sealed class AlterTargetTablePlannerTests
         var plan = Plan([Renamed("CustomerId", new RenameStep("CustId", "CustomerId"))], [Existing("CustId", "int")]);
 
         var step = Assert.Single(plan.Steps);
-        Assert.Contains("Rename CustId to CustomerId", step.Title);
-        Assert.Contains("RENAME COLUMN", step.CommandText);
+        Assert.Contains("Rename CustId to CustomerId", step.Step.Description);
+        Assert.Contains("RENAME COLUMN", step.Step.Text);
+        Assert.Equal(RiskClass.Risky, step.Step.Risk);
     }
 
     /// <summary>
@@ -55,7 +57,7 @@ public sealed class AlterTargetTablePlannerTests
         var plan = Plan([Renamed("CustomerId", new RenameStep("CustId", "CustomerId"))], [Existing("CustId", "int")]);
 
         Assert.Single(plan.Steps);
-        Assert.DoesNotContain(plan.Steps, s => s.Title.StartsWith("Add column"));
+        Assert.DoesNotContain(plan.Steps, s => s.Step.Description.StartsWith("Add column"));
     }
 
     /// <summary>Intermediate names were never written to the target, so the whole chain is one statement.</summary>
@@ -67,7 +69,7 @@ public sealed class AlterTargetTablePlannerTests
             [Existing("A", "int")]);
 
         var step = Assert.Single(plan.Steps);
-        Assert.Contains("Rename A to C", step.Title);
+        Assert.Contains("Rename A to C", step.Step.Description);
     }
 
     [Fact]
@@ -143,7 +145,7 @@ public sealed class AlterTargetTablePlannerTests
 
         var step = Assert.Single(Plan([wanted], []).Steps);
 
-        Assert.Contains("jsonb", step.CommandText);
+        Assert.Contains("jsonb", step.Step.Text);
         Assert.Equal(ProvisioningState.Missing, Plan([wanted], []).State);
     }
 
@@ -154,7 +156,7 @@ public sealed class AlterTargetTablePlannerTests
 
         var step = Assert.Single(Plan([wanted], [Existing("Code", "int")]).Steps);
 
-        Assert.Contains("to char(4)", step.Title);
+        Assert.Contains("to char(4)", step.Step.Description);
     }
 
     #endregion
@@ -175,9 +177,10 @@ public sealed class AlterTargetTablePlannerTests
 
         Assert.Equal(ProvisioningState.Missing, plan.State);
         var step = Assert.Single(plan.Steps);
-        Assert.Contains("Add column Region", step.Title);
-        Assert.Contains("ALTER TABLE", step.CommandText);
-        Assert.Contains("[Region]", step.CommandText);
+        Assert.Contains("Add column Region", step.Step.Description);
+        Assert.Contains("ALTER TABLE", step.Step.Text);
+        Assert.Contains("[Region]", step.Step.Text);
+        Assert.Equal(RiskClass.Safe, step.Step.Risk);
     }
 
     /// <summary>
@@ -193,8 +196,8 @@ public sealed class AlterTargetTablePlannerTests
 
         var step = Assert.Single(Plan([wanted], []).Steps);
 
-        Assert.Contains("NULL", step.CommandText);
-        Assert.DoesNotContain("NOT NULL", step.CommandText);
+        Assert.Contains("NULL", step.Step.Text);
+        Assert.DoesNotContain("NOT NULL", step.Step.Text);
     }
 
     [Fact]
@@ -203,8 +206,9 @@ public sealed class AlterTargetTablePlannerTests
         var plan = Plan([Wanted("Id", CanonicalKind.Int64)], [Existing("Id", "int")]);
 
         var step = Assert.Single(plan.Steps);
-        Assert.Contains("Change Id from int", step.Title);
-        Assert.Contains("ALTER COLUMN", step.CommandText);
+        Assert.Contains("Change Id from int", step.Step.Description);
+        Assert.Contains("ALTER COLUMN", step.Step.Text);
+        Assert.Equal(RiskClass.Risky, step.Step.Risk);
     }
 
     /// <summary>
@@ -229,7 +233,7 @@ public sealed class AlterTargetTablePlannerTests
         var plan = Plan([Wanted("Id")], [Existing("Id", "int"), Existing("Retired", "varchar(10)")]);
 
         Assert.Equal(ProvisioningState.Satisfied, plan.State);
-        Assert.DoesNotContain(plan.Steps, s => s.CommandText.Contains("DROP", StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(plan.Steps, s => s.Step.Text.Contains("DROP", StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]

@@ -314,7 +314,7 @@ public sealed class ConsoleHostServicesTests : IAsyncDisposable
         Assert.Equal(2, given.Last()["entries"]!.AsArray().Count);
         Assert.DoesNotContain(given, g => g.ToJsonString().Contains("far.example.com", StringComparison.Ordinal));
 
-        // the Runner's list also names the OpenBao nodes of its group's zone: one on the console's machine is this machine, at host.internal
+        // the Runner's list also names the OpenBao nodes of its group's zone: one on the machine the console's address names is this machine, at host.internal
         var trust = _app.Services.GetRequiredService<ConsoleSuiteTrust>();
         var console = _app.Services.GetRequiredService<ConsoleSettings>().Public.Host;
         Assert.Null(trust.SavePolicy($"schema: trust-policy/1\nzones:\n  - name: work\n    groups: [runner/main]\n    vault:\n      nodes:\n" +
@@ -323,8 +323,10 @@ public sealed class ConsoleHostServicesTests : IAsyncDisposable
             _app.Services.GetRequiredService<Microsoft.Extensions.Logging.ILogger<ConsoleHostEgress>>(), endpoint, trust: trust, settings: _app.Services.GetRequiredService<ConsoleSettings>());
         Assert.Equal(["https://api.example.com", "tcp://host.internal:1433", "https://vault-1.example.com:8200", "https://host.internal:8200", "https://vault-3.example.com:8200", "https://vault-4.example.com:8200"],
             withVaults.Lists()["runner"]);
-        // a policy with no zones keeps its one zone's node on the console's machine
+        // a policy with no zones has its one zone's node where it names it: nowhere until setup names the console's machine
         Assert.Null(trust.SavePolicy("schema: trust-policy/1\n"));
+        Assert.Equal(["https://api.example.com", "tcp://host.internal:1433"], withVaults.Lists()["runner"]);
+        Assert.True(trust.NameDefaultVaultNode(console).Written);
         Assert.Equal(["https://api.example.com", "tcp://host.internal:1433", "https://host.internal:8200"], withVaults.Lists()["runner"]);
     }
 

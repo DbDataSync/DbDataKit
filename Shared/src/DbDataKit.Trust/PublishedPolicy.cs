@@ -122,7 +122,7 @@ public sealed record PublishedPolicy(long Sequence, DateTimeOffset Issued, strin
 
     private sealed record Body(string? Schema, long Sequence, DateTimeOffset Issued, DateTimeOffset NextUpdate, string? Authority, int StaleDays, TrustZone[]? Zones, TrustRule[]? Rules,
         RevokedCertificate[]? Revoked, IssuedCertificate[]? Certificates, PolicyPublisher[]? Publishers, string[]? Issuing, JoinedProxy[]? Proxies = null,
-        Dictionary<string, int>? GroupStaleDays = null, string? For = null, Dictionary<string, string[]>? Ceilings = null);
+        Dictionary<string, int>? GroupStaleDays = null, string? For = null, Dictionary<string, string[]>? Ceilings = null, TrustZoneVault? Vault = null);
 
     private sealed record Signed(string? Policy, string? Signature, string? Signer, string? Keys = null);
 
@@ -152,7 +152,8 @@ public sealed record PublishedPolicy(long Sequence, DateTimeOffset Issued, strin
         var body = JsonSerializer.SerializeToUtf8Bytes(new Body(Schema, sequence, issued, issued + UpdateEvery, authority.Fingerprint, policy.StaleDays, [.. policy.Zones], [.. policy.Rules],
             [.. revoked], [.. certificates ?? []], [.. publishers ?? []], [Convert.ToBase64String(authority.Issuing.RawData)], [.. proxies ?? []],
             policy.GroupStaleDays.Count > 0 ? new Dictionary<string, int>(policy.GroupStaleDays) : null, part,
-            ceilings is { Count: > 0 } ? ceilings.OrderBy(c => c.Key, StringComparer.Ordinal).ToDictionary(c => c.Key, c => c.Value.ToArray(), StringComparer.Ordinal) : null), Json);
+            ceilings is { Count: > 0 } ? ceilings.OrderBy(c => c.Key, StringComparer.Ordinal).ToDictionary(c => c.Key, c => c.Value.ToArray(), StringComparer.Ordinal) : null,
+            policy.Zones.Count == 0 ? policy.DefaultVault : null), Json);
         var keys = authority.KeyList ?? throw new InvalidOperationException("The suite's keys have no key list signed by the root, so no peer would take a policy they sign.");
         return JsonSerializer.Serialize(new Signed(Convert.ToBase64String(body), Convert.ToBase64String(authority.SignPolicy(body)), Convert.ToBase64String(authority.Policy.RawData), keys), Json);
     }
@@ -217,7 +218,7 @@ public sealed record PublishedPolicy(long Sequence, DateTimeOffset Issued, strin
         return new PublishedPolicy(read.Sequence, read.Issued, read.Authority ?? "",
             new TrustPolicy(read.Rules ?? [])
             {
-                Zones = read.Zones ?? [], StaleDays = read.StaleDays is >= 1 and <= TrustPolicy.MaxStaleDays ? read.StaleDays : TrustPolicy.DefaultStaleDays,
+                Zones = read.Zones ?? [], DefaultVault = read.Zones is { Length: > 0 } ? null : read.Vault, StaleDays = read.StaleDays is >= 1 and <= TrustPolicy.MaxStaleDays ? read.StaleDays : TrustPolicy.DefaultStaleDays,
                 GroupStaleDays = (read.GroupStaleDays ?? []).Where(g => g.Value is >= 1 and <= TrustPolicy.MaxStaleDays).ToDictionary(g => g.Key, g => g.Value, StringComparer.Ordinal),
             },
             read.Revoked ?? [], [.. (read.Publishers ?? []).Where(p => p is { KeyId.Length: > 0, PublicKey.Length: > 0 })

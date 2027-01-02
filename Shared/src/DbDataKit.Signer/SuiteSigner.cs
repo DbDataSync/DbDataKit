@@ -383,7 +383,7 @@ public sealed class SuiteSigner : IDisposable
         TrustPolicy policy;
         try { policy = text is null ? TrustPolicy.Empty : TrustPolicy.Read(text, TrustPolicy.FileName); }
         catch (TrustPolicyException ex) { throw new SignerRefusedException(ex.Message, ex); }
-        if (policy.VaultNodeOn(machine, request.ConsoleMachine == true) is not { } placed || placed.Zone.Name != zone)
+        if (policy.VaultNodeOn(machine) is not { } placed || placed.Zone.Name != zone)
             throw new SignerRefusedException($"the policy the signer signed last places no node of the zone '{zone}' on the machine {machine}");
         return Issued(await IssueAsync(request.Request, name, [machine], [], row.HostKey, ct));
     }
@@ -414,7 +414,7 @@ public sealed class SuiteSigner : IDisposable
             TrustPolicy policy;
             try { policy = book.Policy?.Text is { } text ? TrustPolicy.Read(text, TrustPolicy.FileName) : TrustPolicy.Empty; }
             catch (TrustPolicyException ex) { throw new SignerRefusedException(ex.Message, ex); }
-            if (policy.VaultNodeOn(machine, request.ConsoleMachine == true) is not { } placed || placed.Zone.Name != asked.Zone)
+            if (policy.VaultNodeOn(machine) is not { } placed || placed.Zone.Name != asked.Zone)
                 throw new SignerRefusedException($"the policy the signer signed last places no node of the zone '{asked.Zone}' on the machine {machine}");
             var given = book.Seals.FindIndex(s => s.Zone == asked.Zone);
             if (given >= 0 && book.Seals[given].SetUpAt is not null) return SignerAnswer.Ok() with { SealHeld = true };
@@ -456,7 +456,7 @@ public sealed class SuiteSigner : IDisposable
             TrustPolicy policy;
             try { policy = book.Policy?.Text is { } text ? TrustPolicy.Read(text, TrustPolicy.FileName) : TrustPolicy.Empty; }
             catch (TrustPolicyException ex) { throw new SignerRefusedException(ex.Message, ex); }
-            if (policy.VaultNodeOn(machine, request.ConsoleMachine == true) is not { } placed || placed.Zone.Name != zone || !placed.Zone.Keeps.IsFirst(placed.Node))
+            if (policy.VaultNodeOn(machine) is not { } placed || placed.Zone.Name != zone || !placed.Zone.Keeps.IsFirst(placed.Node))
                 throw new SignerRefusedException($"the policy the signer signed last places no first node of the zone '{zone}' on the machine {machine}");
             var given = book.Seals.FindIndex(s => s.Zone == zone);
             if (given < 0) book.Seals.Add(new SignerSealRow(zone, machine, now, now, report.Cluster));
@@ -484,7 +484,7 @@ public sealed class SuiteSigner : IDisposable
             TrustPolicy policy;
             try { policy = book.Policy?.Text is { } text ? TrustPolicy.Read(text, TrustPolicy.FileName) : TrustPolicy.Empty; }
             catch (TrustPolicyException ex) { throw new SignerRefusedException(ex.Message, ex); }
-            if (policy.VaultNodeOn(machine, request.ConsoleMachine == true) is not { } placed || placed.Zone.Name != zone)
+            if (policy.VaultNodeOn(machine) is not { } placed || placed.Zone.Name != zone)
                 throw new SignerRefusedException($"the policy the signer signed last places no node of the zone '{zone}' on the machine {machine}");
             var setUp = book.Seals.FirstOrDefault(s => s.Zone == zone && s.SetUpAt is not null);
             return SignerAnswer.Ok() with { SetUp = setUp is not null, Cluster = setUp?.Cluster };
@@ -715,15 +715,13 @@ public sealed class SuiteSigner : IDisposable
         return [.. named.Where(p => current.Contains((p.Instance, p.Group))).DistinctBy(p => p.Instance).OrderBy(p => p.Instance, StringComparer.Ordinal)];
     }
 
-    // a vault node's certificate, or a zone's reconciler's, whose zone no longer places a node on its machine is revoked by the policy that drops it, so
-    // the machine reads none of the zone's secrets and writes none of its rules from then on; a zone that names no machine keeps its node on the
-    // console's machine
+    // a vault node's certificate, or a zone's reconciler's, whose zone no longer names its machine is revoked by the policy that drops it, so the
+    // machine reads none of the zone's secrets and writes none of its rules from then on; the one zone of a policy that names no zones is no exception
     private static void RevokeUnplaced(SignerBook book, TrustPolicy policy, DateTimeOffset now)
     {
         for (var i = 0; i < book.Certificates.Count; i++)
             if (book.Certificates[i] is { RevokedAt: null } c && c.NotAfter > now && SuiteName.Parse(c.Name) is { Kind: SuiteKinds.Vault or SuiteKinds.Reconciler } node
-                && !(policy.ZonesOrDefault.FirstOrDefault(z => z.Name == node.Group)?.Keeps is { RunBySuite: true } vault
-                    && (vault.OnConsoleMachine || vault.Nodes.Any(n => string.Equals(n.Machine, node.Instance, StringComparison.OrdinalIgnoreCase)))))
+                && policy.VaultNodeOn(node.Instance)?.Zone.Name != node.Group)
                 book.Certificates[i] = c with { RevokedAt = now };
     }
 
@@ -752,11 +750,12 @@ public sealed class SuiteSigner : IDisposable
         return [.. Grants(after).Except(Grants(old))];
     }
 
-    // a zone's vault widens too: a new node is a machine that will hold the zone's secrets, and a new provider is another place that holds them
+    // a zone's vault widens too, the one zone of a policy that names none included: a new node is a machine that will hold the zone's secrets, and a
+    // new provider is another place that holds them
     private static IEnumerable<string> Grants(TrustPolicy policy) => policy.Rules.SelectMany(r =>
         r.ReadSecrets is { } paths ? paths.Select(p => $"{r.Caller} read the secret {p}")
         : r.ReadSource is { } source ? [$"{r.Caller} read the source {source} through {r.Proxy?.ToString() ?? "any proxy"}"]
-        : []).Concat(policy.Zones.SelectMany(z => z.Vault is null ? [] : (IEnumerable<string>)[
+        : []).Concat(policy.ZonesOrDefault.SelectMany(z => z.Vault is null ? [] : (IEnumerable<string>)[
             $"the zone {z.Name} keep its secrets in {z.Vault.Provider}",
             .. z.Vault.Nodes.Select(n => $"the machine {n.Machine} hold a vault node of the zone {z.Name}")]));
 

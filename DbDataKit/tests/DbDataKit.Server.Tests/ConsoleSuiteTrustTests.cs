@@ -138,7 +138,7 @@ public sealed class ConsoleSuiteTrustTests : IAsyncLifetime
             "eu", "token-2", "user-7", clock.GetUtcNow()) { TrustDomain = DbDataKit.Trust.LocalSuiteIssuer.TestDomain });
         var (runnerFolder, runner) = await JoinAsync(SuiteKinds.Runner, "eu", "runner-1");
         await JoinAsync(SuiteKinds.Gateway, "dmz", "gateway-9");
-        File.WriteAllText(Trust.PolicyPath, "schema: trust-policy/1\ngroups:\n  runner/eu:\n    stale_days: 3\nzones:\n  - name: work\n    groups: [runner/eu]\n    secrets: [db/*]\n" +
+        File.WriteAllText(Trust.PolicyPath, "schema: trust-policy/1\ngroups:\n  runner/eu:\n    stale_days: 3\nzones:\n  - name: work\n    groups: [runner/eu]\n    secrets: [db/*]\n    vault: {nodes: [{machine: w1}]}\n" +
             "  - name: dmz\n    groups: [gateway/dmz]\n    secrets: [web/*]\n    vault:\n      nodes: [{machine: m1}]\n");
 
         // the Runner fetches: it gets the part of runner/eu, which names nothing of the zone dmz

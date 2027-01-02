@@ -857,6 +857,7 @@ test('the rest of a replication: error counts in the navigation, Unpublished cha
   const group = page.locator('[data-testid="provisioning-group"][data-connection="target-db"][data-side="target"]')
   await expect(group).toBeVisible()
   await expect(group.getByTestId('provisioning-step')).toHaveAttribute('data-step-title', 'Create the table')
+  await expect(group.getByTestId('provisioning-step-risk')).toHaveText('safe')
   await expect(group.getByTestId('provisioning-step-sql')).toHaveText('CREATE TABLE "public"."orders" ("id" bigint)')
   await expect(page.getByTestId('provisioning-staged')).toHaveText('Apply runs the task provision of plant version 1, staged on dev of plant.')
   await shot(page, '33-provisioning-plan')

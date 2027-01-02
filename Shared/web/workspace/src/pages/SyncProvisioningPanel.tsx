@@ -65,8 +65,8 @@ function Side({ label, side, mapping, onApply }: { label: string; side: Provisio
       <div><span className="hint">{label}</span> <span className="mono">{side.action}</span>: <span className={side.state === 'missing' ? '' : 'hint'} data-testid="wsp-prov-state">{stateWord(side.state)}</span></div>
       {side.steps.map((s, i) => (
         <div key={i} data-testid="wsp-prov-step">
-          <div className="hint">{s.title}{s.rationale ? ` (${s.rationale})` : ''}</div>
-          <pre className="mono" style={{ margin: 0, overflow: 'auto', maxHeight: 220 }} data-testid="wsp-prov-sql">{s.command_text}</pre>
+          <div className="hint">{s.description} <span className={s.risk === 'safe' ? 'hint' : 'error'} data-testid="wsp-prov-risk">{s.risk}</span>{s.reasons.length > 0 ? ` (${s.reasons.join('; ')})` : ''}</div>
+          <pre className="mono" style={{ margin: 0, overflow: 'auto', maxHeight: 220 }} data-testid="wsp-prov-sql">{s.text}</pre>
         </div>
       ))}
       {side.warnings.map((w, i) => <div key={i} className="hint" data-testid="wsp-prov-warning">{w}</div>)}
