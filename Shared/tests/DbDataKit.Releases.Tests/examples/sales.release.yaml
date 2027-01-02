@@ -1,0 +1,23 @@
+schema: release/1
+name: sales
+version: 2.3.0                                      # written by the cut
+includes: [models, masterdata, billing, portal]     # projects of the workspace file
+targets:                                            # service groups a deployment must name
+  public: {kind: gateway}
+  jobs: {kind: runner}
+parameters:                                         # connections a deployment must name
+  warehouse: {kind: connection}
+  crm: {kind: connection}
+needs:                                              # written by the cut: what the release reads and does not contain
+  customers:
+    kind: build-model
+    from: reference-data/reference-data@2.2.0
+    offer: customers
+    reads: {id: BIGINT, name: VARCHAR, region: VARCHAR}
+  finance:
+    kind: semantic-model
+    reads:
+      revenue: DECIMAL(18, 2)
+      region: VARCHAR
+offers:                                             # written by hand: what other releases may use
+  orders: {kind: build-model, project: models, model: sales.orders, columns: [id, customer_id, total, ordered_at]}

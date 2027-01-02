@@ -39,7 +39,10 @@ public sealed class WorkspaceLayoutTests
     [Theory]
     [InlineData("schema: workspace/2\nprojects: {}\n", "workspace.yaml:1:")]
     [InlineData("projects: {}\n", "no 'schema: workspace/1'")]
-    [InlineData("schema: workspace/1\nreleases: []\n", "'releases' is not a key")]
+    [InlineData("schema: workspace/1\nreferences: {}\n", "'references' is not a key")]
+    [InlineData("schema: workspace/1\nreleases: releases/sales.release.yaml\n", "workspace.yaml:2: 'releases' is a list")]
+    [InlineData("schema: workspace/1\nreleases:\n  - ../sales.release.yaml\n", "workspace.yaml:3: '../sales.release.yaml' is not a file of the repository")]
+    [InlineData("schema: workspace/1\nreleases:\n  - releases/sales.release.yaml\n  - ./releases/sales.release.yaml\n", "workspace.yaml:4: 'releases/sales.release.yaml' is listed twice")]
     [InlineData("schema: workspace/1\nprojects:\n  Models: {kind: build, path: models}\n", "'Models' is not a project name")]
     [InlineData("schema: workspace/1\nprojects:\n  models: {kind: build, path: ../models}\n", "is not a folder of the repository")]
     [InlineData("schema: workspace/1\nprojects:\n  models: {kind: build, path: .git/x}\n", "is not a folder of the repository")]
@@ -75,5 +78,34 @@ public sealed class WorkspaceLayoutTests
         Assert.Equal(["models"], left.Projects.Select(p => p.Name));
         Assert.Equal("schema: workspace/1\nprojects: {}\n", left.Without("models").Text());
         Assert.Contains("'portal'", Assert.Throws<WorkspaceLayoutException>(() => left.Without("portal")).Message);
+    }
+
+    [Fact]
+    public void The_release_files_are_listed_with_their_lines_and_kept_when_a_project_is_added()
+    {
+        var file = WorkspaceLayout.Parse("schema: workspace/1\nprojects:\n  models: {kind: build, path: models}\nreleases:\n  - releases/sales.release.yaml\n");
+        Assert.Equal([new DbDataKit.Releases.ReleaseFileReference("releases/sales.release.yaml", 5)], file.Releases);
+        var added = file.With(new WorkspaceProject("portal", "app", "apps/portal"));
+        Assert.Equal("schema: workspace/1\nprojects:\n  models: {kind: build, path: models}\n  portal: {kind: app, path: apps/portal}\nreleases:\n  - releases/sales.release.yaml\n", added.Text());
+        Assert.Equal(["releases/sales.release.yaml"], added.Without("portal").Releases.Select(r => r.Path));
+    }
+
+    [Fact]
+    public void A_release_path_with_no_file_names_the_workspace_file_and_the_line()
+    {
+        var folder = Directory.CreateTempSubdirectory("workspace-file-").FullName;
+        try
+        {
+            File.WriteAllText(Path.Combine(folder, "workspace.yaml"), "schema: workspace/1\nprojects:\n  models: {kind: build, path: models}\nreleases:\n  - releases/sales.release.yaml\n  - releases/gone.release.yaml\n");
+            Directory.CreateDirectory(Path.Combine(folder, "releases"));
+            File.WriteAllText(Path.Combine(folder, "releases", "sales.release.yaml"), "schema: release/1\nname: sales\nincludes: [models]\n");
+            var file = WorkspaceLayout.Read(folder);
+            var ex = Assert.Throws<DbDataKit.Releases.ReleaseFileException>(() => file.ReadReleases(folder));
+            Assert.StartsWith("workspace.yaml:6:", ex.Message);
+            File.Delete(Path.Combine(folder, "workspace.yaml"));
+            File.WriteAllText(Path.Combine(folder, "workspace.yaml"), "schema: workspace/1\nprojects:\n  models: {kind: build, path: models}\nreleases:\n  - releases/sales.release.yaml\n");
+            Assert.Equal(["sales"], WorkspaceLayout.Read(folder).ReadReleases(folder).Select(r => r.Name));
+        }
+        finally { Directory.Delete(folder, true); }
     }
 }
