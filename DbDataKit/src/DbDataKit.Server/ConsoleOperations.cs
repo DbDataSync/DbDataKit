@@ -14,7 +14,7 @@ public static class ConsoleOperations
     public static IReadOnlyList<Operation> All(IServiceProvider services)
     {
         ArgumentNullException.ThrowIfNull(services);
-        return Of(services.GetRequiredService<UserOperations>(), services.GetRequiredService<ServerAreaOperations>(), services.GetRequiredService<ZoneOperations>(), services.GetRequiredService<ConsoleChannelOperations>(), services.GetRequiredService<KnowledgeOperations>(), services.GetRequiredService<ReleaseOperations>(), services.GetRequiredService<DeployOperations>(),
+        return Of(services.GetRequiredService<UserOperations>(), services.GetRequiredService<ServerAreaOperations>(), services.GetRequiredService<ZoneOperations>(), services.GetRequiredService<ConsoleChannelOperations>(), services.GetRequiredService<ConsoleBackupSetOperations>(), services.GetRequiredService<KnowledgeOperations>(), services.GetRequiredService<ReleaseOperations>(), services.GetRequiredService<DeployOperations>(),
             services.GetRequiredService<ConnectionOperations>(), services.GetRequiredService<DeliveryOperations>(), services.GetRequiredService<ConsoleOutboundOperations>(), services.GetRequiredService<ConsoleVaultAuditOperations>(), services.GetRequiredService<DbDataKit.Web.FailureOperations>(), services.GetRequiredService<ConsoleMcp>(), services.GetRequiredService<ConsoleIdentityHomeOperations>());
     }
 
@@ -24,9 +24,9 @@ public static class ConsoleOperations
     /// run; a handler called anyway fails.
     /// </summary>
     public static IReadOnlyList<Operation> Described() =>
-        Of(new UserOperations(null!, null!, null!, null!), new ServerAreaOperations(null!, null!, null!, null!, null!), new ZoneOperations(null!, null!, null!), new ConsoleChannelOperations(null), new KnowledgeOperations(null!, null!), new ReleaseOperations(null!, null!), new DeployOperations(null!, null!, null!),
+        Of(new UserOperations(null!, null!, null!, null!), new ServerAreaOperations(null!, null!, null!, null!, null!), new ZoneOperations(null!, null!, null!), new ConsoleChannelOperations(null), new ConsoleBackupSetOperations(null), new KnowledgeOperations(null!, null!), new ReleaseOperations(null!, null!), new DeployOperations(null!, null!, null!),
             new ConnectionOperations(null!, null!), new DeliveryOperations(null!), new ConsoleOutboundOperations(null), new ConsoleVaultAuditOperations(null), new DbDataKit.Web.FailureOperations(null!), new ConsoleMcp(null!, null!, null!, null!, null!, null!, null!), new ConsoleIdentityHomeOperations(null));
 
-    private static List<Operation> Of(UserOperations users, ServerAreaOperations servers, ZoneOperations zones, ConsoleChannelOperations channels, KnowledgeOperations knowledge, ReleaseOperations releases, DeployOperations deploys, ConnectionOperations connections, DeliveryOperations delivery, ConsoleOutboundOperations outbound, ConsoleVaultAuditOperations audit, DbDataKit.Web.FailureOperations failures, ConsoleMcp mcp, ConsoleIdentityHomeOperations identity) =>
-        [.. users.All, .. servers.All, .. zones.All, .. channels.All, .. knowledge.All, .. releases.All, .. deploys.All, .. connections.All, .. delivery.All, .. outbound.All, .. audit.All, .. failures.All, mcp.Status, .. identity.All];
+    private static List<Operation> Of(UserOperations users, ServerAreaOperations servers, ZoneOperations zones, ConsoleChannelOperations channels, ConsoleBackupSetOperations backups, KnowledgeOperations knowledge, ReleaseOperations releases, DeployOperations deploys, ConnectionOperations connections, DeliveryOperations delivery, ConsoleOutboundOperations outbound, ConsoleVaultAuditOperations audit, DbDataKit.Web.FailureOperations failures, ConsoleMcp mcp, ConsoleIdentityHomeOperations identity) =>
+        [.. users.All, .. servers.All, .. zones.All, .. channels.All, .. backups.All, .. knowledge.All, .. releases.All, .. deploys.All, .. connections.All, .. delivery.All, .. outbound.All, .. audit.All, .. failures.All, mcp.Status, .. identity.All];
 }

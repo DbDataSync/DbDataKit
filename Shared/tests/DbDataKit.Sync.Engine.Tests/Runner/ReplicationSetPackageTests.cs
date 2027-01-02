@@ -1,3 +1,4 @@
+using DbDataKit.Lineage;
 using System.Security.Cryptography;
 using DbDataKit.Config.Git;
 using DbDataKit.Runner;
@@ -111,7 +112,7 @@ public sealed class ReplicationSetPackageTests : IDisposable
         var (graph, nodes) = Lineage();
 
         Assert.Equal(["orders/t1", "orders/t2"], nodes.Select(n => n.Key.Name).Order(StringComparer.Ordinal));
-        Assert.All(nodes, n => Assert.Equal(("sales", "sync-mapping", "orders"), (n.Key.Project, n.Key.Kind, n.Reports.Job)));
+        Assert.All(nodes, n => Assert.Equal(("sales", NodeKinds.SyncMapping, "orders"), (n.Key.Project, n.Key.Kind, n.Reports.Job)));
         var first = nodes.Single(n => n.Key.Name == "orders/t1");
         var read = Assert.Single(first.Reads);
         Assert.Equal("sqlserver://@crm_src/dbo.Orders", read.Table);

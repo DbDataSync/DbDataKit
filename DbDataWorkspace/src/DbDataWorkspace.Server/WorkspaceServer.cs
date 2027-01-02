@@ -52,7 +52,8 @@ public static class WorkspaceServer
     }
 
     /// <summary>What this server's report of what restoring it depends on is built from (<c>GET /api/v1/recovery</c>).</summary>
-    private static DbDataKit.Recovery.RecoverySources RecoverySources(WorkspaceSettings settings, string instanceId, ManagementCertificate management, StateDatabase state, DbDataKit.Sandbox.SandboxServiceSettings sandbox)
+    private static DbDataKit.Recovery.RecoverySources RecoverySources(WorkspaceSettings settings, string instanceId, ManagementCertificate management, StateDatabase state, DbDataKit.Sandbox.SandboxServiceSettings sandbox,
+        DbDataKit.Recovery.ServerBackup backup)
     {
         var resolved = settings.State is null ? WorkspaceState.Resolve(settings.Directory) : null;
         return new DbDataKit.Recovery.RecoverySources
@@ -69,6 +70,7 @@ public static class WorkspaceServer
             State = settings.State ?? resolved!.Settings,
             StateFrom = settings.State is null ? resolved!.Sources.Connection.ToString() : $"file {settings.ServerYaml}",
             StateDatabase = state,
+            Backup = backup.Plan,
             RunsService = WorkspaceState.ServiceId,
             Modules = [.. WorkspaceState.Modules.Select(m => m.Name)],
             Configuration = () =>
@@ -80,6 +82,14 @@ public static class WorkspaceServer
             Environment = settings.Variables,
             HostEndpoint = (settings.Variables ?? Environment.GetEnvironmentVariable)(DbDataKit.Secrets.Store.HostApiProtocol.VariableName),
         };
+    }
+
+    // a project's folder or its drafts' folder in the volume when the project follows a git remote: the remote holds its history, so the backup set leaves it out
+    private static bool FollowsRemote(WorkspaceStore store, string path)
+    {
+        var parts = path.Split('/');
+        if (parts.Length != 3 || parts[2].Length != 0 || parts[0] is not (DbDataKit.Recovery.RecoveryFiles.WorkspaceProjectsFolder or DbDataKit.Recovery.RecoveryFiles.WorkspaceWorkspacesFolder)) return false;
+        return store.FindProject(parts[1]) is { Remote: not null };
     }
 
     // the name a change made through the console is recorded under, for the console's repository; a call without a person's name is the server's own
@@ -150,8 +160,13 @@ public static class WorkspaceServer
         // a change of the outbound list made with `outbound set` is applied within the interval
         builder.Services.AddSingleton<Microsoft.Extensions.Hosting.IHostedService>(outboundRefresh);
         // its own state's retention and snapshot, in this process (plan 35 I1): the housekeeping: part of the state section
+        // and its part of the suite's backup set: the console's backup.yml in its copy, the state with its projects that follow no git remote (a remote holds the others)
+        var ownState = settings.State ?? WorkspaceState.Resolve(settings.Directory).Settings;
+        var projectRows = new WorkspaceStore(state);
+        var backup = new DbDataKit.Recovery.ServerBackup(WorkspaceSettings.ServiceName, settings.Directory, settings.Volume, ownState.Housekeeping, settings.Volume,
+            path => FollowsRemote(projectRows, path), loggers.CreateLogger("DbDataWorkspace.Housekeeping"), settings.Variables);
         builder.Services.AddSingleton<Microsoft.Extensions.Hosting.IHostedService>(new DbDataKit.State.Engines.Housekeeping.StateHousekeeping(state, WorkspaceState.Modules, WorkspaceState.Scope, WorkspaceState.ServiceId,
-            settings.State ?? WorkspaceState.Resolve(settings.Directory).Settings, settings.Directory));
+            ownState, settings.Directory, loggers.CreateLogger("DbDataWorkspace.Housekeeping"), backup.Plan, backup.CopyVolumeAsync));
 
         // the sandbox: section: where the sandbox launcher is and what author code does when it does not answer; a value it does not take stops the start
         var sandbox = settings.Sandbox ?? DbDataKit.Sandbox.SandboxServiceSettings.Load(settings.ServerYaml);
@@ -219,7 +234,7 @@ public static class WorkspaceServer
             return Results.Json(answer, statusCode: status);
         });
         // what restoring this server depends on: its folders, keys, configuration and state, for the console's restore screens
-        app.MapRecoveryReport(() => RecoverySources(settings, instanceId, management, state, sandbox));
+        app.MapRecoveryReport(() => RecoverySources(settings, instanceId, management, state, sandbox, backup));
         var store = new WorkspaceStore(state);
         var workspaces = new DbDataKit.Authoring.Workspaces(settings.Volume, TimeProvider.System);
         // every NuGet restore of this process goes through the outbound gate: a source that is not on the server's outbound list is refused and recorded

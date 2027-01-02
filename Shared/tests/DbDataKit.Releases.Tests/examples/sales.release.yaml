@@ -19,5 +19,6 @@ needs:                                              # written by the cut: what t
     reads:
       revenue: DECIMAL(18, 2)
       region: VARCHAR
+    any_member: ["portal/app:portal"]               # a reader that may read any member of finance
 offers:                                             # written by hand: what other releases may use
   orders: {kind: build-model, project: models, model: sales.orders, columns: [id, customer_id, total, ordered_at]}

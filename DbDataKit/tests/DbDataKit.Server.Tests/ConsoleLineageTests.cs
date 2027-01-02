@@ -17,7 +17,7 @@ public sealed class ConsoleLineageTests : IAsyncLifetime
     private const string Warehouse = "postgres://pg01/dwh.public.customers";
     private const string Model = "postgres://pg01/dwh.marts.dim_customer";
 
-    private static readonly DependencyNode Copy = new("dbdatakit://main~prod/sync-mapping/erp-copy/crm-to-dwh/customers", new PackageNode(new PackageNodeKey("erp-copy", "sync-mapping", "crm-to-dwh/customers"),
+    private static readonly DependencyNode Copy = new("dbdatakit://main~prod/sync-mapping/erp-copy/crm-to-dwh/customers", new PackageNode(new PackageNodeKey("erp-copy", NodeKinds.SyncMapping, "crm-to-dwh/customers"),
         [new TableRead(Crm, ["id"])], [new TableWrite(Warehouse, [new WrittenColumn("id", "bigint")], ["id"])], new NodeReports("crm-to-dwh")));
 
     private readonly string directory = Path.Combine(Path.GetTempPath(), "ddk-console-lineage-" + Guid.NewGuid().ToString("N")[..8]);

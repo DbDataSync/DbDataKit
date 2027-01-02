@@ -130,4 +130,31 @@ public sealed class StateHousekeepingTests : IDisposable
         var zero = Assert.Throws<InvalidOperationException>(() => StateSettingsReader.Read(new Dictionary<string, object?> { ["housekeeping"] = new Dictionary<string, object?> { ["retention_every_minutes"] = "0" } }));
         Assert.Contains("state.housekeeping.retention_every_minutes", zero.Message, StringComparison.Ordinal);
     }
+    [Fact]
+    public async Task A_plan_names_the_folder_and_count_and_the_servers_part_is_in_the_snapshot_before_it_is_verified()
+    {
+        var database = Open(EngineNames.Sqlite);
+        ServiceData.Fill(database);
+        var folder = Path.Combine(_scratch.Directory, "set", "runner");
+        string? seen = null;
+        await using var housekeeping = new StateHousekeeping(database, Modules, Scope, "dbdatatest", new StateSettings(), _scratch.Directory,
+            plan: () => new BackupPlan(folder, TimeSpan.FromHours(1), 1, BackupPlan.FromConsole),
+            also: (partial, _) =>
+            {
+                seen = partial;
+                File.WriteAllText(Path.Combine(partial, "volume.json"), "{}");
+                return Task.FromResult<string?>("copied the volume");
+            });
+        Assert.Equal(folder, housekeeping.BackupDirectory);
+
+        await housekeeping.RunBackupAsync();
+        await housekeeping.RunBackupAsync();
+
+        Assert.EndsWith(".partial", seen, StringComparison.Ordinal);
+        var kept = Assert.Single(StateBackupJob.List(folder));
+        Assert.True(File.Exists(Path.Combine(kept, "volume.json")));
+        var runs = new RunStore(database, "dbdatatest");
+        var last = runs.Read(new RunQuery("dbdatatest", StateHousekeeping.BackupJobId, RunOutcome.Succeeded)).First();
+        Assert.Contains(runs.Logs(last.Id), l => l.Message.Contains("copied the volume", StringComparison.Ordinal));
+    }
 }

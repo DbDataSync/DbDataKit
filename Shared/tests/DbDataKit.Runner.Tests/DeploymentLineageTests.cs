@@ -306,8 +306,8 @@ public sealed class DeploymentLineageTests
     public void The_nodes_of_two_packages_meet_at_a_table_when_the_channel_binds_their_slot_to_one_connection_and_not_when_it_binds_two(string engine)
     {
         using var rig = new Rig(engine);
-        PublishDefinition(rig, "erp-copy", Definition("erp-copy", "sync-mapping", "erp/orders", ("erp", EngineNames.SqlServer, "dbo", "orders"), ("warehouse", EngineNames.Postgres, "staging", "orders")));
-        PublishDefinition(rig, "sales-dw", Definition("sales-dw", "build-model", "fct_orders", ("warehouse", EngineNames.Postgres, "staging", "orders"), ("warehouse", EngineNames.Postgres, "mart", "fct_orders")));
+        PublishDefinition(rig, "erp-copy", Definition("erp-copy", NodeKinds.SyncMapping, "erp/orders", ("erp", EngineNames.SqlServer, "dbo", "orders"), ("warehouse", EngineNames.Postgres, "staging", "orders")));
+        PublishDefinition(rig, "sales-dw", Definition("sales-dw", NodeKinds.BuildModel, "fct_orders", ("warehouse", EngineNames.Postgres, "staging", "orders"), ("warehouse", EngineNames.Postgres, "mart", "fct_orders")));
         var connections = new Dictionary<string, DbDataKit.Connections.ConnectionDefinition>
         {
             ["erp"] = new() { Name = "erp", Engine = EngineNames.SqlServer, Address = new DbDataKit.Connections.AddressSpec { Host = "erp.example", Database = "ERP" } },
@@ -322,8 +322,8 @@ public sealed class DeploymentLineageTests
 
         Assert.Empty(problems);
         Assert.Equal([$"dbdatakit://{Id}~prod/build-model/sales-dw/fct_orders", $"dbdatakit://{Id}~prod/sync-mapping/erp-copy/erp/orders"], nodes.Select(n => n.Id).Order());
-        var copy = nodes.Single(n => n.Node.Key.Kind == "sync-mapping");
-        var model = nodes.Single(n => n.Node.Key.Kind == "build-model");
+        var copy = nodes.Single(n => n.Node.Key.Kind == NodeKinds.SyncMapping);
+        var model = nodes.Single(n => n.Node.Key.Kind == NodeKinds.BuildModel);
         var staging = LineageIdentity.Dataset(connections["dw"], "staging", "orders").ToString();
         Assert.Equal(staging, Assert.Single(copy.Node.Writes).Table);
         Assert.Equal(staging, Assert.Single(model.Node.Reads).Table);
@@ -342,8 +342,8 @@ public sealed class DeploymentLineageTests
         rig.Publisher.Bind("prod", Kind, "sales-dw", "warehouse", "other", "ada");
         var (apart, _, _, parted) = RunnerDeploymentLineage.BuildWithDesign(rig.Database, Id, Group, Lease, connections.GetValueOrDefault);
         var elsewhere = LineageIdentity.Dataset(connections["other"], "staging", "orders").ToString();
-        Assert.Equal(elsewhere, Assert.Single(parted.Single(n => n.Node.Key.Kind == "build-model").Node.Reads).Table);
-        Assert.Equal(staging, Assert.Single(parted.Single(n => n.Node.Key.Kind == "sync-mapping").Node.Writes).Table);
+        Assert.Equal(elsewhere, Assert.Single(parted.Single(n => n.Node.Key.Kind == NodeKinds.BuildModel).Node.Reads).Table);
+        Assert.Equal(staging, Assert.Single(parted.Single(n => n.Node.Key.Kind == NodeKinds.SyncMapping).Node.Writes).Table);
         Assert.DoesNotContain(apart.Downstream(staging), e => e.Kind == EdgeKind.Derives);
         Assert.DoesNotContain(LineageIdentity.Dataset(connections["other"], "mart", "fct_orders").ToString(), apart.Impact(LineageIdentity.Dataset(connections["erp"], "dbo", "orders").ToString()).Reached.Select(r => r.Node.Id));
     }

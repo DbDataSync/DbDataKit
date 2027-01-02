@@ -1,5 +1,6 @@
 import { isBadOutcome, isManagedProduct, outcomeText, PRODUCT, request, type ManagedProduct } from '@dbdatakit/shell'
 import type { GroupLink, InstanceSummary, ServerLinks, UnlinkedGroup } from './api'
+import { backupOf, type RecoveryAnswer, type RecoveryServer } from './recovery'
 
 /** A runner's task, a notice of a Gateway, a certificate, a link between peers or a server that is down, as one line of the view across servers. */
 export interface MonitorRow {
@@ -8,7 +9,7 @@ export interface MonitorRow {
   /** Unique among the rows: the server and what the row is about (for a notice, its number). */
   key: string
   product: ManagedProduct | typeof PRODUCT.console | 'unknown'
-  kind: 'event' | 'task' | 'instance' | 'certificate' | 'server' | 'link'
+  kind: 'event' | 'task' | 'instance' | 'certificate' | 'server' | 'link' | 'backup'
   subject: string
   /** What to look at first: a failed last run, a runner that is gone, a certificate near its end, a notice from a Gateway, a hold, a run going, or nothing. */
   state: 'failed' | 'gone' | 'warning' | 'expiring' | 'event' | 'paused' | 'running' | 'ok'
@@ -101,6 +102,34 @@ export function linkRow(server: InstanceSummary, link: PeerLink): MonitorRow {
   return { key: `${server.id}/link/${link.link}/${link.peer}`, server: server.id, serverName: server.name, product: productOf(server.product), kind: 'link', subject: `${link.link}: ${link.peer}`, state, detail, held: false, target: null }
 }
 
+/**
+ * A server's snapshot in the suite's backup set, as its report says (`GET /api/recovery`, the console's and every server's): how old the newest
+ * snapshot is, a warning when it is more than twice its interval old or no folder is set (with the reason when the server refused the set's folder),
+ * and a failure when the last one failed, with why (not enough free space, say). A server that has
+ * written none yet is fine: its first is written a few minutes after it starts.
+ */
+export function backupRow(server: RecoveryServer, now: Date): MonitorRow | null {
+  const state = server.report?.state ?? null
+  if (state === null) return null
+  const found = backupOf(state, now)
+  const last = state.backup.last ? Date.parse(state.backup.last) : null
+  const age = last === null ? '' : `The newest snapshot is ${duration(now.getTime() - last)} old`
+  const every = state.backup.every_hours ?? 24
+  const [rowState, detail]: [MonitorRow['state'], string] =
+    found === 'none' ? ['warning', state.problem ?? 'It writes no snapshot: no backup folder is set (the Restore page, State)']
+      : found === 'never' ? ['ok', 'No snapshot yet: the first is written a few minutes after the server starts']
+        : found === 'failed' ? ['failed', `The last snapshot ${state.backup.last_outcome}${state.backup.last_failure ? `: ${state.backup.last_failure}` : '.'} ${age}`]
+          : found === 'old' ? ['warning', `${age}, more than twice its interval of ${every} h`]
+            : ['ok', `${age}; one every ${every} h`]
+  return { key: `${server.id}/backup`, server: server.id, serverName: server.name, product: productOf(server.product), kind: 'backup', subject: 'Backup', state: rowState, detail, held: false, target: null }
+}
+
+/** The backup rows of the console and every server it manages, from the console's one call; a console that cannot say shows none. */
+async function backupsOf(rows: MonitorRow[], now: number) {
+  const answer = await request<RecoveryAnswer>('/api/recovery').catch(() => null)
+  rows.push(...(answer?.servers ?? []).map((s) => backupRow(s, new Date(now))).filter((r): r is MonitorRow => r !== null))
+}
+
 /** The links of a peer: `GET /api/v1/links`; a peer that has no such route or cannot say shows none, and its other rows still show. */
 async function linksOf(server: InstanceSummary, path: string, rows: MonitorRow[]) {
   const answer = await request<{ links: PeerLink[] }>(path).catch(() => null)
@@ -181,6 +210,7 @@ export async function loadRows(servers: InstanceSummary[], now: number = Date.no
     if (own) rows.push(own)
     await linksOf(consoleServer, '/api/v1/links', rows)
     await groupLinksOf(rows)
+    await backupsOf(rows, now)
   }
   rows.push(...servers.map(serverRow).filter((r): r is MonitorRow => r !== null))
   await Promise.all(servers.filter((s) => s.reachable).map(async (server) => {

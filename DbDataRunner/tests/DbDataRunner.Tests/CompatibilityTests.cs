@@ -32,7 +32,7 @@ public sealed class CompatibilityTests
     }
 
     private static byte[] Copy(params (string Column, string Type)[] columns) =>
-        Lineage("erp-copy", "sync-mapping", "erp/orders", ("erp", EngineNames.SqlServer, "dbo.orders"), AllColumns, ("warehouse", EngineNames.Postgres, "staging.orders"), columns);
+        Lineage("erp-copy", NodeKinds.SyncMapping, "erp/orders", ("erp", EngineNames.SqlServer, "dbo.orders"), AllColumns, ("warehouse", EngineNames.Postgres, "staging.orders"), columns);
 
     private static readonly (string, string)[] Orders = [("order_id", "bigint"), ("customer_id", "bigint"), ("amount", "numeric(18,2)"), ("updated_at", "timestamptz")];
 
@@ -78,7 +78,7 @@ public sealed class CompatibilityTests
 
         var (first, answer) = await PublishAsync(client, Package("erp-copy", "1", Copy(Orders), "erp", "warehouse"), "serve");
         Assert.True(first == HttpStatusCode.OK, answer?.ToJsonString());
-        var model = Lineage("sales-dw", "build-model", "fct_orders", ("warehouse", EngineNames.Postgres, "staging.orders"), ["order_id", "customer_id", "amount"],
+        var model = Lineage("sales-dw", NodeKinds.BuildModel, "fct_orders", ("warehouse", EngineNames.Postgres, "staging.orders"), ["order_id", "customer_id", "amount"],
             ("warehouse", EngineNames.Postgres, "mart.fct_orders"), [("order_id", "bigint"), ("customer_id", "bigint"), ("amount", "numeric(18,2)")]);
         (first, answer) = await PublishAsync(client, Package("sales-dw", "1", model, "warehouse"), "serve");
         Assert.True(first == HttpStatusCode.OK, answer?.ToJsonString());
@@ -89,7 +89,7 @@ public sealed class CompatibilityTests
         Assert.Equal(HttpStatusCode.Conflict, held);
         Assert.Equal(RunnerRefusalCodes.Compatibility, (string?)warning!["code"]);
         var finding = Assert.Single(CompatibilityJson.Read(warning["findings"]));
-        Assert.Equal(("sales-dw", "build-model", "fct_orders", "amount", ColumnChanges.Removed), (finding.Project, finding.Kind, finding.Name, finding.Column, finding.Change));
+        Assert.Equal(("sales-dw", NodeKinds.BuildModel, "fct_orders", "amount", ColumnChanges.Removed), (finding.Project, finding.Kind, finding.Name, finding.Column, finding.Change));
         Assert.Contains("'fct_orders' of 'sales-dw'", (string)warning["error"]!);
         Assert.Contains("confirm_compatibility", (string)warning["error"]!);
         var publisher = new RunnerPublishing(h.State).Publisher;
@@ -152,7 +152,7 @@ public sealed class CompatibilityTests
         Assert.Null(service.Publisher.HoldOf(RunnerPublishing.Kind, "erp-copy", Channel));
 
         // then sales-dw, whose fct_orders reads amount, is served before the runners have prepared version 2
-        await Put(Package("sales-dw", "1", Lineage("sales-dw", "build-model", "fct_orders", ("warehouse", EngineNames.Postgres, "staging.orders"), ["order_id", "amount"],
+        await Put(Package("sales-dw", "1", Lineage("sales-dw", NodeKinds.BuildModel, "fct_orders", ("warehouse", EngineNames.Postgres, "staging.orders"), ["order_id", "amount"],
             ("warehouse", EngineNames.Postgres, "mart.fct_orders"), [("order_id", "bigint"), ("amount", "numeric(18,2)")]), "warehouse"), PublishMode.Serve);
 
         // once every runner is ready, the activation checks the readers again and holds the version for a person

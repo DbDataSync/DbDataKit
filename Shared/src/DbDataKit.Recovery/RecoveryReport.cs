@@ -38,9 +38,10 @@ public sealed record RecoveryConfig(string Kind, string Name, IReadOnlyList<stri
 /// <param name="BackupKeep">How many snapshots are kept.</param>
 /// <param name="LastBackup">When the last snapshot started, or null when none was taken.</param>
 /// <param name="LastBackupOutcome">How the last snapshot ended (<c>succeeded</c>, <c>failed</c>, ...), or null.</param>
-/// <param name="Problem">Why part of this could not be read, or null.</param>
+/// <param name="Problem">Why part of this could not be read, or why no snapshot is written although a folder is named; null when nothing is wrong.</param>
+/// <param name="LastBackupFailure">Why the last snapshot failed or was refused (not enough free space, say), or null.</param>
 public sealed record RecoveryState(string? Engine, string? Connection, string? From, IReadOnlyList<string> Modules, string? BackupDirectory, double? BackupEveryHours, int? BackupKeep,
-    DateTimeOffset? LastBackup, string? LastBackupOutcome, string? Problem = null);
+    DateTimeOffset? LastBackup, string? LastBackupOutcome, string? Problem = null, string? LastBackupFailure = null);
 
 /// <summary>
 /// What one service reports of what restoring it depends on: the values it reads before anything else, its keys and certificates, its configuration
@@ -84,7 +85,7 @@ public sealed record RecoveryReport(string Service, string Product, string Versi
                 ["backup"] = new JsonObject
                 {
                     ["directory"] = State.BackupDirectory, ["machine_path"] = OnMachine(State.BackupDirectory, machine), ["every_hours"] = State.BackupEveryHours, ["keep"] = State.BackupKeep,
-                    ["last"] = Time(State.LastBackup), ["last_outcome"] = State.LastBackupOutcome,
+                    ["last"] = Time(State.LastBackup), ["last_outcome"] = State.LastBackupOutcome, ["last_failure"] = State.LastBackupFailure,
                 },
                 ["problem"] = State.Problem,
             },
