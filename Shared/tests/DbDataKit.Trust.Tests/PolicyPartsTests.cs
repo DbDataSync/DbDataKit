@@ -27,6 +27,7 @@ public sealed class PolicyPartsTests : IDisposable
           - name: work
             groups: [runner/eu, gateway/main, proxy/windows]
             secrets: [connections/erp/*]
+            vault: {nodes: [{machine: work-1.example.com}]}
           - name: dmz
             groups: [gateway/dmz]
             secrets: [connections/web/*]
@@ -87,7 +88,7 @@ public sealed class PolicyPartsTests : IDisposable
         var hosts = PolicyParts.For(PolicyParts.Hosts, policy, Revoked, Issued, Proxies);
         Assert.Equal(["work", "dmz"], hosts.Policy.Zones.Select(z => z.Name));
         Assert.All(hosts.Policy.Zones, z => Assert.True(z.Groups.Count == 0 && z.Secrets.Count == 0));
-        Assert.Equal("dmz-1.example.com", hosts.Policy.VaultNodeOn("dmz-1.example.com", consoleMachine: false)!.Value.Node.Machine);
+        Assert.Equal("dmz-1.example.com", hosts.Policy.VaultNodeOn("dmz-1.example.com")!.Value.Node.Machine);
         Assert.Empty(hosts.Policy.Rules);
         Assert.Equal(["01", "06", "07", "08"], hosts.Certificates.Select(c => c.Serial));
 

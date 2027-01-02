@@ -82,7 +82,8 @@ public static class OracleProvisioner
                 .Select(c => $"{OracleDialect.Instance.QuoteIdentifier(c.Name)} {c.NativeType} NOT NULL")
                 .ToList();
 
-            steps.Add(new ProvisioningStep(
+            steps.Add(ProvisioningStep.OnSource(
+                OracleDialect.Instance.QualifyTable(table.Schema, shadowTable),
                 $"Create the shadow table {OracleDialect.Instance.QualifyTable(table.Schema, shadowTable)}",
                 OracleTriggerAudit.CreateShadowTable(table.Schema, table.Table, definitions),
                 "Holds one row per write to the source table, keyed by the source's primary key. It " +
@@ -91,7 +92,8 @@ public static class OracleProvisioner
         }
 
         if (keyColumns.Count > 0 && !state.TriggerExists)
-            steps.Add(new ProvisioningStep(
+            steps.Add(ProvisioningStep.OnSource(
+                OracleDialect.Instance.QualifyTable(table.Schema, table.Table),
                 $"Create the change trigger on {OracleDialect.Instance.QualifyTable(table.Schema, table.Table)}",
                 OracleTriggerAudit.CreateTrigger(table.Schema, table.Table, keyColumns),
                 "One trigger, branching on INSERTING/UPDATING/DELETING — Oracle, unlike MySQL, can " +
@@ -102,7 +104,8 @@ public static class OracleProvisioner
         // CREATE OR REPLACE: the same statement replaces a trigger of the text that recorded only the new
         // key of an update; the shadow table and the replication's position are not touched.
         if (keyColumns.Count > 0 && state.TriggerExists && state.TriggerOutdated)
-            steps.Add(new ProvisioningStep(
+            steps.Add(ProvisioningStep.OnSource(
+                OracleDialect.Instance.QualifyTable(table.Schema, table.Table),
                 $"Replace the change trigger on {OracleDialect.Instance.QualifyTable(table.Schema, table.Table)}",
                 OracleTriggerAudit.CreateTrigger(table.Schema, table.Table, keyColumns),
                 "The installed trigger records only the new key of an UPDATE, so a primary key update at the " +

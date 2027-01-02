@@ -1,13 +1,14 @@
-import type { ProvisioningPlan, ProvisioningSide } from '@dbdatakit/workspace'
+import type { ProvisioningPlan, ProvisioningSide, ProvisioningStep } from '@dbdatakit/workspace'
 
 /** Which end of a mapping a step changes. */
 export type Side = 'source' | 'target'
 
 /** One statement of a replication's plan, once however many mappings need it, with the mappings that do. */
 export interface GroupStep {
-  title: string
-  commandText: string
-  rationale: string | null
+  description: string
+  text: string
+  risk: ProvisioningStep['risk']
+  reasons: string[]
   /** `database` or `table`. */
   scope: string
   mappings: string[]
@@ -53,9 +54,9 @@ export function groupPlan(plan: ProvisioningPlan): GroupedPlan {
       const group = groups.get(key) ?? { connection, side, steps: [], warnings: [], apply: [] }
       groups.set(key, group)
       for (const s of p.steps) {
-        const same = group.steps.find((g) => g.commandText === s.command_text && g.scope === s.scope)
+        const same = group.steps.find((g) => g.text === s.text && g.scope === s.scope)
         if (same) { if (!same.mappings.includes(m.mapping)) same.mappings.push(m.mapping) }
-        else group.steps.push({ title: s.title, commandText: s.command_text, rationale: s.rationale, scope: s.scope, mappings: [m.mapping] })
+        else group.steps.push({ description: s.description, text: s.text, risk: s.risk, reasons: s.reasons, scope: s.scope, mappings: [m.mapping] })
       }
       for (const w of p.warnings) if (!group.warnings.includes(w)) group.warnings.push(w)
       group.apply.push({ mapping: m.mapping, action: p.action })
@@ -75,5 +76,5 @@ export function scriptFor(replication: string, group: ProvisioningGroup, generat
     '',
     '',
   ].join('\n')
-  return header + group.steps.map((s) => s.commandText).join('\n')
+  return header + group.steps.map((s) => s.text).join('\n')
 }

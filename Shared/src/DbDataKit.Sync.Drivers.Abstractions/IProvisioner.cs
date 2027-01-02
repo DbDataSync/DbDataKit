@@ -2,6 +2,7 @@ using DbDataKit.Dialect;
 using System.Data.Common;
 using DbDataKit.Sync.Core.Config;
 using DbDataKit.Sync.Core.Sql;
+using DbDataKit.Schema.Planning;
 
 namespace DbDataKit.Sync.Drivers.Abstractions;
 
@@ -20,7 +21,7 @@ namespace DbDataKit.Sync.Drivers.Abstractions;
 /// the scripting slots follow — a provisioner returns a description of what to do; the host does it —
 /// and it is what makes the preview honest: the text shown to the operator is the text that will be
 /// executed, because there is no second code path that could produce different SQL. Applying is just
-/// the host running <see cref="ProvisioningStep.CommandText"/> for each step of a freshly-computed
+/// the host running the <see cref="StructureStep.Text"/> of each step of a freshly-computed
 /// plan; there is no separate "apply" method on this interface.
 /// </para>
 /// </summary>
@@ -86,14 +87,23 @@ public enum ProvisioningStepScope
     Table,
 }
 
-/// <param name="Title">Short, human-facing label for the UI — "Enable Change Tracking on database
-/// [Sales]".</param>
-/// <param name="CommandText">The exact statement Apply will run. This is the preview text; there is
-/// no second rendering path that could produce something different.</param>
-/// <param name="Rationale">Why this step exists, for the operator reading the preview — null when the
-/// title already says everything worth saying.</param>
-public sealed record ProvisioningStep(
-    string Title, string CommandText, string? Rationale, ProvisioningStepScope Scope);
+/// <summary>
+/// One statement of a provisioning plan. <paramref name="Step"/> is the suite's shape of a structure step: the object it
+/// changes, a short description for the preview ("Enable Change Tracking on database [Sales]"), the exact statement Apply runs
+/// (the preview text; there is no second rendering path that could produce something different), its risk and the reasons for it.
+/// Creating a table or adding a column is safe; changing a column's type, renaming one, and every step on a source (change
+/// tracking, a capture instance, a replication slot, a shadow table or a trigger) is risky. Sync plans no drop.
+/// Design: DbDataSync/docs/replication-concepts.md#provisioning-steps-and-their-risk
+/// </summary>
+public sealed record ProvisioningStep(StructureStep Step, ProvisioningStepScope Scope)
+{
+    /// <summary>The reason every step on a source is risky: the source belongs to the applications that write to it, and a setting, a capture instance, a slot or a trigger there is paid for by their writes.</summary>
+    public const string SourceReason = "a change on the source database, which the applications that write to it share: it can slow or fail their writes";
+
+    /// <summary>A step on the source of a replication (change tracking, a capture instance, a replication slot, a shadow table or a trigger): risky, for <see cref="SourceReason"/>, then why the step is there.</summary>
+    public static ProvisioningStep OnSource(string obj, string description, string text, string? rationale, ProvisioningStepScope scope) =>
+        new(StructureStep.Risky(obj, description, text, rationale is null ? [SourceReason] : [SourceReason, rationale]), scope);
+}
 
 public sealed record ProvisioningPlan(
     string Action,

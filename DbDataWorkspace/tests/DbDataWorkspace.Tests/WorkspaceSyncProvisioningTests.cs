@@ -102,7 +102,7 @@ public sealed class WorkspaceSyncProvisioningTests
         Assert.True((bool)planned.Body!["ok"]!, planned.Body.ToJsonString());
         var found = planned.Body["data"]!["mappings"]![0]!;
         Assert.Equal("missing", (string)found["target_plan"]!["state"]!);
-        Assert.Contains("CREATE TABLE", (string)found["target_plan"]!["steps"]![0]!["command_text"]!);
+        Assert.Contains("CREATE TABLE", (string)found["target_plan"]!["steps"]![0]!["text"]!);
         Assert.Equal("unknown", (string)found["source_plan"]!["state"]!);
     }
 
@@ -157,7 +157,7 @@ public sealed class WorkspaceSyncProvisioningTests
         Assert.True((bool)planned.Body!["ok"]!, planned.Body.ToJsonString());
         var found = planned.Body["data"]!["mappings"]![0]!;
         Assert.Equal("missing", (string)found["target_plan"]!["state"]!);
-        Assert.Contains("CREATE TABLE", (string)found["target_plan"]!["steps"]![0]!["command_text"]!);
+        Assert.Contains("CREATE TABLE", (string)found["target_plan"]!["steps"]![0]!["text"]!);
         Assert.Equal(mapping, (string)(await server.AsAda(HttpMethod.Get, $"/api/v1/workspaces/orders-set/drafts/{id}/files/{path}")).Body!["content"]!);
     }
 }

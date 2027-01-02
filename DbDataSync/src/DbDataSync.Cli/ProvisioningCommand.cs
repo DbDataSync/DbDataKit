@@ -48,7 +48,8 @@ public static class ProvisioningCommand
     private static string SideSchema => DataSchemas.Object(
     [
         ("action", DataSchemas.String), ("state", DataSchemas.String), ("warnings", DataSchemas.StringList),
-        ("steps", DataSchemas.ListOf(DataSchemas.Object([("title", DataSchemas.String), ("command_text", DataSchemas.String), ("rationale", Nullable(DataSchemas.String)), ("scope", DataSchemas.String)], "title", "command_text", "rationale", "scope"))),
+        ("steps", DataSchemas.ListOf(DataSchemas.Object([("object", DataSchemas.String), ("description", DataSchemas.String), ("text", DataSchemas.String), ("risk", DataSchemas.String), ("reasons", DataSchemas.StringList), ("scope", DataSchemas.String)],
+            "object", "description", "text", "risk", "reasons", "scope"))),
     ], "action", "state", "warnings", "steps");
 
     private static string Nullable(string schema) => $$"""{ "anyOf": [{{schema}}, { "type": "null" }] }""";
@@ -109,7 +110,7 @@ public static class ProvisioningCommand
             {
                 if (side.Item2 is null) continue;
                 Console.WriteLine($"  {side.Item1}: {side.Item2.Action} {side.Item2.State}");
-                foreach (var step in side.Item2.Steps) Console.WriteLine($"    {step.Title}\n      {step.CommandText.ReplaceLineEndings(" ")}");
+                foreach (var step in side.Item2.Steps) Console.WriteLine($"    {step.Description} ({step.Risk})\n      {step.Text.ReplaceLineEndings(" ")}");
                 foreach (var warning in side.Item2.Warnings) Console.WriteLine($"    note: {warning}");
             }
         }

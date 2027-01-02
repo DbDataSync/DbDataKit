@@ -24,8 +24,8 @@ function PlanPanel({ label, side, testId, plan }: { label: string; side: 'source
         {plan.warnings.length > 0 && <div className="banner warn" role="alert" data-testid={`${testId}-warnings`}>{plan.warnings.map((w, i) => <div key={i}>{w}</div>)}</div>}
         {plan.steps.map((s, i) => (
           <div key={i} data-testid={`${testId}-step`}>
-            <div className="hint">{s.title}{s.rationale ? ` (${s.rationale})` : ''}</div>
-            <pre className="mono" style={{ margin: 0, overflow: 'auto', maxWidth: '100%', maxHeight: 220 }} data-testid={`${testId}-sql`}>{s.command_text}</pre>
+            <div className="hint">{s.description} <span className={s.risk === 'safe' ? 'hint' : 'error'} data-testid={`${testId}-risk`}>{s.risk}</span>{s.reasons.length > 0 ? ` (${s.reasons.join('; ')})` : ''}</div>
+            <pre className="mono" style={{ margin: 0, overflow: 'auto', maxWidth: '100%', maxHeight: 220 }} data-testid={`${testId}-sql`}>{s.text}</pre>
           </div>
         ))}
         {plan.steps.length === 0 && plan.state === 'satisfied' && <span className="hint">Nothing to do.</span>}

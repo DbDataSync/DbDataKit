@@ -86,8 +86,10 @@ public sealed class ProvisioningCommandTests : IDisposable
         var target = mapping.GetProperty("target_plan");
         Assert.Equal("missing", target.GetProperty("state").GetString());
         var step = Assert.Single(target.GetProperty("steps").EnumerateArray());
-        Assert.Contains("CREATE TABLE", step.GetProperty("command_text").GetString());
-        Assert.Contains("\"public\".\"t1\"", step.GetProperty("command_text").GetString());
+        Assert.Contains("CREATE TABLE", step.GetProperty("text").GetString());
+        Assert.Contains("\"public\".\"t1\"", step.GetProperty("text").GetString());
+        Assert.Equal("safe", step.GetProperty("risk").GetString());
+        Assert.Equal("\"public\".\"t1\"", step.GetProperty("object").GetString());
         Assert.Equal("satisfied", mapping.GetProperty("source_plan").GetProperty("state").GetString());
         Assert.Equal("prod-gateway", document.GetProperty("cache_server").GetString());
     }
@@ -109,7 +111,7 @@ public sealed class ProvisioningCommandTests : IDisposable
         Assert.True(exit == 0, error);
         var target = document.GetProperty("mappings")[0].GetProperty("target_plan");
         Assert.Equal("missing", target.GetProperty("state").GetString());
-        Assert.Contains("CREATE TABLE", Assert.Single(target.GetProperty("steps").EnumerateArray()).GetProperty("command_text").GetString());
+        Assert.Contains("CREATE TABLE", Assert.Single(target.GetProperty("steps").EnumerateArray()).GetProperty("text").GetString());
         var said = Assert.Single(target.GetProperty("warnings").EnumerateArray()).GetString();
         Assert.Contains(create ? "is on: the first pass creates the table" : "is off: a pass does not create the table and fails until it exists", said);
     }
@@ -125,7 +127,7 @@ public sealed class ProvisioningCommandTests : IDisposable
         var target = document.GetProperty("mappings")[0].GetProperty("target_plan");
         Assert.Equal("alterTargetTable", target.GetProperty("action").GetString());
         Assert.Equal("missing", target.GetProperty("state").GetString());
-        Assert.Contains("ADD", target.GetProperty("steps")[0].GetProperty("command_text").GetString());
+        Assert.Contains("ADD", target.GetProperty("steps")[0].GetProperty("text").GetString());
         Assert.Contains("no index, foreign key or default", target.GetProperty("warnings")[0].GetString());
     }
 

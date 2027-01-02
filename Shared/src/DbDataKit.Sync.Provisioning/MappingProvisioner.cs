@@ -6,6 +6,7 @@ using DbDataKit.Config.Git;
 using DbDataKit.Sync.Drivers.Abstractions;
 using DbDataKit.Sync.Drivers.Generic;
 using DbDataKit.Sync.Core.Sql;
+using DbDataKit.Schema.Planning;
 
 namespace DbDataKit.Sync.Provisioning;
 
@@ -131,7 +132,7 @@ public class MappingProvisioner(
             {
                 var plan = await PlanEnableSourceChangeCaptureAsync(
                     task, mapping, source, sourceConnection, sourceDriver, cancellationToken);
-                approve?.Invoke([.. plan.Steps.Select(s => s.CommandText)]);
+                approve?.Invoke([.. plan.Steps.Select(s => s.Step.Text)]);
                 var (results, finalState) = await RunStepsAsync(sourceConnection, plan, cancellationToken);
 
                 if (finalState == ProvisioningState.Satisfied)
@@ -157,7 +158,7 @@ public class MappingProvisioner(
                     var plan = await PlanTargetAsync(
                         task, mapping, source, target, sourceConnection, sourceDriver, targetConnection, targetDriver,
                         cancellationToken);
-                    approve?.Invoke([.. plan.Steps.Select(s => s.CommandText)]);
+                    approve?.Invoke([.. plan.Steps.Select(s => s.Step.Text)]);
                     var (results, finalState) = await RunStepsAsync(targetConnection, plan, cancellationToken);
 
                     if (finalState == ProvisioningState.Satisfied)
@@ -200,16 +201,16 @@ public class MappingProvisioner(
             try
             {
                 using var cmd = connection.CreateTimedCommand();
-                cmd.CommandText = step.CommandText;
+                cmd.CommandText = step.Step.Text;
                 await cmd.ExecuteNonQueryAsync(cancellationToken);
-                results.Add(new ApplyStepResult(step.Title, true, null, Stopwatch.GetElapsedTime(started).TotalMilliseconds));
+                results.Add(new ApplyStepResult(step.Step.Description, true, null, Stopwatch.GetElapsedTime(started).TotalMilliseconds));
             }
             catch (DbException ex)
             {
                 // The enterprise-normal path: a least-privileged connection cannot run ALTER
                 // DATABASE, and that permission error is the expected outcome, not a defect — it's
                 // surfaced intact rather than swallowed, and Copy exists for exactly this case.
-                results.Add(new ApplyStepResult(step.Title, false, DriverFailures.Describe(ex), Stopwatch.GetElapsedTime(started).TotalMilliseconds));
+                results.Add(new ApplyStepResult(step.Step.Description, false, DriverFailures.Describe(ex), Stopwatch.GetElapsedTime(started).TotalMilliseconds));
                 break;
             }
         }
@@ -342,7 +343,7 @@ public class MappingProvisioner(
         string replicationName, IReadOnlyList<string> stepIds, CancellationToken cancellationToken, Action<IReadOnlyList<string>>? approve = null)
     {
         var plan = await GetReplicationPlanAsync(replicationName, cancellationToken);
-        approve?.Invoke([.. SelectedSteps(plan, stepIds).Select(s => s.CommandText)]);
+        approve?.Invoke([.. SelectedSteps(plan, stepIds).Select(s => s.Step.Text)]);
         var selected = new HashSet<string>(stepIds);
         var matched = new HashSet<string>();
         var results = new List<ReplicationProvisioningStepResult>();
@@ -377,7 +378,7 @@ public class MappingProvisioner(
                 if (stopped)
                 {
                     results.Add(new ReplicationProvisioningStepResult(
-                        step.Id, step.Title, ProvisioningStepOutcome.NotAttempted, null, null, 0));
+                        step.Id, step.Step.Description, ProvisioningStepOutcome.NotAttempted, null, null, 0));
                     continue;
                 }
 
@@ -390,16 +391,16 @@ public class MappingProvisioner(
                 try
                 {
                     using var cmd = connection!.CreateTimedCommand();
-                    cmd.CommandText = step.CommandText;
+                    cmd.CommandText = step.Step.Text;
                     await cmd.ExecuteNonQueryAsync(cancellationToken);
                     results.Add(new ReplicationProvisioningStepResult(
-                        step.Id, step.Title, ProvisioningStepOutcome.Applied, null, warning,
+                        step.Id, step.Step.Description, ProvisioningStepOutcome.Applied, null, warning,
                         Stopwatch.GetElapsedTime(started).TotalMilliseconds));
                 }
                 catch (DbException ex)
                 {
                     results.Add(new ReplicationProvisioningStepResult(
-                        step.Id, step.Title, ProvisioningStepOutcome.Failed, DriverFailures.Describe(ex), warning,
+                        step.Id, step.Step.Description, ProvisioningStepOutcome.Failed, DriverFailures.Describe(ex), warning,
                         Stopwatch.GetElapsedTime(started).TotalMilliseconds));
                     stopped = true;
                 }
@@ -486,13 +487,10 @@ public class MappingProvisioner(
     private sealed class ReplicationPlanBuilder
     {
         private sealed class StepAccumulator(
-            string id, string title, string commandText, string? rationale, ProvisioningStepScope scope,
-            ProvisioningEndpointSide side)
+            string id, StructureStep step, ProvisioningStepScope scope, ProvisioningEndpointSide side)
         {
             public string Id { get; } = id;
-            public string Title { get; } = title;
-            public string CommandText { get; } = commandText;
-            public string? Rationale { get; } = rationale;
+            public StructureStep Step { get; } = step;
             public ProvisioningStepScope Scope { get; } = scope;
             public ProvisioningEndpointSide Side { get; } = side;
             public bool Automatic { get; set; }
@@ -528,10 +526,10 @@ public class MappingProvisioner(
 
             foreach (var step in plan.Steps)
             {
-                var id = ProvisioningStepId.Compute(connectionName, database, step.Scope, step.CommandText);
+                var id = ProvisioningStepId.Compute(connectionName, database, step.Scope, step.Step.Text);
                 if (!_stepsById.TryGetValue(id, out var accumulator))
                 {
-                    accumulator = new StepAccumulator(id, step.Title, step.CommandText, step.Rationale, step.Scope, side);
+                    accumulator = new StepAccumulator(id, step.Step, step.Scope, side);
                     _stepsById[id] = accumulator;
 
                     var key = (connectionName, database, side);
@@ -561,7 +559,7 @@ public class MappingProvisioner(
                 var steps = _groups[key]
                     .OrderBy(s => s.Scope == ProvisioningStepScope.Database ? 0 : 1)
                     .Select(s => new ReplicationProvisioningStep(
-                        s.Id, s.Title, s.CommandText, s.Rationale, s.Scope, s.Side, s.Automatic,
+                        s.Id, s.Step, s.Scope, s.Side, s.Automatic,
                         s.ContributingMappings))
                     .ToList();
                 return new ReplicationProvisioningGroup(connectionName, database, side, steps);
@@ -878,6 +876,8 @@ public static class ProvisioningStepId
     }
 }
 
+/// <param name="Step">What the statement does, in the suite's shape: the object, a description, the statement, its risk and the
+/// reasons (<see cref="ProvisioningStep"/>).</param>
 /// <param name="ContributingMappings">Every table mapping whose plan produced this exact statement
 /// against this exact endpoint — a database-scope step commonly names several; a table-scope one
 /// commonly names one.</param>
@@ -888,9 +888,7 @@ public static class ProvisioningStepId
 /// half-configured database to whoever runs it by hand.</param>
 public sealed record ReplicationProvisioningStep(
     string Id,
-    string Title,
-    string CommandText,
-    string? Rationale,
+    StructureStep Step,
     ProvisioningStepScope Scope,
     ProvisioningEndpointSide Side,
     bool Automatic,

@@ -88,6 +88,37 @@ public sealed class ConsoleJoinsTests : IDisposable
     }
 
     [Fact]
+    public async Task Setup_names_the_console_s_machine_as_the_one_zone_s_vault_node_when_its_host_asks_and_the_policy_names_none()
+    {
+        _ = ConsoleHost.Certificate(directory);
+        var path = Path.Combine(ConsoleSettings.VolumeOf(directory), DbDataKit.Trust.TrustPolicy.FileName);
+        Assert.Null(DbDataKit.Trust.TrustPolicy.ReadFile(path).VaultNodeOn("console-1.example.com"));
+
+        // the host of the console's machine makes its own token with --vault-node: the policy then names that machine for zone main
+        var made = await Run("setup", "invite", "host", "--machine", "console-1.example.com", "--vault-node", "--url", "https://console.example.com:7800");
+        Assert.Equal(CliExit.Ok, made.Exit);
+        Assert.Equal(true, made.Data["vault_node"]);
+        Assert.Contains("names console-1.example.com as the machine of the OpenBao node of zone 'main'", made.Out);
+        var policy = DbDataKit.Trust.TrustPolicy.ReadFile(path);
+        Assert.Equal(DbDataKit.Trust.TrustPolicy.DefaultZone, policy.VaultNodeOn("console-1.example.com")?.Zone.Name);
+
+        // a policy that names its nodes already is left as it is
+        var again = await Run("setup", "invite", "host", "--machine", "console-2.example.com", "--vault-node", "--url", "https://console.example.com:7800");
+        Assert.Equal(false, again.Data["vault_node"]);
+        Assert.Contains("names the vault nodes of zone 'main' already: console-1.example.com", again.Out);
+        Assert.Null(DbDataKit.Trust.TrustPolicy.ReadFile(path).VaultNodeOn("console-2.example.com"));
+
+        // a policy with zones names each zone's nodes itself
+        await File.WriteAllTextAsync(path, "schema: trust-policy/1\nzones:\n  - name: work\n    vault: {nodes: [{machine: runner-1.example.com}]}\n", TestContext.Current.CancellationToken);
+        var zoned = await Run("setup", "invite", "host", "--machine", "console-1.example.com", "--vault-node", "--url", "https://console.example.com:7800");
+        Assert.Contains("names zones, and each names the machines of its own vault nodes", zoned.Out);
+        Assert.Null(DbDataKit.Trust.TrustPolicy.ReadFile(path).VaultNodeOn("console-1.example.com"));
+
+        // only a machine's token names a vault node
+        Assert.Equal(CliExit.Usage, (await Run("setup", "invite", "runner", "--vault-node")).Exit);
+    }
+
+    [Fact]
     public async Task A_command_whose_secret_key_it_may_not_open_ends_with_the_refusal_and_exit_code_1()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix modes");

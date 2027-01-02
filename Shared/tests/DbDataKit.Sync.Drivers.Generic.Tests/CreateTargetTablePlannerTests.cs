@@ -1,3 +1,4 @@
+using DbDataKit.Schema.Planning;
 using DbDataKit.Dialect;
 using DbDataKit.Sync.Core.Config;
 using DbDataKit.Sync.Drivers.Abstractions;
@@ -40,9 +41,10 @@ public sealed class CreateTargetTablePlannerTests
 
         Assert.Equal(ProvisioningState.Missing, plan.State);
         var step = Assert.Single(plan.Steps);
-        Assert.Contains("CREATE TABLE", step.CommandText);
-        Assert.Contains("[Id]", step.CommandText);
-        Assert.Contains("PRIMARY KEY ([Id])", step.CommandText);
+        Assert.Contains("CREATE TABLE", step.Step.Text);
+        Assert.Contains("[Id]", step.Step.Text);
+        Assert.Contains("PRIMARY KEY ([Id])", step.Step.Text);
+        Assert.Equal(RiskClass.Safe, step.Step.Risk);
         Assert.Empty(plan.Warnings);
     }
 
