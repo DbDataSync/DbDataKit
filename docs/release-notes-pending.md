@@ -2766,3 +2766,7 @@ Each item below used to get a message of its own naming what replaced it. It now
 ## A Build project reads a source behind the ODBC proxy
 
 - **New: a Build project's connection file takes an `odbc_proxy` section** (`engine: odbc`, `access: readonly`, no address or login). In a Runner task the Runner opens it and the task reads its rows and its catalog (tables, columns, primary keys) through it, with parameters written `@name`; outside a Runner task opening it fails naming the connection. Before, Build refused such a file. What to do: nothing.
+
+## A server's role ceiling is in the signed policy, not its certificate
+
+- **Changed: a trusted suite peer's certificate carries exactly one URI, its name, and a server's role ceiling is listed by the signer in the signed policy (`published-policy/1`, `signer-records/1`, both changed in place), under `ceilings`, by the server's name.** The signer writes it from the join token it recorded and keeps it through each renewal; `ceilings` in `trust-policy.yaml` fails naming the line, so the console cannot raise a ceiling. A certificate of an earlier release carries the ceiling as a second URI (`dbdatakit-ceiling:...`) and is refused by every peer. What to do: forget each server and machine on the console and join it again with a new join token; to change a server's ceiling later, join it again with a token that names the roles you want.

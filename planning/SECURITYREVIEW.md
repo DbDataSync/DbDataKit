@@ -28,7 +28,7 @@ BACKUPRESTORE, OPENBAO and TRUST. Items already found that the review must cover
   passes it.
 - The zone's rules (`docs/vaults.md`, "The zone's rules"): the host writes an ACL policy and a certificate role for each group a `read_secrets`
   rule names, from the zone's signed part, and removes the `dbdatakit-read-` ones the policy no longer names. Its check of a secret's path before
-  the path goes into a policy's text, and a role's `allowed_uri_sans` glob (`dbdatakit:runner:eu:*`), decide who reads what.
+  the path goes into a policy's text, and a role's `allowed_uri_sans` glob (`spiffe://suite.example.com/runner/eu/*`), decide who reads what.
 - Revocation at OpenBao: the reconciler writes the policy's revocation list to `auth/cert/crls/dbdatakit` at each pass, signed with a
   throwaway key because OpenBao reads only the serials (`docs/vaults.md`). A revoked reconciler cannot write the list itself; another machine's
   reconciler does, and in a zone of one node a revoked reconciler signs in until its certificate ends. The list is checked only at sign-in, so a

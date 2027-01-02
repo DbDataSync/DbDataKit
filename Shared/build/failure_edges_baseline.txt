@@ -648,7 +648,7 @@ Shared/src/DbDataKit.Tracking.Build/BuildRunsProjection.cs: 1
 Shared/src/DbDataKit.Transfer.Conformance/ConformanceRunner.cs: 2
 Shared/src/DbDataKit.Transfer/Gate/AdoWriteExecutor.cs: 1
 Shared/src/DbDataKit.Transfer/Gate/WriteGate.cs: 2
-Shared/src/DbDataKit.Trust/SuiteAuthority.cs: 5
+Shared/src/DbDataKit.Trust/SuiteAuthority.cs: 4
 Shared/src/DbDataKit.Trust/SuiteName.cs: 1
 Shared/src/DbDataKit.Trust/SuiteTrustFolder.cs: 7
 Shared/src/DbDataKit.Trust/TrustCalls.cs: 3

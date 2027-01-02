@@ -98,7 +98,6 @@ public sealed class SuiteSignerTests : IDisposable
         var issued = await _client.JoinAsync(join, Runner(), Ct);
         using var certificate = X509CertificateLoader.LoadCertificate(Convert.FromBase64String(issued.Certificate));
         Assert.Equal(Runner(), SuiteCertificates.NameOf(certificate));
-        Assert.Equal(["admin"], SuiteCertificates.CeilingOf(certificate));
 
         Assert.Contains("was spent", await RefusedAsync(() => _client.JoinAsync(join, Runner(), Ct)));
         Assert.Contains("recorded a token with this verifier before",
@@ -146,6 +145,57 @@ public sealed class SuiteSignerTests : IDisposable
         // a token for a product the suite does not join, or for longer than a day, is not recorded
         Assert.Contains("not a server", await RefusedAsync(() => _client.RecordTokenAsync(new SuiteToken(Base64Url.Encode(new byte[32]), "mailer", null, [], _clock.GetUtcNow().AddMinutes(5)), Ct)));
         Assert.Contains("at most 24 hours", await RefusedAsync(() => _client.RecordTokenAsync(new SuiteToken(Base64Url.Encode(new byte[32]), "runner", null, [], _clock.GetUtcNow().AddDays(2)), Ct)));
+    }
+
+    // the ceiling the policy part of the runner group "default" lists for name, as a peer of that group reads it
+    private async Task<IReadOnlyList<string>> CeilingInPartAsync(SuiteName name, string? text = null)
+    {
+        var key = PolicyParts.KeyOf(name)!;
+        var signed = await _client.PublishAsync(text, null, Ct, parts: [key]);
+        using var authority = await _client.AuthorityAsync(Ct);
+        var part = PublishedPolicy.Verify(signed.Parts[key], authority.Root, "the test", _clock.GetUtcNow());
+        // the whole policy, which only the console holds, lists it too
+        Assert.Equal(part.CeilingOf(name), PublishedPolicy.Verify(signed.Text, authority.Root, "the test", _clock.GetUtcNow()).CeilingOf(name));
+        return part.CeilingOf(name);
+    }
+
+    [Fact]
+    public async Task A_peer_s_ceiling_is_the_signer_s_from_the_join_token_listed_in_the_policy_by_name_and_never_in_the_certificate()
+    {
+        var (join, key) = await JoinAsync(await RecordAsync(ceiling: ["operator", "viewer"]));
+        var issued = await _client.JoinAsync(join, Runner(), Ct);
+        using var certificate = X509CertificateLoader.LoadCertificate(Convert.FromBase64String(issued.Certificate));
+        // the certificate carries one URI, its name
+        Assert.Equal(Runner(), SuiteCertificates.NameOf(certificate));
+        Assert.DoesNotContain("dbdatakit-ceiling", System.Text.Encoding.ASCII.GetString(certificate.RawData), StringComparison.Ordinal);
+        Assert.Equal(["operator", "viewer"], await CeilingInPartAsync(Runner()));
+
+        // the console's policy text cannot set or raise a ceiling
+        var refused = await RefusedAsync(() => _client.PublishAsync($"schema: trust-policy/1\nceilings:\n  {Runner()}: [admin]\n", null, Ct));
+        Assert.Contains("line 2: the key 'ceilings' is not the policy's to set", refused);
+        Assert.Equal(["operator", "viewer"], await CeilingInPartAsync(Runner()));
+
+        // a renewed certificate has its ceiling at once, in the next part
+        var request = Convert.ToBase64String(SuiteCredential.Request(SuiteCredential.NewKey()));
+        var renewed = await _client.RenewAsync(certificate, request, Prove(key, certificate, ProofCalls.Renew, request), Ct);
+        using var next = X509CertificateLoader.LoadCertificate(Convert.FromBase64String(renewed.Certificate));
+        Assert.Equal(Runner(), SuiteCertificates.NameOf(next));
+        Assert.Equal(["operator", "viewer"], await CeilingInPartAsync(Runner()));
+
+        // a new join of the name replaces it
+        _clock.Advance(TimeSpan.FromSeconds(1));
+        var (again, _) = await JoinAsync(await RecordAsync(ceiling: ["viewer"]));
+        await _client.JoinAsync(again, Runner(), Ct);
+        Assert.Equal(["viewer"], await CeilingInPartAsync(Runner()));
+
+        // another group's part lists no ceiling of this runner, and a revoked peer has none
+        var other = await _client.PublishAsync(null, null, Ct, parts: ["runner/eu"]);
+        Assert.DoesNotContain("viewer", other.Parts["runner/eu"], StringComparison.Ordinal);
+        await _client.RevokeAsync("runner-1", Ct);
+        Assert.Empty(await CeilingInPartAsync(Runner()));
+
+        // a token whose ceiling is not role names is not recorded
+        Assert.Contains("not a role name", await RefusedAsync(() => _client.RecordTokenAsync(new SuiteToken(Base64Url.Encode(new byte[32]), "runner", null, ["ad min"], _clock.GetUtcNow().AddMinutes(5)), Ct)));
     }
 
     [Fact]
