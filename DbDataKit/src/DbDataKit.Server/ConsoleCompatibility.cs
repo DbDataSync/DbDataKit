@@ -60,6 +60,25 @@ public sealed class ConsoleCompatibility(ConsoleGroupLinks links, ConsolePromoti
         };
     }
 
+    /// <summary>
+    /// The body of a Gateway call that changes a model it serves, with <c>confirm_compatibility</c> when the console action making it was confirmed (a deploy or a promotion), so the Gateway lets it run and records the confirmation.
+    /// Null for any other call, or when nothing was confirmed.
+    /// </summary>
+    public static string? ConfirmedGatewayBody(string path, string? body)
+    {
+        if (!Confirmed.Value || !GatewayModelPaths.Any(p => path.StartsWith(p, StringComparison.Ordinal))) return null;
+        try
+        {
+            if (JsonNode.Parse(string.IsNullOrWhiteSpace(body) ? "{}" : body) is not JsonObject json) return null;
+            json["confirm_compatibility"] = true;
+            return json.ToJsonString();
+        }
+        catch (JsonException) { return null; } // recovery: a body that is not JSON goes on to the Gateway, which refuses it in its own words
+    }
+
+    private static readonly string[] GatewayModelPaths =
+        ["api/v1/semantic-models/", "api/v1/entity-models/", "api/v1/definitions/" + DefinitionKindNames.SemanticModel + "/", "api/v1/definitions/" + DefinitionKindNames.EntityModel + "/"];
+
     /// <summary>The check of the move <paramref name="method"/> <paramref name="path"/> with <paramref name="body"/> on <paramref name="runner"/>, made as <paramref name="person"/>; the body unchanged when the Runner's group is linked with no Gateway group.</summary>
     public async Task<RelayGuard> GuardAsync(RegisteredInstance runner, RelayPerson person, string method, string path, string? body, CancellationToken ct)
     {

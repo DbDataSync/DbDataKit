@@ -59,8 +59,14 @@ public sealed partial class ViewsApi
     }
 
     /// <summary>The document checked as a publish would check it and built for this caller to resolve, or null with the refusal (as an answer).</summary>
-    private PublishedView? Build(string kind, string owner, string name, string text, int version, out string? refusal, out IReadOnlyList<ConfigDiagnostic> diagnostics) =>
-        published.Draft(kind, Target(owner, name), text, out refusal, out diagnostics, version);
+    private PublishedView? Build(string kind, string owner, string name, string text, int version, out string? refusal, out IReadOnlyList<ConfigDiagnostic> diagnostics)
+    {
+        var view = published.Draft(kind, Target(owner, name), text, out refusal, out diagnostics, version);
+        // a member a model no longer has is said by its model and name, whatever the checks say of the widget that used it
+        if (published.GoneMembers(kind, name, text) is not { } gone) return view;
+        refusal = gone;
+        return null;
+    }
 
     private static string V(int version) => version.ToString(CultureInfo.InvariantCulture);
 
