@@ -161,7 +161,7 @@ public sealed class ConsoleHostsTests : IAsyncLifetime
 
         // its vault node's certificate: refused while the policy places no node on the machine, issued once a zone names it
         var keeper = new DbDataKit.Trust.SuiteTrustKeeper(host, () => console);
-        var node = DbDataKit.Trust.SuiteName.Of(DbDataKit.Trust.LocalSuiteIssuer.TestDomain, DbDataKit.Trust.SuiteKinds.Vault, "work", "vault-1.example.com");
+        var node = DbDataKit.Trust.SuiteName.Of(keeper.Folder.TrustDomain()!, DbDataKit.Trust.SuiteKinds.Vault, "work", "vault-1.example.com");
         using (var key = DbDataKit.Trust.SuiteCredential.NewKey())
         {
             var unplaced = await Assert.ThrowsAsync<DbDataKit.Trust.SuiteTrustException>(() => keeper.VaultCertificateAsync(key, node, ct));
@@ -200,7 +200,7 @@ public sealed class ConsoleHostsTests : IAsyncLifetime
         Assert.Equal(new DbDataKit.Trust.VaultAuditSettings(90, "tls://logs.example.com:6514"), await keeper.VaultAuditSettingsAsync(ct));
 
         // the zone's reconciler on the same machine: its certificate, with which the host fetches the zone's part of the policy and no other
-        var reconcilerName = DbDataKit.Trust.SuiteName.Of(DbDataKit.Trust.LocalSuiteIssuer.TestDomain, DbDataKit.Trust.SuiteKinds.Reconciler, "work", "vault-1.example.com");
+        var reconcilerName = DbDataKit.Trust.SuiteName.Of(keeper.Folder.TrustDomain()!, DbDataKit.Trust.SuiteKinds.Reconciler, "work", "vault-1.example.com");
         var reconcilerKey = DbDataKit.Trust.SuiteCredential.NewKey();
         using (var chain = await keeper.VaultCertificateAsync(reconcilerKey, reconcilerName, ct))
         using (var reconciler = new DbDataKit.Trust.SuiteCredential(reconcilerKey, chain.Certificate, chain.Issuing, chain.Root))

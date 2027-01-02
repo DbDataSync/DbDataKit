@@ -140,7 +140,7 @@ public static class TestJoins
         await IssueAsync(console, folder, url.IdnHost, id, kind, group, closed);
         // a Gateway, a Runner and a Workspace join as their kind's name
         var registered = console.Services.GetRequiredService<DbDataKit.Web.Trust.InstanceRegistry>().Add(
-            new DbDataKit.Web.Trust.JoinedServer(id, name ?? id, product ?? kind, url, "", [], closed, group, "test", "test", DateTimeOffset.UtcNow) { Listeners = listeners, TrustDomain = DbDataKit.Trust.LocalSuiteIssuer.TestDomain });
+            new DbDataKit.Web.Trust.JoinedServer(id, name ?? id, product ?? kind, url, "", [], closed, group, "test", "test", DateTimeOffset.UtcNow) { Listeners = listeners, TrustDomain = console.Services.GetRequiredService<ConsoleSuiteTrust>().TrustDomain });
         await PublishToAsync(console, folder);
         return registered;
     }
@@ -173,7 +173,7 @@ public static class TestJoins
             new string('a', 64), System.Buffers.Text.Base64Url.EncodeToString(new byte[32]), CertificateRequest: request);
         var proof = DbDataKit.Web.Trust.JoinTokens.KeyFor(minted.Token)!.Sign(DbDataKit.Web.Trust.JoinProof.Request(trust.RootFingerprint, join));
         join = join with { Proof = System.Buffers.Text.Base64Url.EncodeToString(proof) };
-        return await trust.IssueAsync(new DbDataKit.Trust.SuiteJoinClaim(DbDataKit.Trust.SuiteName.Of(DbDataKit.Trust.LocalSuiteIssuer.TestDomain, kind, group ?? DbDataKit.Trust.SuiteKinds.DefaultGroup(kind), id), [host],
+        return await trust.IssueAsync(new DbDataKit.Trust.SuiteJoinClaim(DbDataKit.Trust.SuiteName.Of(trust.TrustDomain, kind, DbDataKit.Trust.SuiteKinds.NameGroup(kind, group), id), [host],
             DbDataKit.Web.Trust.ServerRoles.Names(closed), Convert.FromBase64String(request), DbDataKit.Trust.SuiteJoinClaim.ServerJoin,
             System.Text.Json.JsonSerializer.Serialize(join, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))), ct);
     }

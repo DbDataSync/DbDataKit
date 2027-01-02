@@ -15,8 +15,11 @@ public sealed record SuiteExpectation(IReadOnlyList<string> Kinds, IReadOnlyList
 {
     public static SuiteExpectation Of(params string[] kinds) => new(kinds);
 
-    /// <summary>Exactly one kind and one group (the empty group for a peer that has none, such as the console or a host): what an outbound call names.</summary>
-    public static SuiteExpectation Exactly(string kind, string? group) => new([kind], [group ?? ""]);
+    /// <summary>
+    /// Exactly one kind and the group its name carries (<see cref="SuiteKinds.NameGroup"/>): what an outbound call names. A kind named without a group (the
+    /// console, a host, a Workspace) takes the empty group whatever group is given; a grouped kind given none takes its default group.
+    /// </summary>
+    public static SuiteExpectation Exactly(string kind, string? group) => new([kind], [SuiteKinds.NameGroup(kind, group) ?? ""]);
 
     /// <summary>Exactly one peer: its kind, its group and its instance, for a call to a server named by the console's list of joined servers.</summary>
     public static SuiteExpectation Exactly(SuiteName peer)
