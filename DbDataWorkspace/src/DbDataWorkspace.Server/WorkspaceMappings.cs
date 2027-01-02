@@ -20,6 +20,6 @@ internal sealed class WorkspaceMappings(string workspaceRoot) : IReplicationMapp
             return ReplicationLookup.Missing($"The column `{untyped.Name}` of the table the mapping `{project}/{replication}/{mapping}` writes has no type a model can declare: {untyped.Type.Reason}.");
         var columns = typed.Select(c => new ColumnDefinition(c.Name, c.Type.LogicalType!, c.Nullable)).ToList();
         return ReplicationLookup.Found(new ReplicationMapping($"{project}/{replication}/{mapping}", target.Project, target.Package, target.Replication, target.Mapping, target.Slots,
-            target.Schema, target.Table, columns, target.Key));
+            target.Schema, target.Table, columns, target.Key, target.Continuous));
     }
 }
