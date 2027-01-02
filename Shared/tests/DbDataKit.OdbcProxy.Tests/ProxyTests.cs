@@ -137,11 +137,12 @@ public sealed class ProxyTests(ProxyFixture fixture) : IClassFixture<ProxyFixtur
     }
 
     [Fact]
-    public async Task The_console_reads_no_source_since_the_policy_lists_it_for_none()
+    public async Task The_console_reads_no_source_since_only_a_server_reads_one()
     {
         await using var connection = await Rig.ConnectAsync("sales", by: Rig.Console);
         var refused = await Assert.ThrowsAsync<ConnectionApiException>(() => connection.QueryAsync(new DatabaseCommand("SELECT id FROM orders"), cancellationToken: Token));
         Assert.Equal(OdbcProxyRules.NotAllowed, refused.Failure.Code);
+        Assert.Contains("a console reads no source", refused.Message, StringComparison.Ordinal);
     }
 
     [Fact]

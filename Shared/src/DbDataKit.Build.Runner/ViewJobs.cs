@@ -59,7 +59,7 @@ public abstract class ViewJob<TInput> : RunnerJob<TInput, NoProgress, NoSlots>
 
         var call = BuildViews.Call(View, inputs, project);
         Status($"{View} {(inputs.TryGetValue("connection", out var c) ? c : "")}".TrimEnd());
-        var invoked = await System.Threading.Tasks.Task.Run(() => RefreshJob.Invoke(call, Environment.GetEnvironmentVariable, Run, keepMessages: !AnswersRows), ct).ConfigureAwait(false);
+        var invoked = await System.Threading.Tasks.Task.Run(() => RefreshJob.Invoke(call, Environment.GetEnvironmentVariable, Run, keepMessages: !AnswersRows, slots: Slots), ct).ConfigureAwait(false);
         var (exit, document) = (invoked.Exit, invoked.Document);
         using var _ = document;
         JsonObject recorded;

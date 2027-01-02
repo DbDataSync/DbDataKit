@@ -35,7 +35,7 @@ public sealed class PreflightJob : RunnerJob<PreflightInput, NoProgress, NoSlots
         {
             Status($"{Preflight.TaskName} {connection}");
             var call = BuildViews.Call(BuildViews.Status, new Dictionary<string, string> { ["connection"] = connection }, project);
-            var (exit, document, failure) = await System.Threading.Tasks.Task.Run(() => RefreshJob.Invoke(call, Environment.GetEnvironmentVariable, Run), ct).ConfigureAwait(false);
+            var (exit, document, failure) = await System.Threading.Tasks.Task.Run(() => RefreshJob.Invoke(call, Environment.GetEnvironmentVariable, Run, slots: Slots), ct).ConfigureAwait(false);
             using var _ = document;
             // a command that failed names the detail the run kept, so an administrator reads the database's own message beside the finding
             var findings = BuildPreflight.Findings(connection, exit, document).Select(f => failure is not null && f.Severity == Preflight.Error && f.Failure is null ? f with { Failure = failure } : f);

@@ -27,8 +27,10 @@ public static partial class Failures
         return code is not null && NumberCode.Match(code) is { Success: true } match && !(ex is TimeoutException) ? $" (error {match.Groups["number"].Value})" : "";
     }
 
-    /// <summary>The failure in words that quote nothing: the missing prerequisite when that is it, a Flight SQL failure named by its kind, else the type and the error number.</summary>
-    public static string Describe(Exception ex) => OdbcPrerequisite.Describe(ex) ?? FlightSqlFailure.Describe(ex) ?? $"{ex.GetType().Name}{Number(ex)}";
+    /// <summary>The failure in words that quote nothing: a failure of the connection API in its own words, the missing prerequisite when that is it, a Flight SQL failure named by its kind, else the type and the error number.</summary>
+    public static string Describe(Exception ex) =>
+        // a failure of the connection API is already worded without values (the Runner's and the ODBC proxy's words, with the id of the detail they kept)
+        ex is DbDataKit.Connections.Api.ConnectionApiException api ? api.Message.TrimEnd('.') : OdbcPrerequisite.Describe(ex) ?? FlightSqlFailure.Describe(ex) ?? $"{ex.GetType().Name}{Number(ex)}";
 
     /// <summary>Build's own catalog exception (the ODBC driver said a catalog function failed): only the SQLSTATE is the code.</summary>
     private sealed class CatalogFailureMapper : IFailureMapper

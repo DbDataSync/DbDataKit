@@ -1,6 +1,7 @@
 using ServerFacts = DbDataKit.Metadata.ServerFacts;
 using System.Data;
 using System.Data.Common;
+using DbDataKit.Connections.Api.Database;
 using System.Globalization;
 using DbDataKit.Build.Core;
 using DbDataKit.Build.Models;
@@ -34,6 +35,12 @@ public sealed class ReadSession : IAsyncDisposable
 
     /// <summary>The metadata calls of a source that has a catalog apart from SQL (a Flight SQL server, an ODBC driver's catalog functions); null for the others.</summary>
     internal IMetadataCatalog? Metadata => source as IMetadataCatalog;
+
+    /// <summary>The tables of this source are read with its own catalog calls, not with `information_schema`: a dialect that says `catalog: odbc`, and any source behind the ODBC proxy. `catalog: none` reads neither.</summary>
+    public bool CatalogFromSource => Dialect.Catalog == Models.CatalogStyle.Odbc || (source is ProxyRowSource && Dialect.Catalog != Models.CatalogStyle.None);
+
+    /// <summary>This session reads through the connection a Runner opened to the ODBC proxy.</summary>
+    internal bool ThroughProxy => source is ProxyRowSource;
 
     /// <summary>The engine of the connection this session reads (sqlserver, fabric, postgres, duckdb): what the catalog and tracking queries are written for.</summary>
     public string Engine { get; }
@@ -370,6 +377,56 @@ internal sealed class OdbcRowSource(System.Data.Odbc.OdbcConnection connection, 
         System.Data.Odbc.OdbcType.UniqueIdentifier => "uuid",
         _ => "",
     };
+}
+
+/// <summary>
+/// The connection a Runner opened for a source behind the ODBC proxy as a row source. Queries go through the database connection API with parameters by name, and the catalog is the proxy's: its tables, columns and
+/// primary keys. It has no foreign keys or indexes to give. A statement's shape is asked with a read bounded to no rows.
+/// </summary>
+internal sealed class ProxyRowSource(DatabaseApiDbConnection connection, DialectProfile dialect) : AdoRowSource(connection, ParameterStyle.NamedAt), IRowSource, IMetadataCatalog
+{
+    private static readonly string[] OwnSchemas = ["information_schema", "pg_catalog", "sys"];
+
+    public string? ServerDescription => "read through the ODBC proxy";
+
+    private async Task<List<DatabaseCatalogEntry>> EntriesAsync(string? schema, string? table, CancellationToken ct)
+    {
+        var found = new List<DatabaseCatalogEntry>();
+        await foreach (var entry in connection.Inner.ReadCatalogAsync(new DatabaseCatalogRequest(schema, table), ct).ConfigureAwait(false))
+            if ((schema is null || string.Equals(entry.Schema, schema, StringComparison.Ordinal)) && (table is null || string.Equals(entry.Name, table, StringComparison.Ordinal))) found.Add(entry);
+        return found;
+    }
+
+    public async Task<IReadOnlyList<string>?> SchemasAsync(CancellationToken ct) =>
+        (await EntriesAsync(null, null, ct)).Select(e => e.Schema).OfType<string>().Where(s => s.Length > 0 && !OwnSchemas.Contains(s, StringComparer.OrdinalIgnoreCase))
+            .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
+
+    public async Task<IReadOnlyList<MetadataTable>?> TablesAsync(string schema, string? table, CancellationToken ct) =>
+        (await EntriesAsync(schema, table, ct)).OrderBy(e => e.Name, StringComparer.Ordinal)
+            .Select(e => new MetadataTable(schema, e.Name, e.Kind == DatabaseObjectKind.View, ArrowBinding.Columns(e.Columns))).ToList();
+
+    public async Task<IReadOnlyDictionary<string, IReadOnlyList<string>>?> PrimaryKeysAsync(string schema, CancellationToken ct) =>
+        (await EntriesAsync(schema, null, ct)).Where(e => e.PrimaryKey.Count > 0).ToDictionary(e => e.Name, e => e.PrimaryKey, StringComparer.Ordinal);
+
+    public Task<IReadOnlyDictionary<string, IReadOnlyList<MetadataForeignKey>>?> ForeignKeysAsync(string schema, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyDictionary<string, IReadOnlyList<MetadataForeignKey>>?>(null);
+
+    public override async Task<IReadOnlyList<ColumnShape>?> DescribeAsync(string sql, IReadOnlyList<GateParameter> parameters, CancellationToken ct)
+    {
+        await using var cmd = connection.CreateCommand();
+        cmd.CommandText = dialect.Bounded(sql, 0);
+        Bind(cmd, parameters);
+        try
+        {
+            await using var result = await connection.Inner.QueryAsync(((DatabaseApiDbCommand)cmd).ToDatabaseCommand(), cancellationToken: ct);
+            return ArrowBinding.Columns(result.Schema);
+        }
+        catch (DbDataKit.Connections.Api.ConnectionApiException)
+        {
+            // recovery: a source that cannot say the shape leaves the statement unchecked, and the caller says so
+            return null;
+        }
+    }
 }
 
 internal sealed class AdoRowReader(DbCommand command, DbDataReader reader, DbTransaction? transaction) : IRowReader
