@@ -172,10 +172,10 @@ public class MappingRunsTests
         {
             asked.Add(mapping);
             order.Add("start mapping");
-            // together, the run ends only once the load that reads nothing of it has started beside it; one at a time, it takes a moment, so a reader that did not wait for it would start inside it
+            // together, the run ends only once the load that reads nothing of it has started beside it, so the readers would start inside it if they did not wait for it
             if (parallel > 1)
                 for (var until = DateTime.UtcNow.AddSeconds(30); !order.Has("start marts.other") && DateTime.UtcNow < until;) await Task.Delay(5, ct);
-            else await Task.Delay(50, ct);
+            else await Task.Yield();
             order.Add("end mapping");
             return new MappingRunEnd(true, "run 1 of erp-sync/dev/erp ended succeeded");
         }, parallel, order: order);
