@@ -236,6 +236,28 @@ public sealed class ConsoleAgentsTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_person_who_can_no_longer_sign_in_when_their_step_is_approved_runs_nothing()
+    {
+        var user = TestPeople.Create(app.Services, "Ben", ConsoleRole.Admin);
+        var session = TestPeople.Session(app.Services, user);
+        models.Client = new ScriptedChatClient(ScriptStep.Call("thing_show", new { args = new[] { "widget" } }), ScriptStep.Say("done"));
+        var (_, conversation) = await Call(HttpMethod.Post, "/api/agents/conversations", session, new StartConversationBody("helper"));
+        var id = (string)conversation!["id"]!;
+        await Call(HttpMethod.Post, $"/api/agents/conversations/{id}/messages", session, new SendMessageBody("look"));
+        JsonNode? pending = null;
+        for (var i = 0; i < 100 && pending is null; i++) { pending = (await Get("/api/agents/approvals", session)).Body!.AsArray().FirstOrDefault(); if (pending is null) await Task.Delay(50); }
+
+        app.Services.GetRequiredService<IUserAccounts>().SetEnabled(user.Id, false);   // switched off while the step waits
+        var agents = app.Services.GetRequiredService<ConsoleAgents>();
+        Assert.True(agents.Answer(Guid.Parse((string)pending!["id"]!), true, user.Id, null, anyPerson: false));   // their session is gone, so the answer is given without one
+        await agents.WhenIdle(id);
+
+        var kinds = (await Get($"/api/agents/conversations/{id}", admin)).Body!["audit"]!.AsArray().Select(a => (string)a!["kind"]!).ToList();
+        Assert.Contains("approval-approved", kinds);
+        Assert.DoesNotContain("tool-called", kinds);
+    }
+
+    [Fact]
     public async Task A_denied_step_does_not_run_and_the_agent_says_so()
     {
         models.Client = new ScriptedChatClient(ScriptStep.Call("thing_show", new { args = new[] { "widget" } }), ScriptStep.Say("I could not look."));
