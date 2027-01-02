@@ -54,7 +54,7 @@ public sealed record VaultAuditSettings(int Days = VaultAuditSettings.DefaultDay
 
 /// <summary>One request the audit log records, as the log's search answers it.</summary>
 /// <param name="Time">When the server answered it, as the log writes it.</param>
-/// <param name="Name">The suite name of the certificate the caller signed in with (<c>dbdatakit:runner:eu:rn1</c>), empty for a caller that
+/// <param name="Name">The suite name of the certificate the caller signed in with (<c>spiffe://suite.example.com/runner/eu/rn1</c>), empty for a caller that
 /// signed in no other way or not at all.</param>
 /// <param name="CommonName">The certificate's common name (<c>runner rn1</c>).</param>
 /// <param name="Role">The role of the certificate sign-in that took it.</param>

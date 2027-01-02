@@ -182,7 +182,7 @@ public sealed class ConsoleTrustUpkeep(ConsoleSuiteTrust trust, InstanceRegistry
         {
             var peer = ConsoleSuiteTrust.PolicyPeer(instance);
             // each server is sent its own part of the policy: no rule, certificate or secret name of a zone it is not in
-            if (!SuiteKinds.All.Contains(instance.Kind) || trust.PartFor(new SuiteName(instance.Kind, instance.Group, instance.InstanceId)) is not { } policy) return;
+            if (!SuiteKinds.All.Contains(instance.Kind) || trust.PartFor(instance.Kind, instance.Group) is not { } policy) return;
             try
             {
                 var (status, body) = await relay.CallAsConsoleAsync(instance, ServerRole.Admin, HttpMethod.Post, TrustPaths.Push, new { policy }, ct);

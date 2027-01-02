@@ -15,8 +15,11 @@ public sealed record SuiteExpectation(IReadOnlyList<string> Kinds, IReadOnlyList
 {
     public static SuiteExpectation Of(params string[] kinds) => new(kinds);
 
-    /// <summary>Exactly one kind and one group (the empty group for a peer that has none, such as the console or a host): what an outbound call names.</summary>
-    public static SuiteExpectation Exactly(string kind, string? group) => new([kind], [group ?? ""]);
+    /// <summary>
+    /// Exactly one kind and the group its name carries (<see cref="SuiteKinds.NameGroup"/>): what an outbound call names. A kind named without a group (the
+    /// console, a host, a Workspace) takes the empty group whatever group is given; a grouped kind given none takes its default group.
+    /// </summary>
+    public static SuiteExpectation Exactly(string kind, string? group) => new([kind], [SuiteKinds.NameGroup(kind, group) ?? ""]);
 
     /// <summary>Exactly one peer: its kind, its group and its instance, for a call to a server named by the console's list of joined servers.</summary>
     public static SuiteExpectation Exactly(SuiteName peer)
@@ -36,7 +39,7 @@ public sealed record SuitePeerCheck(SuiteName? Peer, string? Problem)
 
 /// <summary>
 /// The one check of a peer's certificate that every listener and client of a call between peers uses: the certificate chains to the suite's root and to
-/// nothing else, is valid now, may be used for client and server, names one peer, is not on the revocation list, and is of a kind and group the caller
+/// nothing else, is valid now, may be used for client and server, names one peer of the root's trust domain, is not on the revocation list, and is of a kind and group the caller
 /// takes. A listener hands <see cref="ValidateClient"/> to Kestrel's <c>ClientCertificateValidation</c>; a client hands <see cref="ValidateServer"/> to
 /// <see cref="SslClientAuthenticationOptions.RemoteCertificateValidationCallback"/>. The host name a client asked for is not checked: the suite name is.
 /// Design: docs/suite-trust.md#every-call-between-trusted-suite-peers
@@ -57,6 +60,7 @@ public sealed class SuitePeers(X509Certificate2 root, Func<IReadOnlyCollection<X
     Func<SuiteKeyList?>? keys = null)
 {
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
+    private readonly string? _domain = SuiteCertificates.TrustDomainOf(root);
 
     /// <summary>The suite's root this check trusts.</summary>
     public X509Certificate2 Root => root;
@@ -68,7 +72,9 @@ public sealed class SuitePeers(X509Certificate2 root, Func<IReadOnlyCollection<X
         var now = _clock.GetUtcNow();
         if (Chain(peer, root, [.. issuing?.Invoke() ?? [], .. sent ?? []], now, length: 3, out var through) is { } chainProblem) return new(null, chainProblem);
         if (!SuiteCertificates.ForClientAndServer(peer)) return new(null, "its certificate is not for client and server use");
-        if (SuiteCertificates.NameOf(peer) is not { } name) return new(null, "its certificate names no peer of the suite");
+        if (SuiteCertificates.ReadName(peer, out var nameProblem) is not { } name) return new(null, nameProblem);
+        if (name.Domain != _domain)
+            return new(null, $"its certificate names {name}, of the trust domain {name.Domain}, and this suite's root is of the trust domain {_domain ?? "(none)"}");
         // the console's certificate too: a peer that holds an older list reads the newer one from the console's listener for peers, where the root's
         // signature proves it, before it calls the console (SuiteTrustKeeper)
         if (keys is not null)

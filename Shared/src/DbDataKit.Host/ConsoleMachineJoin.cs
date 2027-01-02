@@ -22,7 +22,7 @@ public static class HostMachine
 }
 
 /// <summary>
-/// The host of the console's machine joins its own console, so it holds a suite certificate of its own (<c>dbdatakit:host::&lt;id&gt;</c>) and the
+/// The host of the console's machine joins its own console, so it holds a suite certificate of its own (<c>spiffe://&lt;trust domain&gt;/host/&lt;id&gt;</c>) and the
 /// published policy, as a host that joined a console elsewhere with <c>dbdatakit join</c> does. Nobody types a command: when the host holds no
 /// certificate and the console's container runs, the host has the console make a machine's token for the machine's full host name that names no
 /// service (<c>setup invite host --machine</c>, run in the console's container as the console's account), and spends it at the console's listener

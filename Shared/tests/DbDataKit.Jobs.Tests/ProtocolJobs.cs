@@ -52,6 +52,16 @@ public sealed class GrantSlots : Slots
     public Slot<ConnectionGrant> Source { get; } = new("source", EngineNames.SqlServer, env: "build-login");
 }
 
+/// <summary>Asks the runner which connections its channel binds two slots of another package to, and one of its own, and keeps the answers.</summary>
+[RunnerTask("binding")]
+public sealed class BindingReader : RunnerJob<NoInput, NoProgress, NoSlots>
+{
+    public static (string? Theirs, string? Unbound, string? Own)? Last { get; set; }
+
+    protected override async Task RunAsync(CancellationToken ct) =>
+        Last = (await Run.SlotBindingAsync("erp-sync", "warehouse", ct), await Run.SlotBindingAsync("erp-sync", "archive", ct), await Run.SlotBindingAsync(Run.Package, "warehouse", ct));
+}
+
 /// <summary>Opens its slot through the runner (plan 28c E02) and keeps what it was given for the test to look at.</summary>
 [RunnerTask("grant")]
 public sealed class GrantReader : RunnerJob<NoInput, NoProgress, GrantSlots>

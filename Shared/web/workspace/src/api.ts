@@ -296,6 +296,10 @@ export const workspaceApi = {
   createWorkspace: (project: string, name: string) => request<WorkspaceSummary>(`${workspacePath(project)}/drafts`, json({ name })),
   abandon: (project: string, id: string) => request<void>(draft(project, id), { method: 'DELETE' }),
   files: (project: string, id: string) => request<FileList>(`${ws(project, id)}/files`),
+  /** The files of the whole draft, by their path in the repository (every project's, and `workspace.yaml`). */
+  draftFiles: (project: string, id: string) => request<FileList>(`${draft(project, id)}/files`),
+  /** A file of the whole draft by its path in the repository. */
+  readDraftFile: (project: string, id: string, path: string) => request<{ path: string; content: string }>(`${draft(project, id)}/files/${filePath(path)}`).then((r) => r.content),
   readFile: (project: string, id: string, path: string) => request<{ path: string; content: string }>(`${ws(project, id)}/files/${filePath(path)}`).then((r) => r.content),
   writeFile: (project: string, id: string, path: string, content: string) => request<{ path: string; created: boolean; size: number }>(`${ws(project, id)}/files/${filePath(path)}`, { method: 'PUT', body: JSON.stringify({ content }) }),
   deleteFile: (project: string, id: string, path: string) => request<void>(`${ws(project, id)}/files/${filePath(path)}`, { method: 'DELETE' }),

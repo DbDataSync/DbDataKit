@@ -112,6 +112,25 @@ How a copy runs: for each origin connection, read the rows (`SELECT` of quoted c
 
 A table that exists and that the tool does not build or write: a source system's table, a table loaded by another tool. It is declared (`columns`, `grain`, indexes, foreign keys) so that queries can be checked offline and so that drift is found, and it is written from the database's catalog by `dbdatabuild project import` (the planned `project update` will refresh it: OPEN-ITEMS V). It may be on several connections that each hold the same table (a fan-in). It has no loads and is not in a refresh; it is read by queries and copied from by copies.
 
+### Reading the table a replication mapping writes
+
+A mapped model can name the replication mapping of a Sync project in the same workspace that writes its table, in place of its columns:
+
+```yaml
+# models/dbo/orders.yml
+kind: mapped                        # may be left out: `replication` makes the model mapped
+replication: erp-sync/erp/orders    # <sync project>/<replication>/<mapping>
+connections: [warehouse]            # the Build connection the model reads the table through
+```
+
+The model's name, columns, nullability and grain come from the table the mapping writes, as the Sync project describes it from the mapping's column cache: `dbo.orders` here, with its columns in logical types (`ImportedTypes`, as `project import` writes them) and the mapping's key as the grain. A model that names a mapping writes no `columns`, `grain`, `indexes` or `foreign_keys` (each is DDB-104), and a `name`, or a path under `models/`, that differs from the table is DDB-107. Everything else a mapped model has (`connections`, `title`, `description`, `tags`, `properties`) it keeps. `project import` skips the table, since the Sync project describes it.
+
+The Workspace resolves the reference in the draft that holds the Build project: `workspace.yaml` names the Sync project and its folder, and the replication and the mapping are that project's files. The check of the Build project reports, at the model file (DDB-106), a reference to a project the workspace does not list or that is not a `sync` project, to a replication or mapping that does not exist, to a mapping whose targets name different tables, and to a mapping with no cached columns ("run the Sync project's describe ..."). A column whose type has no logical type is an error naming the column.
+
+The package records each reference in `rendered/replications.json` (format `build-replications/1`): the reference, the Sync project and the package it is published as, the Sync package's target slots, and the table with its columns and key. A Runner, and the command line outside a workspace, read the models from that record; a model that names a mapping the record does not have is an error saying to publish the project again from the Workspace.
+
+Lineage reads the table through the Build connection's slot, and the graph joins it to the node the mapping writes only when the channel binds both slots to the same connection (`docs/lineage.md`). Build's `preflight` compares the two bindings in the run's channel and warns, naming both slots, when they differ, when the Sync package's target slots are not bound, or when the Build slot is not bound; it reads only the names of the connections the channel binds, never an address or a login. Example: `warehouse` bound to `dw-test` and the Sync package's slot `warehouse` bound to `dw-prod` gives "`orders-build`'s slot `warehouse` is bound to `dw-test`, and `erp-sync`'s slot `warehouse` to `dw-prod`: `dbo.orders` would read a table the mapping `erp-sync/erp/orders` does not write. Bind both slots to the same connection."
+
 ### `native`
 
 A table the engine computes from its own query: a table-valued function, `STRING_SPLIT`, an engine-native `SELECT`. The text is in the engine's own dialect and is never lowered or transpiled, so it lives on exactly one connection. A query on that connection reads it as a derived table. With `access: command` (a stored procedure or a function call that returns rows, allowed only where the connection sets `allow_native_commands: true`) it can only be the origin of a copy, and the copy is a risky step.

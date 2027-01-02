@@ -435,7 +435,7 @@ public static partial class HostProgram
                     node => HostVaultSetUp.NodeClient(settings.SuiteTrust(), node, vaultSecrets.ClientCertificate(), vaultSecrets.ClientIntermediates()),
                     trustKeeper.SealSetUpAsync, trustKeeper.SealStateAsync, log: loggers.CreateLogger<HostVaultSetUp>());
                 await using var audit = new HostVaultAudit(containers, Path.Combine(settings.Folders, DbDataKit.Hosting.Startup.HostFolderNames.VaultAuditFile),
-                    trustKeeper is null ? null : trustKeeper.VaultAuditSettingsAsync, hostLinks, log: loggers.CreateLogger<HostVaultAudit>());
+                    trustKeeper is null ? null : trustKeeper.VaultAuditSettingsAsync, hostLinks, log: loggers.CreateLogger<HostVaultAudit>(), trustDomain: () => settings.SuiteTrust().TrustDomain());
                 var host = new ServiceHost(settings, containers, loggers.CreateLogger<ServiceHost>())
                 {
                     Endpoints = endpoints,

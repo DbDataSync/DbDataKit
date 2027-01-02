@@ -186,7 +186,7 @@ public sealed partial class ManagementTests
         Assert.Equal("suite", (string)certificate["mode"]!);
         Assert.True((bool)certificate["present"]!);
         Assert.False((bool)certificate["self_signed"]!);
-        Assert.Equal($"dbdatakit:gateway:{server.Group}:{server.InstanceId}", (string)certificate["peer"]!);
+        Assert.Equal($"spiffe://{DbDataKit.Trust.LocalSuiteIssuer.TestDomain}/gateway/{server.Group}/{server.InstanceId}", (string)certificate["peer"]!);
         Assert.False((bool)certificate["needs_renewal"]!);
         Assert.DoesNotContain("PRIVATE", certificate.ToJsonString());
 

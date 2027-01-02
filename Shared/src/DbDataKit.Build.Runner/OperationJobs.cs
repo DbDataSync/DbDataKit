@@ -78,7 +78,7 @@ public abstract class OperationJob<TInput> : RunnerJob<TInput, NoProgress, NoSlo
             }
             else
             {
-                var listed = await System.Threading.Tasks.Task.Run(() => RefreshJob.Invoke(BuildOperations.Call(Operation, inputs, project, null, dryRun: true), Env, Run), ct).ConfigureAwait(false);
+                var listed = await System.Threading.Tasks.Task.Run(() => RefreshJob.Invoke(BuildOperations.Call(Operation, inputs, project, null, dryRun: true), Env, Run, slots: Slots), ct).ConfigureAwait(false);
                 using var listing = listed.Document;
                 RequireApprovedStatements(BuildOperations.StatementTextOf(listing)
                     ?? throw new TaskFailureException(TaskFailureKind.Permanent, $"{Operation} could not list the statements it would run ({RefreshJob.Describe(listing)}), so nothing was changed."));
@@ -116,7 +116,7 @@ public abstract class OperationJob<TInput> : RunnerJob<TInput, NoProgress, NoSlo
         // a project whose tracking is state-first writes each record to the runner's state, through the protocol, before it writes the target
         using (TrackingJournalSource.Use(new RemoteBuildTrackingSink(Tracking)))
         {
-            var invoked = await System.Threading.Tasks.Task.Run(() => RefreshJob.Invoke(call, Env, Run), ct).ConfigureAwait(false);
+            var invoked = await System.Threading.Tasks.Task.Run(() => RefreshJob.Invoke(call, Env, Run, slots: Slots), ct).ConfigureAwait(false);
             (exit, document) = (invoked.Exit, invoked.Document);
         }
         using var _ = document;
@@ -323,7 +323,7 @@ public sealed class DeployPlanJob : RunnerJob<DeployPlanInput, NoProgress, NoSlo
 
         var call = BuildOperations.Call(BuildOperations.DeployPlan, inputs, project, null, dryRun: false, answers, directory);
         Status($"{BuildOperations.DeployPlan} {Input.Connection}");
-        var invoked = await System.Threading.Tasks.Task.Run(() => RefreshJob.Invoke(call, Environment.GetEnvironmentVariable, Run, keepMessages: false), ct).ConfigureAwait(false);
+        var invoked = await System.Threading.Tasks.Task.Run(() => RefreshJob.Invoke(call, Environment.GetEnvironmentVariable, Run, keepMessages: false, Slots), ct).ConfigureAwait(false);
         using var document = invoked.Document;
         var planFile = Directory.EnumerateFiles(directory, "*.plan.yml").SingleOrDefault();
         var planText = planFile is null ? null : await File.ReadAllTextAsync(planFile, ct).ConfigureAwait(false);

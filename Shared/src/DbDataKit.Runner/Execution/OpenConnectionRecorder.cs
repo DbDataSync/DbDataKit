@@ -21,6 +21,8 @@ internal sealed class OpenConnectionRecorder(ISlotResolver inner, Action<string,
 
     public IReadOnlyDictionary<string, string> ReadLoginOnly(TaskRef task, IReadOnlyList<ConnectionSlot> slots) => inner.ReadLoginOnly(task, slots);
 
+    public string? BindingOf(TaskRef task, string slot) => inner.BindingOf(task, slot);
+
     public Task<IReadOnlyDictionary<string, string>> EnvironmentAsync(IReadOnlyDictionary<string, string> handles, IReadOnlyList<ConnectionSlot> slots, IReadOnlyCollection<string> readLoginOnly, CancellationToken ct) =>
         inner.EnvironmentAsync(handles, slots, readLoginOnly, ct);
 

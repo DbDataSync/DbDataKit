@@ -12536,7 +12536,7 @@
                 "null"
               ],
               "default": null,
-              "description": "Part of the certificate's suite name (dbdatakit:runner:eu:rn1) or common name (runner rn1), in any letter case; empty for every request."
+              "description": "Part of the certificate's suite name (spiffe://suite.example.com/runner/eu/rn1) or common name (runner rn1), in any letter case; empty for every request."
             },
             "from": {
               "type": [

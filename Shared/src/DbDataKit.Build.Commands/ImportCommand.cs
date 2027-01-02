@@ -38,7 +38,7 @@ internal static class ImportCommand
             cached = new CachedImportCatalog(shape, engine);
         }
 
-        var committed = ctx.Project.MappedModels.ToDictionary(d => d.Name, StringComparer.OrdinalIgnoreCase);
+        var committed = ctx.Project.MappedModels.Where(d => d.Replication is null).ToDictionary(d => d.Name, StringComparer.OrdinalIgnoreCase);
         var models = ctx.Project.Models.Select(m => m.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         // what to look at: the patterns, or (none given) every descriptor the project has
@@ -156,8 +156,9 @@ internal static class ImportCommand
         List<(Regex SchemaName, Regex Table, string? LiteralSchema)> wanted)
     {
         var target = connection.Name; var engine = connection.Engine;
-        var committed = ctx.Project.MappedModels.ToDictionary(d => d.Name, StringComparer.OrdinalIgnoreCase);
+        var committed = ctx.Project.MappedModels.Where(d => d.Replication is null).ToDictionary(d => d.Name, StringComparer.OrdinalIgnoreCase);
         var models = ctx.Project.Models.Select(m => m.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var replicated = ctx.Project.MappedModels.Where(d => d.Replication is not null).Select(d => d.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var rows = new List<Row>();
         var catalogNotes = new List<string>();
         var skipped = new List<Skipped>();
@@ -179,6 +180,7 @@ internal static class ImportCommand
                 if (!wanted.Any(w => w.SchemaName.IsMatch(shape.SchemaName) && w.Table.IsMatch(shape.Name))) continue;
                 seen.Add(qualified);
                 if (models.Contains(qualified)) { skipped.Add(new(qualified, "it is a built model, not a table to map")); continue; }
+                if (replicated.Contains(qualified)) { skipped.Add(new(qualified, "a model refers to the replication mapping that writes it, and the Sync project describes it")); continue; }
                 var live = MappedModelImport.Describe(engine, shape, keys.GetValueOrDefault(shape.Name), foreignKeys.GetValueOrDefault(shape.Name), ctx.Config.Layout, dialect);
                 // a table the project already has a mapped model for is written where that model's file is, whatever the layout says
                 if (committed.TryGetValue(qualified, out var existing) && existing.File.Length > 0) live = live with { File = existing.File };

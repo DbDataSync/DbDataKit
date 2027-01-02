@@ -156,7 +156,7 @@ public sealed class SignerClient(ISignerChannel channel)
 
     /// <summary>
     /// The policy of <paramref name="text"/> (null: the text the signer signed last) numbered and signed with the lists of the signer's records, and the
-    /// <paramref name="proxies"/> the signer holds a current certificate for; with it, each of <paramref name="parts"/> (<see cref="PolicyParts.KeyOf"/>).
+    /// <paramref name="proxies"/> the signer holds a current certificate for; with it, each of <paramref name="parts"/> (<see cref="PolicyParts.KeyOf(SuiteName)"/>).
     /// </summary>
     public async Task<SignedPolicy> PublishAsync(string? text, SignerHeld? held, CancellationToken ct, IReadOnlyList<JoinedProxy>? proxies = null, IReadOnlyCollection<string>? parts = null)
     {

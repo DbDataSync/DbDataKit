@@ -96,7 +96,7 @@ public sealed partial class BuildProjectKind
         {
             CopyDraft(root, copy);
             var before = RenderedFiles(Path.Combine(root, "rendered"));
-            var (document, exit, error) = await RunToolAsync((e, stop) => e.Compile(copy, stop), cancellationToken);
+            var (document, exit, error) = await RunToolAsync((e, stop) => InWorkspaceOf(root, e, () => e.Compile(copy, stop)), cancellationToken);
             using (document)
             {
                 if (document is null) return new(false, $"Build did not answer with a document (exit code {exit}): {error.Trim()}", [Failed(exit, error)], []);
@@ -122,6 +122,10 @@ public sealed partial class BuildProjectKind
             try { if (Directory.Exists(copy)) Directory.Delete(copy, true); } catch (IOException) { }
         }
     }
+
+    /// <summary>Runs a call on a copy of the project at <paramref name="root"/> with the references of its models resolved in the workspace of <paramref name="root"/>, when it is in one.</summary>
+    private static BuildAnswer InWorkspaceOf(string root, IBuildEngine engine, Func<BuildAnswer> call) =>
+        WorkspaceReplications.WorkspaceRootOf(root) is { } workspace ? engine.InWorkspace(workspace, call) : call();
 
     /// <summary>The text of every file under a <c>rendered/</c> folder by its path below it; none when the folder is not there.</summary>
     private static Dictionary<string, string> RenderedFiles(string folder)
@@ -202,7 +206,7 @@ public sealed partial class BuildProjectKind
         try
         {
             CopyDraft(root, copy);
-            var (document, exit, error) = await RunToolAsync((e, stop) => e.Import(copy, connection, tables, Path.Combine(copy, "catalog-cache.yaml"), stop), cancellationToken);
+            var (document, exit, error) = await RunToolAsync((e, stop) => InWorkspaceOf(root, e, () => e.Import(copy, connection, tables, Path.Combine(copy, "catalog-cache.yaml"), stop)), cancellationToken);
             using (document)
             {
                 if (document is null) return new(false, [Failed(exit, error.Replace(copy, ".", StringComparison.Ordinal))], null);
