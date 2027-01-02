@@ -365,10 +365,8 @@ internal sealed class SyncOnRunner : IAsyncDisposable
             endpoints:
               source:
                 connectionName: src
-                database: {SourceDatabase}
               target:
                 connectionName: {target}
-                database: {(target == "tgt" ? TargetDatabase : DwDatabase)}
 
             """);
         var targetColumns = name == Provisioned

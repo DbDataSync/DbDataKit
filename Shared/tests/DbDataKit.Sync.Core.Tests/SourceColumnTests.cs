@@ -42,13 +42,15 @@ public sealed class SourceColumnTests : IDisposable
         Name = "orders",
         Sources =
         [
-            new SourceTableSpec { ConnectionName = "pos_east", Database = "east", Schema = "pos", Table = "orders" },
-            new SourceTableSpec { Name = "store_west", ConnectionName = "pos_west", Database = "west", Schema = "pos", Table = "orders_w" },
+            new SourceTableSpec { ConnectionName = "pos_east", Schema = "pos", Table = "orders" },
+            new SourceTableSpec { Name = "store_west", ConnectionName = "pos_west", Schema = "pos", Table = "orders_w" },
         ],
         SourceColumn = new SourceColumnConfig { Name = "store_id", Type = "varchar(10)" },
-        Targets = [new TableSpec { ConnectionName = "warehouse", Database = "dw", Schema = "warehouse", Table = "orders" }],
+        Targets = [new TableSpec { ConnectionName = "warehouse", Schema = "warehouse", Table = "orders" }],
         ColumnMappings = [new ColumnMapping { SourceColumn = "id", TargetColumn = "id" }, new ColumnMapping { SourceColumn = "amount", TargetColumn = "amount" }],
     };
+
+    private static ConnectionConfig Connection(string name) => new() { Name = name, DriverType = DriverIds.Postgres, Database = name, AuthMode = AuthMode.SqlAuth };
 
     private Exception? Save(TableMappingConfig mapping) => Record.Exception(() => _config.SaveTableMapping("stores", mapping, Author));
 
@@ -70,10 +72,10 @@ public sealed class SourceColumnTests : IDisposable
     public void A_source_is_named_by_its_own_name_else_its_connection_and_written_after_the_mapped_columns()
     {
         var mapping = FanIn();
-        Assert.Equal(["pos_east", "store_west"], MappingSources.Of(_task, mapping).Select(s => s.Name));
-        Assert.Equal("orders_w", MappingSources.Pick(_task, mapping, "store_west").At.Table);
-        Assert.Equal("orders", MappingSources.Pick(_task, mapping, null).At.Table);
-        Assert.Contains("'pos_east', 'store_west'", Assert.Throws<ConfigValidationException>(() => MappingSources.Pick(_task, mapping, "nope")).Message);
+        Assert.Equal(["pos_east", "store_west"], MappingSources.Of(_task, mapping, Connection).Select(s => s.Name));
+        Assert.Equal("orders_w", MappingSources.Pick(_task, mapping, "store_west", Connection).At.Table);
+        Assert.Equal("orders", MappingSources.Pick(_task, mapping, null, Connection).At.Table);
+        Assert.Contains("'pos_east', 'store_west'", Assert.Throws<ConfigValidationException>(() => MappingSources.Pick(_task, mapping, "nope", Connection)).Message);
 
         var written = MappingSources.Written(mapping);
         Assert.Equal(["id", "amount", "store_id"], written.Select(c => c.TargetColumn));

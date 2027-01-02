@@ -19,8 +19,8 @@ public sealed class KeyReconcilePairingValidationTests
         IReadOnlyList<CachedColumn>? sourceColumns = null, IReadOnlyList<ColumnMapping>? columnMappings = null) => new()
     {
         Name = "orders",
-        Sources = [new SourceTableSpec { ConnectionName = "s", Database = "d", Schema = "dbo", Table = "Orders" }],
-        Targets = [new TableSpec { ConnectionName = "t", Database = "d", Schema = "dbo", Table = "Orders" }],
+        Sources = [new SourceTableSpec { ConnectionName = "s", Schema = "dbo", Table = "Orders" }],
+        Targets = [new TableSpec { ConnectionName = "t", Schema = "dbo", Table = "Orders" }],
         SourceColumns = sourceColumns is null ? [] : [.. sourceColumns],
         ColumnMappings = columnMappings is null ? [] : [.. columnMappings],
     };

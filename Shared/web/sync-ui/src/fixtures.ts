@@ -55,8 +55,8 @@ changeProcessing:
   cache: {kind: MsSqlStagingTable, options: {}}
   writer: {kind: PostgresMerge, options: {}}
 endpoints:
-  source: {connectionName: erp, database: sales}
-  target: {connectionName: dw, database: warehouse}
+  source: {connectionName: erp}
+  target: {connectionName: dw}
 owner: data-team
 `,
   'config/replications/orders/table-mappings/dbo.orders.yaml': 'schemaVersion: 1\nname: dbo.orders\nsources:\n- schema: dbo\n  table: orders\ntargets:\n- schema: dbo\n  table: orders\ncolumnMappings:\n- sourceColumn: id\n  targetColumn: id\nprimaryKey: []\n',

@@ -3,6 +3,10 @@
 Each entry says what to do about it. Add to it in the pull request that makes the change, one entry per change, without rewriting other entries; a
 release moves the entries into its notes and empties this file.
 
+## A Sync table is in its connection's database
+
+- **Breaking: a replication's endpoints and mappings no longer take `database`.** A `task.yaml` or mapping file that has it is refused, naming the file and the mapping. The database is the one the connection names (`address.database`, the `Database=` of its `connection_string`, or `extensions.sync.database`), and a SQL Server connection a replication uses must name one. A channel that binds a connection to another database now moves every table of that connection. What to do: remove each `database` line. Where a mapping read another database of the same server, add a connection slot of its own for that database, use it for that side, and bind it in each channel. A lineage id with a typed database (`engine://@slot/<database>/schema.table`) is gone with it. A change-tracking or watermark position kept under an Oracle or DuckDB table's database name starts again.
+
 ## JDBC sources are off by default
 
 - **Changed: a build of Sync leaves out the JDBC driver and its IKVM runtime.** A `driver.yaml` based on `JdbcGenericDriver` does not load, and a run on a connection that uses it fails with "the JDBC driver is not in this build". This holds for local builds, the images and the release. What to do: if you use a JDBC source, build with `-p:SkipJdbc=false` or `DBDATAKIT_TEST_SKIP_JDBC=false`.
@@ -2726,6 +2730,14 @@ Each item below used to get a message of its own naming what replaced it. It now
 - **Changed: Build's `apply_plan` on a Runner and a Store model's contract are held with a warning naming every node that reads a column they take away, and go ahead once each is confirmed.** The readers are the nodes of every kind the Runner's group and the Gateway groups linked with it serve, in every channel: Build models, replications, entity models, semantic models, apps and pages (a page or an app through the model it reads). The console answers 409 with code `compatibility`, `findings`, `not_checked` and `confirm` in place of `consumers_refused`; `consumers` stays, one entry per reader or server. What to do: confirm each reader in `allow_consumers` (Build) or `allowConsumer` (the contract) by its node id, `<name>@<channel>` or its name; a server that did not answer is confirmed as `server:<name>`, which replaces `gateway:<name>`.
 - **Changed: `dbdatabuild connection deploy --allow-consumer` takes a node id, `<name>@<channel>`, a name, or `server:<name>`** (it took `gateway:<name>`). DDB-444 names each reader and the model a page reads it through; the apply's document records the confirmations in `consumers_allowed`. What to do: replace `gateway:<name>` with `server:<name>` in scripts.
 - **Fixed: a page's `store` query depends on the entity model it reads** (`entity-model:<name>` in its `depends_on`), not on a semantic model of that name, so the page can be published when the entity model is active in the channel.
+
+## The console no longer offers Build's commands to an agent
+
+- **Removed: the Agents screen's "The build helper" card and the choice of a Build server, project and draft in a chat, with the routes `GET /api/agents/build-targets` and `POST /api/agents/build-helper/install`; `POST /api/agents/conversations` takes `agent` and `title` only.** They called a Build server, which no longer exists, so none of them worked. An agent made from one before (`agents/build-helper/`) names tools that do not exist and is reported by `agent check`. What to do: delete `agents/build-helper/`, `skills/dbdatabuild/` and `build-surface.json` from the console's directory if they are there, or edit the agent to name the Workspace's operations.
+
+## An approved agent step runs with the roles held when it is approved
+
+- **Changed: a step of the console's built-in agent that waited for approval is checked against the person's roles again once they answer.** It ran with the roles held when the step was asked, so a role taken away, or an account switched off, while the step waited had no effect on it. What to do: nothing.
 
 ## A Build model that reads the table a replication mapping writes
 

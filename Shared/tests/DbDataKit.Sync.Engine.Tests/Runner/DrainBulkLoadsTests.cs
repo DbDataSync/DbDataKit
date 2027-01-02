@@ -94,7 +94,7 @@ public sealed class DrainBulkLoadsTests : IDisposable
         _config.SaveReplicationTask(new ReplicationTaskConfig
         {
             Name = "repl",
-            Endpoints = new TaskEndpoints { Source = new EndpointRef { ConnectionName = "src", Database = "App" }, Target = new EndpointRef { ConnectionName = "src", Database = "DW" } },
+            Endpoints = new TaskEndpoints { Source = new EndpointRef { ConnectionName = "src"  }, Target = new EndpointRef { ConnectionName = "src"  } },
             Scheduling = new SchedulingConfig { Mode = ScheduleMode.Periodic, CronExpression = "*/5 * * * *" },
             ChangeProcessing = new ChangeProcessingConfig
             {

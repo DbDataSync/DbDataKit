@@ -22,12 +22,11 @@ public static class ReplicationMappingTargets
     {
         var copied = ReplicationSetNodes.CopiedColumns(mapping);
         ConnectionConfig? source = mapping.Sources.Count == 0 ? null
-            : connections.GetValueOrDefault(EndpointResolution.ResolveSource(task, mapping.Sources[0]).ConnectionName);
+            : connections.GetValueOrDefault(EndpointResolution.SourceConnectionName(task, mapping.Sources[0]));
         var targets = new List<MappingTarget>();
         foreach (var target in mapping.Targets)
         {
-            var at = EndpointResolution.ResolveTarget(task, target);
-            if (!connections.TryGetValue(at.ConnectionName, out var connection)) continue;
+            if (!connections.TryGetValue(EndpointResolution.TargetConnectionName(task, target), out var connection)) continue;
             var (columns, key) = ReplicationSetNodes.Shape(task, mapping, copied, source, connection);
             targets.Add(new MappingTarget(connection.Name, ReplicationSetPackage.SlotNameOf(connection.Name), DbDataKit.Sync.Core.Sql.DriverFailures.EngineFor(connection.DriverType).Value, target.Schema, target.Table, columns, key));
         }

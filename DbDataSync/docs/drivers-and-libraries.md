@@ -185,8 +185,8 @@ exposes one; the `mysql.generic` starter template is the closest fully worked ex
 | `dialect.parameterPrefix` | yes | `"@"`, `":"`, or `"?"` (positional) |
 | `dialect.rowLimit` | yes | `limitOffset` (`LIMIT n OFFSET m`) or `offsetFetch` (`OFFSET m FETCH n`) |
 | `dialect.catalog` | yes | only `informationSchema` is supported today |
-| `dialect.supportsChangeDatabase` | no (default `true`) | `false` makes a mapping naming a different database a config-time error |
-| `dialect.defaultDatabase` | no (default `""`) | what to connect to before a mapping names one |
+| `dialect.supportsChangeDatabase` | no (default `true`) | `false` means the engine's connection is never switched to another database; a table is in the connection's own |
+| `dialect.defaultDatabase` | no (default `""`) | what to connect to when the connection names none |
 | `dialect.connectionStringKeys` | no | override the connection-string key names (`host`/`port`/`database`/`username`/`password`/`connectTimeout`) if this provider spells them differently — defaults to `Microsoft.Data.SqlClient`-shaped names |
 | `typeMap` | no (default empty) | native type name (optionally parameterized, e.g. `"decimal(p,s)"`, `"varchar(n)"`) → a canonical kind, either a bare name (`datetime: Timestamp`) or an object (`{ kind: String, length: n, unicode: true }`). Anything not listed maps to `Unmappable`, which provisioning reports as unsupported rather than guessing. |
 | `capabilities.readers`/`.staging`/`.writers` | yes | which of `DbDataKit.Sync.Drivers.Generic`'s existing engine-neutral strategies (`Watermark`, `BatchReload`, `StagingTable`, `DeleteInsert`, `ChangeApply`, ...) this driver offers — a descriptor can only opt into strategies that already exist, never introduce a new one |

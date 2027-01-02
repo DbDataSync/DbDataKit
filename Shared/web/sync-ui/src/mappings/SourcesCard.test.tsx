@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest'
 import { SourcesCard, sourceNameOf, sourcesProblems, withSourceAdded } from './SourcesCard'
 import type { SourceTableSpec } from '../types'
 
-const east: SourceTableSpec = { connectionName: 'east', database: null, schema: 'pos', table: 'orders', filter: null, query: null }
-const west: SourceTableSpec = { connectionName: 'west', database: null, schema: 'pos', table: 'orders_w', filter: null, query: null, name: 'store_west' }
+const east: SourceTableSpec = { connectionName: 'east', schema: 'pos', table: 'orders', filter: null, query: null }
+const west: SourceTableSpec = { connectionName: 'west', schema: 'pos', table: 'orders_w', filter: null, query: null, name: 'store_west' }
 
 function render(sources: SourceTableSpec[], sourceColumn: { name: string; type?: string | null } | null): string {
   return renderToStaticMarkup(

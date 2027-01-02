@@ -23,8 +23,8 @@ public sealed class IncrementalReconcilePairingValidationTests : IDisposable
     private static TableMappingConfig Mapping() => new()
     {
         Name = "orders",
-        Sources = [new SourceTableSpec { ConnectionName = "s", Database = "d", Schema = "dbo", Table = "Orders" }],
-        Targets = [new TableSpec { ConnectionName = "t", Database = "d", Schema = "dbo", Table = "Orders" }],
+        Sources = [new SourceTableSpec { ConnectionName = "s", Schema = "dbo", Table = "Orders" }],
+        Targets = [new TableSpec { ConnectionName = "t", Schema = "dbo", Table = "Orders" }],
     };
 
     [Theory]

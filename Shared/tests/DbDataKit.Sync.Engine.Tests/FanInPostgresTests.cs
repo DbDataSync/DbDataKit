@@ -103,11 +103,11 @@ public sealed class FanInPostgresTests : IAsyncLifetime
             Name = Mapping,
             Sources =
             [
-                new SourceTableSpec { Name = "E01", ConnectionName = "pos_e01", Database = East, Schema = "pos", Table = "orders" },
-                new SourceTableSpec { Name = "W01", ConnectionName = "pos_w01", Database = West, Schema = "pos", Table = "orders_w" },
+                new SourceTableSpec { Name = "E01", ConnectionName = "pos_e01", Schema = "pos", Table = "orders" },
+                new SourceTableSpec { Name = "W01", ConnectionName = "pos_w01", Schema = "pos", Table = "orders_w" },
             ],
             SourceColumn = new SourceColumnConfig { Name = "store_id", Type = "varchar(10)" },
-            Targets = [new TableSpec { ConnectionName = "warehouse", Database = Warehouse, Schema = "warehouse", Table = "orders" }],
+            Targets = [new TableSpec { ConnectionName = "warehouse", Schema = "warehouse", Table = "orders" }],
             ColumnMappings = [new ColumnMapping { SourceColumn = "id", TargetColumn = "id" }, new ColumnMapping { SourceColumn = "amount", TargetColumn = "amount" }],
             SourceColumns = [.. sourceColumns.Select(c => new CachedColumn(c.Name, c.NativeType, c.IsNullable, c.IsPrimaryKey, c.IsIdentity))],
             TargetColumns = [.. targetColumns.Select(c => new CachedColumn(c.Name, c.NativeType, c.IsNullable, c.IsPrimaryKey, c.IsIdentity, c.KeyOrdinal))],

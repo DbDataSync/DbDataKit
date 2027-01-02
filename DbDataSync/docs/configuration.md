@@ -158,6 +158,13 @@ access: readonly
 odbc_proxy: { proxy: winsrv01, source: sales }
 ```
 
+**A table is in its connection's database.** A replication's endpoints and a mapping's sides name a connection, and the database is the one that
+connection names (`address.database`, the `Database=` of its `connection_string`, or `extensions.sync.database` beside one). A SQL Server connection a
+replication uses names one. A `task.yaml` or mapping file with a `database` key is refused, naming the file and the mapping. To read a table in another
+database of the same server, such as `reporting.dbo.Orders` beside the connection `crm`, add a connection `crm-reporting` whose address names the
+database `reporting`, and use it for that side. Each channel binds it like any other connection, so a channel that binds `crm` to a test server
+reads no production `reporting` database.
+
 **The form of earlier releases is refused.** A file with `driverType`, `host` or `authMode` at the top and no `schema:` makes every command that reads
 connections fail with a message naming each such file and this form (`dbdatasync package publish --to runner --check` lists them). Nothing is converted: rewrite the files by hand.
 
