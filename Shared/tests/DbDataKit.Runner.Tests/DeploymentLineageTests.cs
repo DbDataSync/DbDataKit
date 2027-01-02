@@ -178,7 +178,7 @@ public sealed class DeploymentLineageTests
         using var rig = new Rig(engine);
         rig.Publish("ada", PublishMode.Serve);
         var store = new TaskLineageStore(rig.Database);
-        store.Record(Name, "prod", "pull", Guid.NewGuid(), ["external://http-api/crm", "suite://old-group/task/pull"], []);
+        store.Record(Name, TaskDeployments.KeyOfChannel(rig.Database, "prod"), "pull", Guid.NewGuid(), ["external://http-api/crm", "suite://old-group/task/pull"], []);
 
         var (graph, problems) = RunnerDeploymentLineage.BuildWithProblems(rig.Database, Id, Group, Lease);
 

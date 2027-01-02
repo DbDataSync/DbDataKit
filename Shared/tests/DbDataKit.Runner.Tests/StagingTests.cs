@@ -451,8 +451,8 @@ public sealed class StagingTests
     {
         var queue = rig.Queue;
         var payload = new WorkPayload { Task = new TaskRef(Name, Prod, task).ToString(), Version = "1", Chain = Guid.NewGuid().ToString("D") }.ToJson();
-        queue.Enqueue($"{Name}/{Prod}", RunnerScheduler.Kind, task, payloadJson: payload);
-        var claimed = queue.TryClaimNext($"{Name}/{Prod}", "loop-a") ?? throw new InvalidOperationException("nothing to claim");
+        queue.Enqueue(TaskDeployments.SchedulerOwner(Name, TaskDeployments.KeyOfChannel(rig.Database, Prod)), RunnerScheduler.Kind, task, payloadJson: payload);
+        var claimed = queue.TryClaimNext(TaskDeployments.SchedulerOwner(Name, TaskDeployments.KeyOfChannel(rig.Database, Prod)), "loop-a") ?? throw new InvalidOperationException("nothing to claim");
         Assert.True(queue.TryMarkRunning(claimed.Id, "loop-a"));
         return (claimed.RunId, claimed.Id);
     }
@@ -492,7 +492,7 @@ public sealed class StagingTests
         var runner = new FakeRunner(rig.Database);
         var versions = new InMemoryVersionSource().Add(Name, "2", Package(Version2Keeps));
         var scheduler = new RunnerScheduler(rig.Database, runner, rig.Cache, versions, new RunnerSchedulerOptions { Channels = [Prod], WorkerId = "loop-b", Jitter = () => 0.5 });
-        rig.Queue.Enqueue($"{Name}/{Prod}", RunnerScheduler.Kind, "orders", payloadJson: new WorkPayload { Task = new TaskRef(Name, Prod, "orders").ToString(), Version = "1", Chain = Guid.NewGuid().ToString("D") }.ToJson());
+        rig.Queue.Enqueue(TaskDeployments.SchedulerOwner(Name, TaskDeployments.KeyOfChannel(rig.Database, Prod)), RunnerScheduler.Kind, "orders", payloadJson: new WorkPayload { Task = new TaskRef(Name, Prod, "orders").ToString(), Version = "1", Chain = Guid.NewGuid().ToString("D") }.ToJson());
         await Tick(scheduler);
         Assert.Equal("2", Assert.Single(runner.Requests).PackageVersion);
     }
@@ -506,7 +506,7 @@ public sealed class StagingTests
         new TaskProjections(rig.Database).Replace(Name, TaskDeployments.KeyOfChannel(rig.Database, Prod), ProjectionDocuments.RowsOf(manifest, "1"));
         var runner = new FakeRunner(rig.Database);
         var scheduler = new RunnerScheduler(rig.Database, runner, rig.Cache, new InMemoryVersionSource().Add(Name, "1", manifest), new RunnerSchedulerOptions { Channels = [Prod], WorkerId = "loop-a", Jitter = () => 0.5 });
-        new ModuleJobStateStore(rig.Database, "runner").SaveHandled($"{Name}/{Prod}", "orders", rig.Clock.GetUtcNow());
+        new ModuleJobStateStore(rig.Database, "runner").SaveHandled(TaskDeployments.SchedulerOwner(Name, TaskDeployments.KeyOfChannel(rig.Database, Prod)), "orders", rig.Clock.GetUtcNow());
         rig.Clock.Advance(TimeSpan.FromHours(2));
         var holds = new ActivationHolds(rig.Database);
         holds.Hold(PackageActivator.Kind, Name, Prod, "runner:x", TimeSpan.FromMinutes(5));

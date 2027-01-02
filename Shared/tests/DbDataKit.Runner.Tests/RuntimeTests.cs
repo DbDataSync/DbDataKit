@@ -166,8 +166,8 @@ public sealed class RuntimeTests
 
         // a run of the definition is in flight on runtime 2.1
         var payload = new WorkPayload { Task = new TaskRef(Definition, Prod, "refresh").ToString(), Version = "1", Chain = Guid.NewGuid().ToString("D") }.ToJson();
-        rig.Queue.Enqueue($"{Definition}/{Prod}", RunnerScheduler.Kind, "refresh", payloadJson: payload);
-        var claimed = rig.Queue.TryClaimNext($"{Definition}/{Prod}", "loop-a") ?? throw new InvalidOperationException("nothing to claim");
+        rig.Queue.Enqueue(TaskDeployments.SchedulerOwner(Definition, TaskDeployments.KeyOfChannel(rig.Database, Prod)), RunnerScheduler.Kind, "refresh", payloadJson: payload);
+        var claimed = rig.Queue.TryClaimNext(TaskDeployments.SchedulerOwner(Definition, TaskDeployments.KeyOfChannel(rig.Database, Prod)), "loop-a") ?? throw new InvalidOperationException("nothing to claim");
         Assert.True(rig.Queue.TryMarkRunning(claimed.Id, "loop-a"));
 
         var three = rig.Publish(Runtime("3.0.0"), PublishMode.Stage, ("bin/engine", "engine 3.0"));

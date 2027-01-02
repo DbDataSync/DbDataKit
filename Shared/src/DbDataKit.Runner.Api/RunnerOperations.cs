@@ -804,7 +804,7 @@ public sealed class RunnerOperations(StateDatabase state, RunnerPublishing publi
         Guid.TryParse(text, out var id) ? id : throw new OperationFailedException($"'{text}' is not a run id.") { Reason = OperationFailures.NotFound };
 
     private static RunnerRunLine Line(StoredRun run) => new(run.Id.ToString(), run.Package, run.PackageVersion, run.Channel,
-        TaskRef.TryParse(run.Run.JobId, out var parsed) ? parsed.Task : run.Run.JobId, RunOutcomeNames.Of(run.Run.Outcome), run.Run.Started, run.Run.Finished,
+        run.Task ?? (TaskRef.TryParse(run.Run.JobId, out var parsed) ? parsed.Task : run.Run.JobId), RunOutcomeNames.Of(run.Run.Outcome), run.Run.Started, run.Run.Finished,
         run.Run.Failure?.Message, run.Isolation, run.Run.Failure?.Id, run.ParentRunId?.ToString());
 
     // the publishing API answers in the route's words; a refusal or a failure is the operation's, with the status the route gives

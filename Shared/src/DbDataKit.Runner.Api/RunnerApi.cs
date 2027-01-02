@@ -596,7 +596,7 @@ public static class RunnerApi
 
     public static JsonObject Run(StoredRun run)
     {
-        var task = TaskRef.TryParse(run.Run.JobId, out var parsed) ? parsed.Task : run.Run.JobId;
+        var task = run.Task ?? (TaskRef.TryParse(run.Run.JobId, out var parsed) ? parsed.Task : run.Run.JobId);
         return new JsonObject
         {
             ["id"] = run.Id.ToString(),

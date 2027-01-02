@@ -364,7 +364,7 @@ public static class RunnerCli
             ["id"] = r.Id.ToString(),
             ["package"] = r.Package,
             ["channel"] = r.Channel,
-            ["task"] = TaskRef.TryParse(r.Run.JobId, out var reference) ? reference.Task : r.Run.JobId,
+            ["task"] = r.Task ?? (TaskRef.TryParse(r.Run.JobId, out var reference) ? reference.Task : r.Run.JobId),
             ["version"] = r.PackageVersion,
             ["attempt"] = r.Attempt,
             ["outcome"] = RunOutcomeNames.Of(r.Run.Outcome),

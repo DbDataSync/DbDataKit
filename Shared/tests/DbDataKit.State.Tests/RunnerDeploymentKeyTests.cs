@@ -37,7 +37,7 @@ public sealed class RunnerDeploymentKeyTests : IDisposable
 
         Assert.Equal(2, database.Notices.Count);
         Assert.Contains(database.Notices, n => n.Contains($"'{ProgressModule.Name}", StringComparison.Ordinal) && n.Contains("rewind or set its checkpoint", StringComparison.Ordinal));
-        Assert.Contains(database.Notices, n => n.Contains($"'{RunnerModule.Name}'", StringComparison.Ordinal) && n.Contains("activated again", StringComparison.Ordinal));
+        Assert.Contains(database.Notices, n => n.Contains($"'{RunnerModule.Name}", StringComparison.Ordinal) && n.Contains("activated again", StringComparison.Ordinal));
         // nothing kept by the channel's name is read under any key; the new layout keeps by deployment
         Assert.Null(new ProgressStore(database, new ProgressKey("sales", "prod", "refresh")).GetState("last"));
         Assert.Null(new TriggerStates(database).Get("sales", "prod", "refresh", "after:sales/load"));

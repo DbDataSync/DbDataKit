@@ -186,7 +186,7 @@ public sealed class SchedulerTests
             new("bad-json", "1", "{ this is not json", null, null, [], null),
             new("bad-limits", "1", null, null, """{"attempts":0}""", [], null),
         };
-        h.Projections.Replace(Package, Channel, rows);
+        h.Projections.Replace(Package, TaskDeployments.KeyOfChannel(h.Database, Channel), rows);
         var runner = new FakeRunner(h.Database);
         var scheduler = h.NewScheduler(runner);
 
@@ -203,7 +203,7 @@ public sealed class SchedulerTests
         Assert.Null(status.Tasks.Single(t => t.Task.Task == "good").Problem);
         Assert.Equal(3, status.Problems.Count(p => p.Subject.StartsWith("pkg/prod/bad", StringComparison.Ordinal)));
         // once the row is repaired the problem goes away
-        h.Projections.Replace(Package, Channel, ProjectionDocuments.RowsOf(manifest, "1"));
+        h.Projections.Replace(Package, TaskDeployments.KeyOfChannel(h.Database, Channel), ProjectionDocuments.RowsOf(manifest, "1"));
         await Tick(scheduler);
         Assert.Empty(scheduler.Status().Problems);
     }
@@ -592,7 +592,7 @@ public sealed class SchedulerTests
     {
         using var h = new SchedulerHarness(engine);
         var manifest = Manifest(Package, Def("job", Schedule.Interval(TimeSpan.FromHours(1)), new TaskLimits(Attempts: 3)));
-        h.Projections.Replace(Package, Channel, ProjectionDocuments.RowsOf(manifest, "9"));    // the projection names a version the source does not have
+        h.Projections.Replace(Package, TaskDeployments.KeyOfChannel(h.Database, Channel), ProjectionDocuments.RowsOf(manifest, "9"));    // the projection names a version the source does not have
         var runner = new FakeRunner(h.Database);
         var scheduler = h.NewScheduler(runner);
 
