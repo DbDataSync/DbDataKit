@@ -31,7 +31,7 @@ export interface RecoveryState {
   connection: string | null
   from: string | null
   modules: string[]
-  backup: { directory: string | null; machine_path: string | null; every_hours: number | null; keep: number | null; last: string | null; last_outcome: string | null }
+  backup: { directory: string | null; machine_path: string | null; every_hours: number | null; keep: number | null; last: string | null; last_outcome: string | null; last_failure?: string | null }
   problem: string | null
 }
 
@@ -223,9 +223,9 @@ export function findings(server: RecoveryServer, now: Date): string[] {
     if (key.covered === false) found.push(`${capital(key.name)}: no backup covers it.`)
   }
   switch (backupOf(report.state, now)) {
-    case 'none': if (report.state) found.push('No state backup is set: name state.housekeeping.backup_directory in its settings file.'); break
+    case 'none': if (report.state) found.push('It writes no snapshot: set the backup set\'s folder on this page (State), or run it under the host service, which gives it one.'); break
     case 'never': found.push('Its state backup has not run yet.'); break
-    case 'failed': found.push(`Its last state backup ${report.state?.backup.last_outcome} on ${when(report.state?.backup.last)}.`); break
+    case 'failed': found.push(`Its last state backup ${report.state?.backup.last_outcome} on ${when(report.state?.backup.last)}${report.state?.backup.last_failure ? `: ${report.state.backup.last_failure}` : '.'}`); break
     case 'old': found.push(`Its last state backup is from ${when(report.state?.backup.last)}, more than twice its interval ago.`); break
   }
   if (report.state?.problem) found.push(report.state.problem)

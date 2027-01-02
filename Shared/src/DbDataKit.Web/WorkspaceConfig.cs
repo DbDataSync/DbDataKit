@@ -30,7 +30,7 @@ public static class WorkspaceConfig
     public const string Format = "workspace-settings/1";
 
     /// <summary>The paths of the server's volume the copy owns.</summary>
-    public static readonly IReadOnlyList<string> Roots = [FileName];
+    public static readonly IReadOnlyList<string> Roots = [FileName, DbDataKit.Hosting.Startup.BackupSetNames.FileName];
 
     /// <summary>Every setting of the file.</summary>
     public static IReadOnlyDictionary<string, GroupConfigKind> Keys { get; } = new Dictionary<string, GroupConfigKind>(StringComparer.Ordinal)

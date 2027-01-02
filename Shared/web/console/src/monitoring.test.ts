@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { certificateRow, groupLinkRow, linkRow, serverRow, unlinkedRow, duration, loadRows, NOTICE_WINDOW_MS, gatewayRow, runnerGoneRow, runnerTaskRow, sortRows } from './monitoring'
+import { backupRow, certificateRow, groupLinkRow, linkRow, serverRow, unlinkedRow, duration, loadRows, NOTICE_WINDOW_MS, gatewayRow, runnerGoneRow, runnerTaskRow, sortRows } from './monitoring'
 import type { InstanceSummary } from './api'
+import type { RecoveryServer } from './recovery'
 import { PRODUCT } from '@dbdatakit/shell'
 
 const server = (id: string, name: string, product: string): InstanceSummary => ({ id, name, url: 'https://x', product, version: '1', apiVersion: 1, reachable: true, ready: true, problem: null, joinedAt: null })
@@ -197,5 +198,41 @@ describe('a group with no partner', () => {
       expect(asked).toContain('/api/instances/links')
       expect(rows.filter((r) => r.key === 'g1/partner').map((r) => r.detail)).toEqual([warning])
     } finally { globalThis.fetch = real }
+  })
+})
+
+describe('the age of each server\'s snapshot in the backup set', () => {
+  const now = new Date('2027-01-02T12:00:00Z')
+  const runner = (backup: Partial<RecoveryServer['report'] & object> | null, last: string | null, outcome: string | null = 'succeeded', directory: string | null = '/backup') => ({
+    id: 'r1', name: 'runner-1', product: PRODUCT.runner, reachable: true, stale: false, problem: null,
+    report: backup === null ? null : { state: { backup: { directory, machine_path: null, every_hours: 24, keep: 7, last, last_outcome: outcome } } },
+  }) as unknown as RecoveryServer
+
+  it('shows how old the newest snapshot is', () => {
+    const row = backupRow(runner({}, '2027-01-02T09:00:00Z'), now)!
+    expect(row.kind).toBe('backup')
+    expect(row.state).toBe('ok')
+    expect(row.detail).toContain(`The newest snapshot is ${duration(3 * 3600_000)} old`)
+  })
+
+  it('warns when the snapshot is more than twice its interval old or no folder is set, and fails when the last one failed; a server with none yet is fine', () => {
+    expect(backupRow(runner({}, '2026-12-30T12:00:00Z'), now)!.state).toBe('warning')
+    expect(backupRow(runner({}, null), now)!.state).toBe('ok')
+    expect(backupRow(runner({}, '2027-01-02T09:00:00Z', 'failed'), now)!.state).toBe('failed')
+    expect(backupRow(runner({}, null, null, null), now)!.detail).toContain('no backup folder is set')
+  })
+
+  it('says why the last snapshot was refused, and why a server writes none although the set names a folder', () => {
+    const refused = runner({}, '2027-01-02T09:00:00Z', 'failed')
+    refused.report!.state!.backup.last_failure = 'No snapshot was written: the disk of the backup folder has 200 MiB free, and a snapshot needs 1.2 GiB'
+    expect(backupRow(refused, now)!.detail).toContain('the disk of the backup folder has 200 MiB free')
+    const inside = runner({}, null, null, null)
+    inside.report!.state!.problem = "The backup set's folder '/srv/data' puts this server's snapshots inside its own volume"
+    const row = backupRow(inside, now)!
+    expect([row.state, row.detail]).toEqual(['warning', "The backup set's folder '/srv/data' puts this server's snapshots inside its own volume"])
+  })
+
+  it('shows nothing for a server that reported no state', () => {
+    expect(backupRow(runner(null, null), now)).toBeNull()
   })
 })

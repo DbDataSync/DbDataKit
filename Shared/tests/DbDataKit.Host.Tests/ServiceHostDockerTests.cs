@@ -72,14 +72,15 @@ public sealed class ServiceHostDockerTests : IClassFixture<ServiceHostDockerTest
             Assert.False(config["Privileged"]!.GetValue<bool>());
             Assert.Equal(["no-new-privileges"], Strings(config["SecurityOpt"]));
             Assert.Equal("no", config["RestartPolicy"]!["Name"]!.GetValue<string>());
-            // the image's variables and the machine's name: the host gives no other to a container it serves no endpoint
-            Assert.Equal(imageEnv.Append($"DBDATAKIT_HOST_MACHINE={Environment.MachineName.ToLowerInvariant()}").Order(StringComparer.Ordinal), Strings(inspected["Config"]!["Env"]).Order(StringComparer.Ordinal));
-            // two mounts: the service's host folder and its own volume; nothing else of the machine, no platform socket
+            // the image's variables, the machine's name and the service's backup folder: the host gives no other to a container it serves no endpoint
+            Assert.Equal(imageEnv.Append($"DBDATAKIT_HOST_MACHINE={Environment.MachineName.ToLowerInvariant()}").Append("DBDATAKIT_BACKUP=/backup").Order(StringComparer.Ordinal), Strings(inspected["Config"]!["Env"]).Order(StringComparer.Ordinal));
+            // three mounts: the service's host folder, its part of the backup set and its own volume; nothing else of the machine, no platform socket
             var mounts = inspected["Mounts"]!.AsArray().Select(m => (Type: m!["Type"]!.GetValue<string>(), Source: m["Source"]!.GetValue<string>(),
                 Name: m["Name"]?.GetValue<string>(), Destination: m["Destination"]!.GetValue<string>(), Rw: m["RW"]!.GetValue<bool>())).OrderBy(m => m.Destination).ToList();
-            Assert.Equal(2, mounts.Count);
-            Assert.Equal(("bind", host.HostFolder(service), "/data", true), (mounts[0].Type, mounts[0].Source, mounts[0].Destination, mounts[0].Rw));
-            Assert.Equal(("volume", host.VolumeName(service), "/volume", true), (mounts[1].Type, mounts[1].Name, mounts[1].Destination, mounts[1].Rw));
+            Assert.Equal(3, mounts.Count);
+            Assert.Equal(("bind", ServiceHost.BackupFolderOf(host.Settings, service), "/backup", true), (mounts[0].Type, mounts[0].Source, mounts[0].Destination, mounts[0].Rw));
+            Assert.Equal(("bind", host.HostFolder(service), "/data", true), (mounts[1].Type, mounts[1].Source, mounts[1].Destination, mounts[1].Rw));
+            Assert.Equal(("volume", host.VolumeName(service), "/volume", true), (mounts[2].Type, mounts[2].Name, mounts[2].Destination, mounts[2].Rw));
             Assert.Equal(["/tmp"], ((JsonObject)config["Tmpfs"]!).Select(t => t.Key));
             var networks = ((JsonObject)inspected["NetworkSettings"]!["Networks"]!).Select(n => n.Key).Order();
             Assert.Equal(ServicePairs.NetworksOf(prefix, service.Service, SuiteServices.All.ToList()).Order(), networks);

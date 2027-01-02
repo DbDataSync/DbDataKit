@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router-dom'
 import { ErrorBanner, TabLinks, type SubTab } from '@dbdatakit/shell'
 import { ConsoleShell } from '../ConsoleShell'
+import { BackupSetCard } from './BackupSetCard'
 import {
   addressOf, backupOf, codeSpans, commitLine, configRollup, fileGroups, findings, hostReportSections, keyRows, recoveryApi, serverOfAddress, when,
   type RecoveryAnswer, type RecoveryConfig, type RecoveryServer,
@@ -348,6 +349,7 @@ export function RestorePage({ area = 'overview' }: { area?: RestoreArea }) {
         {data && area === 'configuration' && !serverAddress && <Configuration answer={data} />}
         {data && area === 'configuration' && serverAddress && (detail ? <ServerConfiguration answer={data} server={detail} /> : <div className="empty" data-testid="restore-no-server">No server is called {serverAddress}.</div>)}
         {data && area === 'keys' && <Keys answer={data} />}
+        {area === 'state' && <BackupSetCard />}
         {data && area === 'state' && <State answer={data} />}
         {data && area === 'files' && <Files answer={data} />}
         {data && <div className="hint" style={{ marginTop: 12 }} data-testid="restore-checked">Asked at {when(data.checked_at)}.</div>}

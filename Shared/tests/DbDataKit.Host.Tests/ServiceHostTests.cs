@@ -47,6 +47,21 @@ public sealed class ServiceHostTests : IDisposable
         Assert.Contains(first[1].Container!, platform.Removed);
     }
 
+    /// <summary>Each service gets its part of the backup set: a folder of its own under <c>backups/</c>, closed to other accounts, mounted in its container.</summary>
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
+    public async Task Each_service_gets_its_own_backup_folder_closed_to_other_accounts()
+    {
+        if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
+        var platform = Platform();
+        var settings = Settings(SuiteServices.Console, SuiteServices.Runner);
+
+        await new ServiceHost(settings, platform).StartAsync(Cancel);
+
+        var folders = platform.Created.Select(s => s.BackupFolder).ToList();
+        Assert.Equal([Path.Combine(root, "backups", "console"), Path.Combine(root, "backups", "runner")], folders);
+        Assert.All(folders, f => Assert.Equal(HostFolders.FolderMode, File.GetUnixFileMode(f!)));
+    }
+
     /// <summary>
     /// On the console's machine the host runs the suite's signer before the console: a container of the host's own image running `dbdatakit signer
     /// serve`, with no network, no volume and no published port, its host folder `signer` its one folder. The host starts it again when it stops,
@@ -642,13 +657,13 @@ public sealed class ServiceHostTests : IDisposable
     }
 
     [Fact(Timeout = HostTestTimeouts.Ordinary)]
-    public async Task The_only_variable_of_a_service_the_host_serves_no_endpoint_is_the_machine_s_name_the_Gateway_s_management_API_listens_on_the_container_s_addresses_by_its_image()
+    public async Task The_only_variables_of_a_service_the_host_serves_no_endpoint_are_the_machine_s_name_and_its_backup_folder_the_Gateway_s_management_API_listens_on_the_container_s_addresses_by_its_image()
     {
         if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
         var platform = Platform();
         await new ServiceHost(Settings([.. SuiteServices.All]), platform).StartAsync(Cancel);
         Assert.Equal(4, platform.Created.Count);
-        Assert.All(platform.Created, s => Assert.Equal([$"DBDATAKIT_HOST_MACHINE={Environment.MachineName.ToLowerInvariant()}"],
+        Assert.All(platform.Created, s => Assert.Equal([$"DBDATAKIT_HOST_MACHINE={Environment.MachineName.ToLowerInvariant()}", "DBDATAKIT_BACKUP=/backup"],
             DockerServiceContainers.Body(s)["Env"]!.AsArray().Select(v => v!.GetValue<string>())));
     }
 

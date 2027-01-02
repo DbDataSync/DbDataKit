@@ -2767,6 +2767,24 @@ Each item below used to get a message of its own naming what replaced it. It now
 
 - **New: a Build project's connection file takes an `odbc_proxy` section** (`engine: odbc`, `access: readonly`, no address or login). In a Runner task the Runner opens it and the task reads its rows and its catalog (tables, columns, primary keys) through it, with parameters written `@name`; outside a Runner task opening it fails naming the connection. Before, Build refused such a file. What to do: nothing.
 
+## One backup set for every server
+
+- **Changed: under the host service every server writes a snapshot every day into `/etc/dbdatakit/backups/<service>` and keeps seven.** Each
+  snapshot holds the server's state and a copy of the part of its volume a restore needs (`volume.json`, `volume/`), never a key. The host mounts
+  the folder at `/backup` in each service's container, so each container is made again at the host's next start. Keep the folder on another disk, or
+  copy it off the machine. How often and how many: the Restore page's State tab, card Backup set, or the operations `backup-set show` and
+  `backup-set set` (`backup.yml` of the console's configuration repository). A server run as a program writes into `<directory>/<service>` of that
+  set, or where its own `state.housekeeping.backup_directory` says (`docs/backup-and-recovery.md`, "The backup set").
+- **New: the Monitoring page shows how old each server's newest snapshot is**, with a warning when it is more than twice its interval old or no folder
+  is set, and a failure when the last one failed, with why.
+- **New: a server writes no snapshot when the disk of its backup folder would keep less than 1 GiB free** beside room for one more snapshot as large
+  as its newest; the Monitoring page says how much is free and how much is needed. What to do: free space there, lower `keep`, or move the folder.
+- **New: `every_hours` of the backup set is from 1 to 720 and `keep` from 1 to 100**, and a server run as a program refuses a set's folder inside its
+  own volume (its report says why). What to do: nothing, unless a value outside those was set.
+- **Changed: the console holds back a server whose `connection` holds a password written out** (a Gateway's `state.connection` with
+  `Password=hunter2`), as it already did for `password:` and `connection_string`, and no snapshot copies a configuration file that holds one
+  (`volume.json` names it). What to do: replace the value with a secret reference (`Password=secret:state-db`).
+
 ## A server's role ceiling is in the signed policy, not its certificate
 
 - **Changed: a trusted suite peer's certificate carries exactly one URI, its name, and a server's role ceiling is listed by the signer in the signed policy (`published-policy/1`, `signer-records/1`, both changed in place), under `ceilings`, by the server's name.** The signer writes it from the join token it recorded and keeps it through each renewal; `ceilings` in `trust-policy.yaml` fails naming the line, so the console cannot raise a ceiling. A certificate of an earlier release carries the ceiling as a second URI (`dbdatakit-ceiling:...`) and is refused by every peer. What to do: forget each server and machine on the console and join it again with a new join token; to change a server's ceiling later, join it again with a token that names the roles you want.

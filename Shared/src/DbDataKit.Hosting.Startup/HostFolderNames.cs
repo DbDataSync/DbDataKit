@@ -10,6 +10,9 @@ public static class HostFolderNames
     /// <summary>The host's settings file.</summary>
     public const string SettingsFile = "host.yaml";
 
+    /// <summary>The host's folders on a machine when its settings name no other.</summary>
+    public const string DefaultRoot = "/etc/dbdatakit";
+
     /// <summary>
     /// The mark of a machine that is to join a console on another machine and has not: the host starts no service while it is there. The install
     /// writes it, and <c>dbdatakit join</c> removes it once the machine joined.
@@ -51,6 +54,9 @@ public static class HostFolderNames
 
     /// <summary>The folder of an upgrade's way back.</summary>
     public const string RollbackFolder = "rollback";
+
+    /// <summary>The machine's part of the suite's backup set: a folder for each service, mounted in its container.</summary>
+    public const string BackupsFolder = "backups";
 
     /// <summary>Each service's outbound list as the console last gave it.</summary>
     public const string EgressListsFile = "egress-lists.json";
