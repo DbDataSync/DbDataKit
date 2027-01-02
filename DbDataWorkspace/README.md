@@ -172,7 +172,10 @@ What each section holds:
   its tables by logical name, and the deployment gives their physical names.
 - `needs`: each definition or table the release reads and does not contain. Cutting the release writes this section. A need has its kind, the
   columns or members the release reads with their types (`reads`), and, when the cut knows them, the cut release that offers it
-  (`from: release@version`, or `workspace/release@version` for another workspace) and that release's offer.
+  (`from: release@version`, or `workspace/release@version` for another workspace) and that release's offer. `any_member` lists the readers of
+  the release that may read any member of it, as `<project>/<kind>:<name>` (such as `reports/page:board`, a dashboard with a widget of semantic
+  SQL, or `portal/app:portal`, an app with code): a change to any member of the model may break them, not only a change to a member in `reads`.
+  A need read only by such readers has no `reads`.
 - `offers`: each definition the release lets other releases use, written by hand: its kind, the included project that holds it, its name in that
   project (`model`) and the columns it offers.
 
@@ -194,6 +197,54 @@ The reader is strict, and each problem names the file and the line:
   'releases/gone.release.yaml' does not exist; add it, or take its line out of 'releases:'.` The workspace itself still reads: the server reads the
   release files only when it works with releases (`WorkspaceLayout.ReadReleases`).
 - Two release files with the same `name` fail, naming both files.
+- A reader under `any_member` that is not `<project>/<kind>:<name>` fails, naming the need.
+
+### The list of changes and the suggested version
+
+`ReleaseChanges.Compare` (`DbDataKit.Releases`) compares the definitions of a release as its projects build them now with those of the last cut
+release, and suggests the next version. Each definition is its node of the dependency graph (`docs/lineage.md`, "The node description"), the hash
+of its content and, for a semantic model, the type of each member. Each change is a line that says what changed, where (project, kind, name, table,
+column or member), its effect on the version and why:
+
+- Removing a column of a table a definition writes, a member of a model, a table a definition writes, a definition or an offer, or a column of an
+  offer, raises the major number. So does changing a column's or a member's type.
+- Adding one of them raises the minor number.
+- Any other change the nodes show raises the patch number: what a definition reads, the key of a table it writes, the entity models it writes,
+  what its runs report, or the definition an offer gives.
+- A definition whose content changed while its node did not, such as an edited integration script or app code, raises the patch number and is
+  marked "cannot judge", for the person to look at.
+
+Types are compared ignoring case and spaces, by `TypeChanges` (`DbDataKit.Lineage`), the same comparison the compatibility check makes
+(`docs/lineage.md`, "The compatibility check"). A change of type that `TypeChanges.Compatible` lists keeps readers working and raises the minor
+number; that list is empty, so `int` to `bigint` raises the major number.
+
+The suggested version is the last version raised by the largest effect: the next major number with the others at 0, the next minor number with the
+patch at 0, or the next patch number. A release with no change suggests the next patch number, since a version is cut once; the first release
+suggests `1.0.0`. For example, after `sales 2.3.0`, dropping `discount` from `orders` and adding `channel` to `customers` gives two lines and
+suggests `3.0.0`:
+
+```
+column 'channel' added to 'sales.customers' of the build-model 'customers' of 'models': minor, because adding it breaks nothing that reads the release
+column 'discount' removed from 'sales.orders' of the build-model 'orders' of 'models': major, because removing it can break what reads it
+```
+
+### The needs a release derives
+
+`ReleaseNeeds.Derive` (`DbDataKit.Releases`) works out what a release needs from the nodes of its definitions:
+
+- Each model the release reads and does not contain is one need: a semantic model a dashboard, a report, an app or a semantic model reads, or an
+  entity model an app reads. The need lists the members every reader uses, with their types where the reader's build knew them. However many
+  readers there are, there is one need for the model. A reader that lists no members, such as a dashboard with a widget of semantic SQL or an app
+  with code, may read any member: the need names it beside the members the others use.
+- Each table the release reads and no definition of it writes is one need, with the columns every reader reads. A reader that lists no columns of
+  the table is named the same way.
+- A model or table the release contains or builds is no need. What people saved for themselves on a Gateway is in no release and adds nothing.
+
+For example, three dashboards of the project `reports` over `finance`, reading `revenue` (decimal) and `region` (text) between them, derive one
+need of `finance` with those two members; a release that also contains `finance` derives none. Two Build models reading `dbo.customers` of the
+slot `crm`, one the columns `id` and `name` and one `id` and `region`, derive one need of that table with `id`, `name` and `region`.
+
+A widget of semantic SQL, or of a saved query, names no members in its page's node (`ViewDefinitions.Uses`), so its page counts as a reader of any member.
 
 ## A project that follows a git remote
 
