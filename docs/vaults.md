@@ -641,7 +641,8 @@ path "secret/data/connections/erp/*" {
 
 A secret's name in the policy is its path in the engine, and a trailing `*` takes every path that starts so. A path that holds anything but
 letters, digits, `.`, `_`, `-` and `/` (or a `..` part) is left out of the cluster's rules, and the host's log names it. A Runner of `us`, the
-console, or any group no rule names, finds no role that takes its certificate: its sign-in is refused, and the read fails naming the secret
+console, or any group no rule names, finds no role that takes its certificate (a rule reads secrets only for a Gateway, a Runner, a Workspace or
+an ODBC proxy; the host leaves out a rule of any other kind and names it in its log): its sign-in is refused, and the read fails naming the secret
 ([When a read fails](#when-a-read-fails)).
 
 The revocation list is an X.509 CRL that the host writes at `auth/cert/crls/dbdatakit` at every pass, with the serial of each revoked

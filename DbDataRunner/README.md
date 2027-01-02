@@ -363,6 +363,18 @@ line, a test in the Workspace) it cannot be opened, and opening it fails naming 
 an Access database on `winsrv01` binds its `legacy` slot to the connection `sales-access`, whose `odbc_proxy` names `winsrv01` and the source
 `sales`; the drain asks the Runner for `legacy` and reads `sales` through the proxy.
 
+### How a Build project's tasks open a source behind the ODBC proxy
+
+A Build task opens a source behind the ODBC proxy the same way: the project's connection file is `engine: odbc`, `access: readonly` and the
+`odbc_proxy` section, the Runner writes no `DBDATAKIT_BUILD_<SLOT>_READ` for the slot (it has no login to write), and the task asks the Runner for
+the slot as a database connection. It reads the source's rows through that connection, with parameters written `@name`, and its tables, columns and
+primary keys from the proxy's catalog, which has no foreign keys or indexes. A channel that binds the slot to a connection with a login of its own
+(a copy of the source to try the project on) is read with that login, as any slot is.
+
+For example, a project has `connections/sales.yaml` with `odbc_proxy: { proxy: winsrv01, source: sales }` and a mapped model `src.orders` on it.
+The task that inspects `sales` asks the Runner for `sales` and reads through `winsrv01`. Outside a Runner task, `project model update` says the
+connection is read through the ODBC proxy, so it is opened only in a Runner task, and updates what the other connections give.
+
 `library-validate` writes a scratch table into the connection its input names. In a channel that leaves a read slot unbound, the run has only
 production's read login for it, so the validation fails unless that login may create tables: bind the slot in the channel to validate against it.
 

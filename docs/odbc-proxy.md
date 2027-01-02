@@ -66,8 +66,9 @@ rules:
 ```
 
 With that rule, a Runner of the group `eu` reads `sales` through the proxies of the group `windows`. A Runner of another group, or a read of `hr`,
-is refused, and the refusal names the source and the caller's group. The console manages the proxy but reads no source through it: the policy
-lets no rule name the console.
+is refused, and the refusal names the source and the caller's group. Only a Gateway, a Runner, a Workspace or another proxy reads a source. The
+console manages the proxy but reads no source through it: the policy refuses a `read_source` rule that names the console, a host, a vault node or
+a reconciler, and the proxy refuses their reads whatever its copy of the policy says (`a console reads no source`).
 
 The proxy decides by the copy of the policy it holds. When that copy is older than the policy's staleness ceiling, the proxy refuses every read
 until it fetches a newer one.
@@ -133,9 +134,10 @@ odbc_proxy:
   The hint says to remove the key and write `proxy: <name>`.
 - A Runner's task reads the connection as it reads any database (`IDatabaseConnection`), through its hosted connection. The Runner names the run to
   the proxy (`run:<id>`, which the proxy writes into its audit), and refuses a write before it leaves the Runner.
-- Sync, Build, the Store and the Gateway's data sources do not read or write through a proxy. They refuse the connection when they load it:
+- A Sync replication set and a Build project read such a source in a Runner task, where the Runner opens it
+  ([DbDataRunner](../DbDataRunner/README.md#how-a-build-projects-tasks-open-a-source-behind-the-odbc-proxy)). It is only a source there.
+- The Store and the Gateway's data sources do not read or write through a proxy. They refuse the connection when they load it:
   ``The connection 'sales-access' (file 'sales-access.yaml') is reached through an ODBC proxy (`odbc_proxy`), and this program accepts the database group only: it does not read from or write to a proxy source.``
-  A Sync replication whose source or target is such a connection does not start for that reason.
 
 ### How the Runner finds the proxy
 

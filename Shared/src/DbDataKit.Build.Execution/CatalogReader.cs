@@ -48,7 +48,7 @@ WHERE t.table_schema = ? AND t.table_type IN ('BASE TABLE', 'VIEW')";
     {
         if (target == EngineNames.DuckDb) return await ReadDuckDbObjectsAsync(read, schema, objectName, ct);
         if (target == EngineNames.FlightSql) return await ReadFlightSqlObjectsAsync(read, schema, objectName, ct);
-        if (target == EngineNames.Odbc) return read.Dialect.Catalog == Models.CatalogStyle.Odbc ? await ReadOdbcObjectsAsync(read, schema, objectName, ct) : await ReadInformationSchemaObjectsAsync(read, schema, objectName, ct);
+        if (target == EngineNames.Odbc) return read.CatalogFromSource ? await ReadOdbcObjectsAsync(read, schema, objectName, ct) : await ReadInformationSchemaObjectsAsync(read, schema, objectName, ct);
         // SQL Server and PostgreSQL: the shared catalog readers, run through the read session (plan 13, B04)
         return await SharedCatalog.ReadObjectsAsync(read, target == EngineNames.Postgres, schema, objectName, ct);
     }
