@@ -45,6 +45,12 @@ public interface IRun
     /// </summary>
     string? ApprovedStatements { get; }
 
+    /// <summary>
+    /// The name of the connection the run's channel binds the slot <paramref name="slot"/> of the package <paramref name="package"/> to, or null when it binds none: a name only, never an address or a login. A package
+    /// that reads a table another package writes compares that binding with its own before it runs.
+    /// </summary>
+    Task<string?> SlotBindingAsync(string package, string slot, CancellationToken ct);
+
     /// <summary>Says in the run's log what a dry run would have sent or written (nothing is written by this call but the log line); a job calls it where it skips a write because <see cref="DryRun"/> is true.</summary>
     void WouldDo(string what);
 

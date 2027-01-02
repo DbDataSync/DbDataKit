@@ -581,6 +581,17 @@ internal sealed partial class RunnerProtocolService(RunSessions sessions, RunAns
         return "read";
     }
 
+    public override Task<SlotBindingReply> SlotBinding(SlotBindingRequest request, ServerCallContext context) => Guard(() =>
+    {
+        var session = Started(context);
+        if (string.IsNullOrWhiteSpace(request.Package) || string.IsNullOrWhiteSpace(request.Slot)) throw Refuse(StatusCode.InvalidArgument, "Name the package and the slot.");
+        var resolver = session.Grant.Slots ?? throw Refuse(StatusCode.FailedPrecondition, "This runner has no connection bindings to read a slot's binding from.");
+        // the run's own channel only: a run learns what its channel binds, never another channel's bindings
+        var task = session.Grant.Start.Task;
+        var connection = resolver.BindingOf(new TaskRef(request.Package, task.Channel, task.Task), request.Slot);
+        return Task.FromResult(new SlotBindingReply { Bound = connection is not null, Connection = connection ?? "" });
+    });
+
     public override Task<ResolveConnectionReply> ResolveConnection(ResolveConnectionRequest request, ServerCallContext context) => Guard(async () =>
     {
         var session = Started(context);
