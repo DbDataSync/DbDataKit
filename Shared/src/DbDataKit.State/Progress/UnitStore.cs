@@ -31,16 +31,16 @@ public sealed record UnitSummary(int Total, int Done, int Skipped, int Failed, i
 public sealed class UnitStore(StateDatabase database, ProgressKey key)
 {
     private const string Module = ProgressModule.Name;
-    private const string Where = "package = $package AND channel = $channel AND task = $task AND chain = $chain AND unit_name = $unit_name AND unit_key = $unit_key";
+    private const string Where = "package = $package AND deployment = $deployment AND task = $task AND chain = $chain AND unit_name = $unit_name AND unit_key = $unit_key";
     private const string Columns = "chain, unit_name, unit_key, state, attempt, counts, started_at, completed_at, error, row_version";
-    private const string ChainWhere = "package = $package AND channel = $channel AND task = $task AND chain = $chain";
+    private const string ChainWhere = "package = $package AND deployment = $deployment AND task = $task AND chain = $chain";
 
     private DbCommand Bind(DbCommand cmd, string chain, string name, string unitKey) =>
-        cmd.Bind(database, "package", key.Package).Bind(database, "channel", key.Channel).Bind(database, "task", key.Task)
+        cmd.Bind(database, "package", key.Package).Bind(database, "deployment", key.Deployment).Bind(database, "task", key.Task)
             .Bind(database, "chain", chain).Bind(database, "unit_name", name).Bind(database, "unit_key", unitKey);
 
     private DbCommand BindChain(DbCommand cmd, string chain) =>
-        cmd.Bind(database, "package", key.Package).Bind(database, "channel", key.Channel).Bind(database, "task", key.Task).Bind(database, "chain", chain);
+        cmd.Bind(database, "package", key.Package).Bind(database, "deployment", key.Deployment).Bind(database, "task", key.Task).Bind(database, "chain", chain);
 
     /// <summary>
     /// <see cref="UnitBegin.Skip"/> for a unit completed in this chain; otherwise records it <c>started</c> in <paramref name="attempt"/> and says <see cref="UnitBegin.Run"/>. A unit already started in this very attempt
@@ -61,8 +61,8 @@ public sealed class UnitStore(StateDatabase database, ProgressKey key)
                 if (row is null)
                 {
                     using var insert = database.Command(Module, connection, transaction, database.Dialect.InsertOrIgnore(
-                        "{table:unit_result}", "package, channel, task, chain, unit_name, unit_key, state, attempt, started_at, row_version",
-                        "$package, $channel, $task, $chain, $unit_name, $unit_key, 'started', $attempt, $now, 1", "package, channel, task, chain, unit_name, unit_key"));
+                        "{table:unit_result}", "package, deployment, task, chain, unit_name, unit_key, state, attempt, started_at, row_version",
+                        "$package, $deployment, $task, $chain, $unit_name, $unit_key, 'started', $attempt, $now, 1", "package, deployment, task, chain, unit_name, unit_key"));
                     Bind(insert, chain, name, unitKey).Bind(database, "attempt", (long)attempt).Bind(database, "now", database.Time.GetUtcNow());
                     if (insert.ExecuteNonQuery() != 1) continue;
                     transaction.Commit();
@@ -115,8 +115,8 @@ public sealed class UnitStore(StateDatabase database, ProgressKey key)
             using var connection = database.OpenConnection();
             var now = database.Time.GetUtcNow();
             using var cmd = database.Command(Module, connection, database.Dialect.InsertOrIgnore(
-                "{table:unit_result}", "package, channel, task, chain, unit_name, unit_key, state, attempt, started_at, completed_at, row_version",
-                "$package, $channel, $task, $chain, $unit_name, $unit_key, 'skipped', $attempt, $now, $now, 1", "package, channel, task, chain, unit_name, unit_key"));
+                "{table:unit_result}", "package, deployment, task, chain, unit_name, unit_key, state, attempt, started_at, completed_at, row_version",
+                "$package, $deployment, $task, $chain, $unit_name, $unit_key, 'skipped', $attempt, $now, $now, 1", "package, deployment, task, chain, unit_name, unit_key"));
             Bind(cmd, chain, name, unitKey).Bind(database, "attempt", (long)attempt).Bind(database, "now", now);
             return cmd.ExecuteNonQuery() == 1;
         });

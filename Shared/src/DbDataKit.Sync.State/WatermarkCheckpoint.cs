@@ -24,14 +24,14 @@ public static class WatermarkCheckpoint
     public const string PendingPositionTime = "pending_position_time";
     public const string PendingBatch = "pending_batch";
 
-    /// <summary>The package a stand-alone Sync keeps its positions under, until a replication set is published as a package (slice E12): the progress store is keyed by package, channel and task.</summary>
+    /// <summary>The package a stand-alone Sync keeps its positions under, until a replication set is published as a package (slice E12): the progress store is keyed by package, deployment and task.</summary>
     public const string Package = SyncState.ServiceId;
 
-    /// <summary>The channel of a stand-alone Sync.</summary>
-    public const string Channel = "local";
+    /// <summary>The place a stand-alone Sync keeps its positions under, in the progress store's deployment column.</summary>
+    public const string Deployment = "local";
 
     /// <summary>The progress store key of a replication's positions: the replication is the task.</summary>
-    public static ProgressKey KeyFor(string taskName) => new(Package, Channel, taskName);
+    public static ProgressKey KeyFor(string taskName) => new(Package, Deployment, taskName);
 
     /// <summary>The checkpoint as a package declares it.</summary>
     public static DeclaredCheckpoint Declaration { get; } = new(

@@ -208,7 +208,7 @@ public sealed class ChangeWatermarkStore(StateDatabase database)
     /// </summary>
     public bool PromotePendingLoad(string bulkLoadBatchId)
     {
-        var waiting = database.Retry(() => ProgressStore.FindTextPart(database, WatermarkCheckpoint.Package, WatermarkCheckpoint.Channel, WatermarkCheckpoint.Name, WatermarkCheckpoint.PendingBatch, bulkLoadBatchId));
+        var waiting = database.Retry(() => ProgressStore.FindTextPart(database, WatermarkCheckpoint.Package, WatermarkCheckpoint.Deployment, WatermarkCheckpoint.Name, WatermarkCheckpoint.PendingBatch, bulkLoadBatchId));
         var promoted = 0;
         foreach (var (task, item) in waiting)
         {

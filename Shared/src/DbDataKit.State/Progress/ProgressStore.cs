@@ -3,8 +3,12 @@ using System.Globalization;
 
 namespace DbDataKit.State;
 
-/// <summary>Whose progress this is: a task of a package on a channel. A preview's progress never mixes with production's, because the channel is part of every key.</summary>
-public sealed record ProgressKey(string Package, string Channel, string Task);
+/// <summary>
+/// Whose progress this is: a task of a package in a deployment. A preview's progress never mixes with production's, and two deployments in one channel keep their own, because the
+/// deployment is part of every key. A Runner keeps a task's progress under its deployment's key (a named deployment's name, or <c>channel:&lt;channel id&gt;</c> for a channel's
+/// implicit deployment, so a rename of the channel keeps it); a stand-alone service names a place of its own.
+/// </summary>
+public sealed record ProgressKey(string Package, string Deployment, string Task);
 
 /// <summary>A checkpoint as it stands: its parts and the version a writer has to name to move it.</summary>
 public sealed record Checkpoint(string Name, string ItemKey, long Version, IReadOnlyDictionary<string, ProgressValue> Parts, DateTimeOffset UpdatedAt, string? UpdatedBy);
@@ -95,9 +99,9 @@ public sealed class ProgressStore(StateDatabase database, ProgressKey key)
     }
 
     private void BindKey(DbCommand cmd) =>
-        cmd.Bind(database, "package", key.Package).Bind(database, "channel", key.Channel).Bind(database, "task", key.Task);
+        cmd.Bind(database, "package", key.Package).Bind(database, "deployment", key.Deployment).Bind(database, "task", key.Task);
 
-    private const string KeyWhere = "package = $package AND channel = $channel AND task = $task";
+    private const string KeyWhere = "package = $package AND deployment = $deployment AND task = $task";
 
     // ---------- the typed value, in the column of its type ----------
 
@@ -154,8 +158,8 @@ public sealed class ProgressStore(StateDatabase database, ProgressKey key)
     }
 
     private static string InsertPart(bool part) =>
-        "INSERT INTO {table:" + (part ? "checkpoint_part" : "state_value") + "} (package, channel, task, name, item_key, " + (part ? "part, " : "row_version, ") + "value_type, value_text, value_int, value_decimal, value_at, value_bool, value_payload, value_json" + (part ? "" : ", updated_at") + ") " +
-        "VALUES ($package, $channel, $task, $name, $item_key, " + (part ? "$part, " : "$row_version, ") + "$value_type, $value_text, $value_int, $value_decimal, $value_at, $value_bool, $value_payload, CAST($value_json AS {{json}})" + (part ? "" : ", $updated_at") + ")";
+        "INSERT INTO {table:" + (part ? "checkpoint_part" : "state_value") + "} (package, deployment, task, name, item_key, " + (part ? "part, " : "row_version, ") + "value_type, value_text, value_int, value_decimal, value_at, value_bool, value_payload, value_json" + (part ? "" : ", updated_at") + ") " +
+        "VALUES ($package, $deployment, $task, $name, $item_key, " + (part ? "$part, " : "$row_version, ") + "$value_type, $value_text, $value_int, $value_decimal, $value_at, $value_bool, $value_payload, CAST($value_json AS {{json}})" + (part ? "" : ", $updated_at") + ")";
 
     // ---------- checkpoints ----------
 
@@ -250,7 +254,7 @@ public sealed class ProgressStore(StateDatabase database, ProgressKey key)
         if (current is null)
         {
             using var insert = database.Command(Module, connection, transaction,
-                "INSERT INTO {table:checkpoint_head} (package, channel, task, name, item_key, row_version, updated_at, updated_by) VALUES ($package, $channel, $task, $name, $item_key, $version, $at, $by);");
+                "INSERT INTO {table:checkpoint_head} (package, deployment, task, name, item_key, row_version, updated_at, updated_by) VALUES ($package, $deployment, $task, $name, $item_key, $version, $at, $by);");
             BindKey(insert);
             insert.Bind(database, "name", name).Bind(database, "item_key", itemKey).Bind(database, "version", version).Bind(database, "at", now).Bind(database, "by", runId?.ToString("D") ?? actor, System.Data.DbType.String);
             insert.ExecuteNonQuery();
@@ -304,7 +308,7 @@ public sealed class ProgressStore(StateDatabase database, ProgressKey key)
     private void History(DbConnection connection, DbTransaction transaction, string name, string itemKey, string part, ProgressType type, string? old, string? @new, long version, Guid? runId, string? actor, DateTimeOffset at)
     {
         using var cmd = database.Command(Module, connection, transaction,
-            "INSERT INTO {table:checkpoint_history} (package, channel, task, name, item_key, part, value_type, old_value, new_value, head_version, run_id, actor, changed_at) VALUES ($package, $channel, $task, $name, $item_key, $part, $type, $old, $new, $version, $run, $actor, $at);");
+            "INSERT INTO {table:checkpoint_history} (package, deployment, task, name, item_key, part, value_type, old_value, new_value, head_version, run_id, actor, changed_at) VALUES ($package, $deployment, $task, $name, $item_key, $part, $type, $old, $new, $version, $run, $actor, $at);");
         BindKey(cmd);
         cmd.Bind(database, "name", name).Bind(database, "item_key", itemKey).Bind(database, "part", part).Bind(database, "type", type.ToString())
             .Bind(database, "old", old, System.Data.DbType.String).Bind(database, "new", @new, System.Data.DbType.String).Bind(database, "version", version)
@@ -357,14 +361,14 @@ public sealed class ProgressStore(StateDatabase database, ProgressKey key)
     }
 
     /// <summary>
-    /// The tasks and item keys, under one package and channel, whose checkpoint <paramref name="name"/> has the text part <paramref name="part"/> equal to <paramref name="value"/>: how a writer finds the checkpoint a
+    /// The tasks and item keys, under one package and deployment, whose checkpoint <paramref name="name"/> has the text part <paramref name="part"/> equal to <paramref name="value"/>: how a writer finds the checkpoint a
     /// piece of work refers to by an id it was given (Sync's pending initial load names its bulk-load batch). Reads across every task of the package, which is why it is not a member.
     /// </summary>
-    public static IReadOnlyList<(string Task, string ItemKey)> FindTextPart(StateDatabase database, string package, string channel, string name, string part, string value)
+    public static IReadOnlyList<(string Task, string ItemKey)> FindTextPart(StateDatabase database, string package, string deployment, string name, string part, string value)
     {
         using var connection = database.OpenConnection();
-        using var cmd = database.Command(Module, connection, "SELECT task, item_key FROM {table:checkpoint_part} WHERE package = $package AND channel = $channel AND name = $name AND part = $part AND value_type = 'Text' AND value_text = $value;");
-        cmd.Bind(database, "package", package).Bind(database, "channel", channel).Bind(database, "name", name).Bind(database, "part", part).Bind(database, "value", value);
+        using var cmd = database.Command(Module, connection, "SELECT task, item_key FROM {table:checkpoint_part} WHERE package = $package AND deployment = $deployment AND name = $name AND part = $part AND value_type = 'Text' AND value_text = $value;");
+        cmd.Bind(database, "package", package).Bind(database, "deployment", deployment).Bind(database, "name", name).Bind(database, "part", part).Bind(database, "value", value);
         using var reader = cmd.ExecuteReader();
         var found = new List<(string, string)>();
         while (reader.Read()) found.Add((reader.GetString(0), reader.GetString(1)));
@@ -460,7 +464,7 @@ public sealed class ProgressStore(StateDatabase database, ProgressKey key)
         Write((connection, transaction) =>
         {
             using var cmd = database.Command(Module, connection, transaction,
-                "INSERT INTO {table:state_history} (package, channel, task, name, item_key, value_type, old_value, old_type, new_value, actor, changed_at) VALUES ($package, $channel, $task, $name, $item_key, $type, $old, $old_type, $new, $actor, $at);");
+                "INSERT INTO {table:state_history} (package, deployment, task, name, item_key, value_type, old_value, old_type, new_value, actor, changed_at) VALUES ($package, $deployment, $task, $name, $item_key, $type, $old, $old_type, $new, $actor, $at);");
             BindKey(cmd);
             cmd.Bind(database, "name", name).Bind(database, "item_key", itemKey).Bind(database, "type", (@new ?? old)!.Type.ToString())
                 .Bind(database, "old", old?.Canonical(), System.Data.DbType.String).Bind(database, "old_type", old?.Type.ToString(), System.Data.DbType.String)
@@ -574,8 +578,8 @@ public sealed class ProgressStore(StateDatabase database, ProgressKey key)
         {
             using var connection = database.OpenConnection();
             using var cmd = database.Command(Module, connection, database.Dialect.InsertOrIgnore(
-                "{table:file_ledger}", "package, channel, task, connection, path, size, modified_at, content_hash, first_seen_at",
-                "$package, $channel, $task, $connection, $path, $size, $modified, $hash, $now", "package, channel, task, connection, content_hash"));
+                "{table:file_ledger}", "package, deployment, task, connection, path, size, modified_at, content_hash, first_seen_at",
+                "$package, $deployment, $task, $connection, $path, $size, $modified, $hash, $now", "package, deployment, task, connection, content_hash"));
             BindKey(cmd);
             cmd.Bind(database, "connection", connectionName).Bind(database, "path", path).Bind(database, "size", size).Bind(database, "modified", modifiedAt)
                 .Bind(database, "hash", contentHash).Bind(database, "now", database.Time.GetUtcNow());
@@ -586,8 +590,8 @@ public sealed class ProgressStore(StateDatabase database, ProgressKey key)
     public bool NoteFile(DbConnection connection, DbTransaction? transaction, string connectionName, string path, long size, DateTimeOffset modifiedAt, string contentHash)
     {
         using var cmd = database.Command(Module, connection, transaction, database.Dialect.InsertOrIgnore(
-            "{table:file_ledger}", "package, channel, task, connection, path, size, modified_at, content_hash, first_seen_at",
-            "$package, $channel, $task, $connection, $path, $size, $modified, $hash, $now", "package, channel, task, connection, content_hash"));
+            "{table:file_ledger}", "package, deployment, task, connection, path, size, modified_at, content_hash, first_seen_at",
+            "$package, $deployment, $task, $connection, $path, $size, $modified, $hash, $now", "package, deployment, task, connection, content_hash"));
         BindKey(cmd);
         cmd.Bind(database, "connection", connectionName).Bind(database, "path", path).Bind(database, "size", size).Bind(database, "modified", modifiedAt)
             .Bind(database, "hash", contentHash).Bind(database, "now", database.Time.GetUtcNow());
@@ -623,7 +627,7 @@ public sealed class ProgressStore(StateDatabase database, ProgressKey key)
             }
 
             using var cmd = database.Command(Module, connection, database.Dialect.InsertOrIgnore(
-                "{table:idempotency_key}", "package, channel, task, idem_key, created_at, expires_at", "$package, $channel, $task, $key, $now, $expires", "package, channel, task, idem_key"));
+                "{table:idempotency_key}", "package, deployment, task, idem_key, created_at, expires_at", "$package, $deployment, $task, $key, $now, $expires", "package, deployment, task, idem_key"));
             BindKey(cmd);
             cmd.Bind(database, "key", idempotencyKey).Bind(database, "now", now).Bind(database, "expires", now + lifetime);
             return cmd.ExecuteNonQuery() == 1;
@@ -660,7 +664,7 @@ public sealed class ProgressStore(StateDatabase database, ProgressKey key)
         {
             using var connection = database.OpenConnection();
             using var cmd = database.Command(Module, connection,
-                "INSERT INTO {table:dead_letter} (id, package, channel, task, source, error, attempts, status, body_payload, first_failed_at, last_failed_at) VALUES ($id, $package, $channel, $task, $source, $error, 1, 'open', $body, $now, $now);");
+                "INSERT INTO {table:dead_letter} (id, package, deployment, task, source, error, attempts, status, body_payload, first_failed_at, last_failed_at) VALUES ($id, $package, $deployment, $task, $source, $error, 1, 'open', $body, $now, $now);");
             BindKey(cmd);
             var now = database.Time.GetUtcNow();
             cmd.Bind(database, "id", letter).Bind(database, "source", source).Bind(database, "error", error).Bind(database, "body", bodyPayload, System.Data.DbType.Guid).Bind(database, "now", now);
@@ -718,7 +722,7 @@ public sealed class ProgressStore(StateDatabase database, ProgressKey key)
         {
             using var connection = database.OpenConnection();
             using var cmd = database.Command(Module, connection,
-                "INSERT INTO {table:inbox_item} (id, package, channel, task, source, signature_ok, received_at, body_payload, taken_by, taken_at) VALUES ($id, $package, $channel, $task, $source, $ok, $now, $body, $by, $takenAt);");
+                "INSERT INTO {table:inbox_item} (id, package, deployment, task, source, signature_ok, received_at, body_payload, taken_by, taken_at) VALUES ($id, $package, $deployment, $task, $source, $ok, $now, $body, $by, $takenAt);");
             BindKey(cmd);
             var now = database.Time.GetUtcNow();
             cmd.Bind(database, "id", item).Bind(database, "source", source).Bind(database, "ok", signatureOk).Bind(database, "now", now).Bind(database, "body", bodyPayload, System.Data.DbType.Guid)
