@@ -1,3 +1,4 @@
+using DbDataKit.Lineage;
 using DbDataKit.Testing.State;
 using DbDataKit.State;
 
@@ -72,7 +73,7 @@ public sealed class BacklogServiceTests : IDisposable
         Refused(() => service.Transition(Eve, item.Id, "ready"), BacklogProblem.Forbidden);
         Refused(() => service.Rank(Eve, item.Id, null), BacklogProblem.Forbidden);
         Refused(() => service.AddComment(Eve, item.Id, "Hi"), BacklogProblem.Forbidden);
-        Refused(() => service.AddLink(Eve, item.Id, "object", "app", "app:sales"), BacklogProblem.Forbidden);
+        Refused(() => service.AddLink(Eve, item.Id, "object", NodeKinds.App, "app:sales"), BacklogProblem.Forbidden);
         Refused(() => service.AddAttachment(Eve, item.Id, "a.txt", null, new MemoryStream([1])), BacklogProblem.Forbidden);
         Refused(() => service.SetSprint(Eve, item.Id, sprint.Id), BacklogProblem.Forbidden);
         Refused(() => service.CreateSprint(Eve, "DATA", "S2"), BacklogProblem.Forbidden);
@@ -133,7 +134,7 @@ public sealed class BacklogServiceTests : IDisposable
         service.UpdateItem(Ada, item.Id, new ItemPatch { Priority = Opt.Of<string?>("high"), Estimate = Opt.Of<decimal?>(3), Labels = Opt.Of<IReadOnlyList<string>?>(["etl", "Orders", "etl"]) });
         service.Transition(Bob, item.Id, "ready");
         service.AddComment(Bob, item.Id, "Needs the new connection.");
-        service.AddLink(Bob, item.Id, "object", "build-model", "build:orders");
+        service.AddLink(Bob, item.Id, "object", NodeKinds.BuildModel, "build:orders");
         service.Rank(Ada, Story(service, "Other").Id, item.Id);
 
         var history = service.Detail(Ada, item.Id).History;

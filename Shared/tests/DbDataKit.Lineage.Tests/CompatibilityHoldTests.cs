@@ -13,11 +13,11 @@ public class CompatibilityHoldTests
     private static DependencyNode Node(string channel, string kind, string name, IReadOnlyList<TableRead>? reads = null, IReadOnlyList<EntityModelRead>? models = null) =>
         new(LineageIdentity.SuiteObject($"gw~{channel}", kind, "sales-dw", name), new PackageNode(new PackageNodeKey("sales-dw", kind, name), reads ?? [], [], NodeReports.None, models));
 
-    private static DependencyNode Model(string channel) => Node(channel, "semantic-model", "sales", reads: [new TableRead(Table, ["price"])]);
+    private static DependencyNode Model(string channel) => Node(channel, NodeKinds.SemanticModel, "sales", reads: [new TableRead(Table, ["price"])]);
 
-    private static DependencyNode Dashboard(string channel) => Node(channel, "page", "overview", models: [new EntityModelRead(Model(channel).Id, ["orders.revenue"])]);
+    private static DependencyNode Dashboard(string channel) => Node(channel, NodeKinds.Page, "overview", models: [new EntityModelRead(Model(channel).Id, ["orders.revenue"])]);
 
-    private static readonly DependencyNode TableOnly = Node("prod", "page", "table-only", reads: [new TableRead(Table, [])]);
+    private static readonly DependencyNode TableOnly = Node("prod", NodeKinds.Page, "table-only", reads: [new TableRead(Table, [])]);
 
     private static IReadOnlyList<DependencyNode> Readers() => [Model("prod"), Model("test"), Dashboard("prod"), Dashboard("test"), TableOnly];
 
@@ -87,9 +87,9 @@ public class CompatibilityHoldTests
     public void A_reader_of_the_entity_model_whose_table_a_contract_drops_is_found_by_the_model_it_reads()
     {
         const string territory = "postgres://store.example/store.sales.territory";
-        var model = LineageIdentity.SuiteObject("gw~prod", "entity-model", "model-sales", "sales");
-        var app = Node("prod", "app", "portal", models: [new EntityModelRead(model, ["territory.manager"])]);
-        var other = Node("prod", "app", "codes", models: [new EntityModelRead(model, ["territory.code"])]);
+        var model = LineageIdentity.SuiteObject("gw~prod", NodeKinds.EntityModel, "model-sales", "sales");
+        var app = Node("prod", NodeKinds.App, "portal", models: [new EntityModelRead(model, ["territory.manager"])]);
+        var other = Node("prod", NodeKinds.App, "codes", models: [new EntityModelRead(model, ["territory.code"])]);
         var finding = Assert.Single(CompatibilityCheck.Check([new ColumnChange(territory, "manager", ColumnChanges.Removed)], [app, other], [model]));
         Assert.Equal((app.Id, "manager"), (finding.Reader, finding.Column));
     }
@@ -97,7 +97,7 @@ public class CompatibilityHoldTests
     [Fact]
     public void The_nodes_the_step_replaces_are_left_out()
     {
-        var findings = CompatibilityCheck.Check([DropPrice], Readers(), skip: n => n.Node.Key.Kind == "page");
+        var findings = CompatibilityCheck.Check([DropPrice], Readers(), skip: n => n.Node.Key.Kind == NodeKinds.Page);
         Assert.Equal(["sales", "sales"], findings.Select(f => f.Name));
     }
 }

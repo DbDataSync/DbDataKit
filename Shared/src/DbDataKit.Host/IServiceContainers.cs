@@ -250,6 +250,17 @@ public sealed record ServiceContainerSpec(
     public IReadOnlyList<string>? Dns { get; init; }
 
     /// <summary>
+    /// The service's part of the suite's backup set on the machine (<c>&lt;folders&gt;/backups/&lt;service&gt;</c>), mounted read-write at
+    /// <see cref="DbDataKit.Hosting.Startup.BackupSetNames.ContainerFolder"/>; the container is told it in
+    /// <see cref="DbDataKit.Hosting.Startup.BackupSetNames.FolderVariable"/>. Null for a container that writes no snapshot.
+    /// Design: docs/backup-and-recovery.md#the-backup-set
+    /// </summary>
+    public string? BackupFolder { get; init; }
+
+    /// <summary>The bind of <see cref="BackupFolder"/>, labelled for this one container like the host folder.</summary>
+    public static string BackupFolderBind(string folder) => $"{folder}:{DbDataKit.Hosting.Startup.BackupSetNames.ContainerFolder}:rw,Z";
+
+    /// <summary>
     /// The name of the machine the container runs on, which it is told in <see cref="ServicePaths.MachineVariable"/>: the host's own
     /// (<see cref="ServicePaths.ThisMachine"/>), since the host's container has the machine's host name.
     /// </summary>
@@ -270,6 +281,7 @@ public sealed record ServiceContainerSpec(
             parts = [.. parts, "machine", Machine];
             if (Entrypoint is not null) parts = [.. parts, Entrypoint];
             if (Dns is not null) parts = [.. parts, "dns", Dns];
+            if (BackupFolder is not null) parts = [.. parts, "backup", BackupFolderBind(BackupFolder)];
             var text = JsonSerializer.Serialize(parts);
             return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)))[..32];
         }

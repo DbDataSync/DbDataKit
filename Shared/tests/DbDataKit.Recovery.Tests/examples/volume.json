@@ -1,0 +1,14 @@
+{
+  "schema": "volume-copy/1",
+  "service": "runner",
+  "files": [
+    {
+      "path": "runner.yaml",
+      "size": 9,
+      "sha256": "b1946ac92492d2347c6235b4d2611184b1946ac92492d2347c6235b4d2611184"
+    }
+  ],
+  "left_out": [
+    "connections/"
+  ]
+}

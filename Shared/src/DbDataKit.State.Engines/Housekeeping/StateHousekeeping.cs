@@ -17,6 +17,11 @@ namespace DbDataKit.State.Engines.Housekeeping;
 /// and one service name share its schedule. A job that has never run is first due a short while after the start (<see cref="FirstRunDelay"/>, or the interval when that is shorter), so a server
 /// that starts does not write to its state at once; the loop does not even read its runs before then.
 /// </para>
+/// <para>
+/// Where a snapshot goes, how often and how many stay is the server's <see cref="BackupPlan"/>, asked again at each look, so a new copy of the console's
+/// backup set takes effect without a restart. A snapshot can hold more than the state (<c>also</c>: the copy of the server's volume), written into
+/// the snapshot's folder before it counts as a backup.
+/// </para>
 /// Composed by every server (the console, the Workspace, the Gateway, the Runner) as a hosted service; the jobs can also be run once (<see cref="RunRetention"/>, <see cref="RunBackupAsync"/>).
 /// </summary>
 public sealed class StateHousekeeping : IHostedService, IAsyncDisposable
@@ -33,6 +38,9 @@ public sealed class StateHousekeeping : IHostedService, IAsyncDisposable
     private readonly RetentionSettings _retention;
     private readonly RunStore _runs;
     private readonly ILogger _log;
+    private readonly string _directory;
+    private readonly Func<BackupPlan>? _plan;
+    private readonly Func<string, CancellationToken, Task<string?>>? _also;
     private CancellationTokenSource? _stop;
     private Task? _loop;
     private DateTimeOffset _started;
@@ -43,7 +51,13 @@ public sealed class StateHousekeeping : IHostedService, IAsyncDisposable
     /// <param name="service">The service name recorded on each run (the server's).</param>
     /// <param name="settings">The server's state settings: their <see cref="StateSettings.Retention"/> and <see cref="StateSettings.Housekeeping"/>.</param>
     /// <param name="directory">The server's directory: a relative backup folder is read from it.</param>
-    public StateHousekeeping(StateDatabase state, IReadOnlyList<StateModule> modules, StateScope scope, string service, StateSettings? settings, string directory, ILogger? log = null)
+    /// <param name="plan">Where snapshots go, how often and how many stay, asked at each look; null: the server's own <c>state.housekeeping</c>.</param>
+    /// <param name="also">
+    /// What else a snapshot holds, written into its folder before it counts (the copy of the server's volume); it answers one line for the run's log,
+    /// or null. Null: the state alone.
+    /// </param>
+    public StateHousekeeping(StateDatabase state, IReadOnlyList<StateModule> modules, StateScope scope, string service, StateSettings? settings, string directory, ILogger? log = null,
+        Func<BackupPlan>? plan = null, Func<string, CancellationToken, Task<string?>>? also = null)
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentException.ThrowIfNullOrWhiteSpace(service);
@@ -54,7 +68,9 @@ public sealed class StateHousekeeping : IHostedService, IAsyncDisposable
         _scope = scope;
         _retention = settings?.Retention ?? RetentionSettings.Defaults;
         Settings = settings?.Housekeeping ?? StateHousekeepingSettings.Defaults;
-        BackupDirectory = Settings.BackupDirectoryIn(directory);
+        _directory = directory;
+        _plan = plan;
+        _also = also;
         Service = service;
         _runs = new RunStore(state, service);
         _log = log ?? NullLogger.Instance;
@@ -63,8 +79,11 @@ public sealed class StateHousekeeping : IHostedService, IAsyncDisposable
 
     public StateHousekeepingSettings Settings { get; }
 
-    /// <summary>The full path of the backup folder; null when no snapshot is written.</summary>
-    public string? BackupDirectory { get; }
+    /// <summary>The full path of the backup folder as the plan says now; null when no snapshot is written.</summary>
+    public string? BackupDirectory => Plan().Folder;
+
+    /// <summary>Where snapshots go, how often and how many stay, as the server holds it now.</summary>
+    public BackupPlan Plan() => _plan?.Invoke() ?? new BackupPlan(Settings.BackupDirectoryIn(_directory), Settings.BackupEvery, Settings.BackupKeep, BackupPlan.FromSettings);
 
     public string Service { get; }
 
@@ -91,13 +110,20 @@ public sealed class StateHousekeeping : IHostedService, IAsyncDisposable
     /// <summary>Writes, verifies and prunes one snapshot of the state and records the run; refused when no folder is set.</summary>
     public async Task<StateBackupResult> RunBackupAsync(CancellationToken ct = default)
     {
-        if (BackupDirectory is not { } folder)
-            throw new InvalidOperationException($"No backup folder is set for {Service}: name one as state.housekeeping.backup_directory in its settings file.");
+        var plan = Plan();
+        if (plan.Folder is not { } folder)
+            throw new InvalidOperationException($"No backup folder is set for {Service}: set the backup set on the console, or name a folder as state.housekeeping.backup_directory in its settings file.");
         var runId = _runs.Start(BackupJobId);
         try
         {
-            var result = await new StateBackupJob(_state, _modules, _scope, new StateBackupSettings(folder, Settings.BackupKeep), _state.Time).RunAsync(ct).ConfigureAwait(false);
+            string? alsoLine = null;
+            var job = new StateBackupSettings(folder, plan.Keep)
+            {
+                Also = _also is null ? null : async (partial, token) => alsoLine = await _also(partial, token).ConfigureAwait(false),
+            };
+            var result = await new StateBackupJob(_state, _modules, _scope, job, _state.Time).RunAsync(ct).ConfigureAwait(false);
             _runs.Log(runId, "info", $"Wrote '{result.Directory}': {result.Rows.ToString(CultureInfo.InvariantCulture)} rows in {result.Tables.ToString(CultureInfo.InvariantCulture)} tables{(result.Verified ? ", verified against its manifest" : "")}" +
+                                     (alsoLine is null ? "" : $"; {alsoLine}") +
                                      (result.Pruned.Count > 0 ? $"; removed {result.Pruned.Count.ToString(CultureInfo.InvariantCulture)} older." : "."));
             _runs.Finish(runId, RunOutcome.Succeeded, result.Rows);
             return result;
@@ -151,7 +177,8 @@ public sealed class StateHousekeeping : IHostedService, IAsyncDisposable
     {
         // nothing is read or written at the start: the first look at the state is one first-run delay later (a server that starts, or a test that removes its state right after, is left alone)
         var first = Settings.RetentionEvery < FirstRunDelay ? Settings.RetentionEvery : FirstRunDelay;
-        if (BackupDirectory is not null && Settings.BackupEvery < first) first = Settings.BackupEvery;
+        var start = Plan();
+        if (start.Folder is not null && start.Every < first) first = start.Every;
         try { await Task.Delay(first, _state.Time, ct).ConfigureAwait(false); }
         catch (OperationCanceledException) { return; }
 
@@ -163,10 +190,11 @@ public sealed class StateHousekeeping : IHostedService, IAsyncDisposable
                 var now = _state.Time.GetUtcNow();
                 var retentionDue = NextDue(RetentionJobId, Settings.RetentionEvery);
                 if (retentionDue <= now) Try(RetentionJobId, RunRetention);
+                var plan = Plan();
                 DateTimeOffset? backupDue = null;
-                if (BackupDirectory is not null)
+                if (plan.Folder is not null)
                 {
-                    backupDue = NextDue(BackupJobId, Settings.BackupEvery);
+                    backupDue = NextDue(BackupJobId, plan.Every);
                     if (backupDue <= now)
                     {
                         try { await RunBackupAsync(ct).ConfigureAwait(false); }
@@ -177,7 +205,7 @@ public sealed class StateHousekeeping : IHostedService, IAsyncDisposable
 
                 now = _state.Time.GetUtcNow();
                 var next = NextDue(RetentionJobId, Settings.RetentionEvery);
-                if (BackupDirectory is not null) next = Min(next, NextDue(BackupJobId, Settings.BackupEvery));
+                if (plan.Folder is not null) next = Min(next, NextDue(BackupJobId, plan.Every));
                 wait = next - now;
             }
             catch (Exception ex) when (ex is not OperationCanceledException)

@@ -91,6 +91,10 @@ $ docker exec runner ls /volume
 cache  run  scratch  secrets  tls.cer  tls.pfx
 ```
 
+A third folder holds the service's snapshots, its part of [the backup set](backup-and-recovery.md#the-backup-set): under the host service, a
+folder of the host on `/backup`, named to the service by `DBDATAKIT_BACKUP=/backup`; for a service run as a process, `<directory>/<service>` of the
+set the console sets, or the folder `state.housekeeping.backup_directory` names. Keep that folder on another disk, or copy it off the machine.
+
 No container mounts another service's volume. The Gateway's local admin channel is a socket in its volume (`/volume/run/local/channel.sock`), so
 only the Gateway's user and root inside the Gateway's container reach it. `sudo dbdatakit gateway access mask-key-status` asks the running Gateway through it.
 

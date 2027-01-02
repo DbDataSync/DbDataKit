@@ -207,7 +207,7 @@ class ShippedGlobalEnvTests(unittest.TestCase):
 
     def test_the_gateway_default_is_the_machine_folder_of_the_shared_reader(self):
         host = (REPO_ROOT / "DbDataGateway/src/DbDataGateway.Server/Hosting/GatewayHost.cs").read_text(encoding="utf-8")
-        self.assertIn('SuiteEnvironment.ResolveServiceFolder("gateway")', host)
+        self.assertIn('SuiteEnvironment.ResolveServiceFolder("gateway", environment)', host)
 
     def test_no_manifest_names_a_variable_of_an_earlier_release(self):
         old = ("DBDATAKIT_CONSOLE_DIR", "DBDATARUNNER_SERVER_DIR", "DBDATASTORE_SERVER_DIR", "DBDATAWORKSPACE_SERVER_DIR", "DBDATABUILD_SERVER_DIR", "DbDataSync__App__RepoRoot")

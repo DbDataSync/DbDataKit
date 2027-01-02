@@ -127,7 +127,8 @@ public static class RecoveryFiles
     /// else in the volume is kept out of git by the repository's <c>.gitignore</c>.
     /// </summary>
     public static IReadOnlyList<string> ConsoleRepository { get; } =
-        ["connections/", "agents/", "skills/", "agent-policy.yml", "bindings.yml", "alerts.yml", DbDataKit.Connections.Bindings.LifecycleFile.Folder + "/", ConsoleLogsFile, OutboundListFile.Console.FileName, TrustPolicy.FileName, ConsoleServersFolder];
+        ["connections/", "agents/", "skills/", "agent-policy.yml", "bindings.yml", "alerts.yml", DbDataKit.Connections.Bindings.LifecycleFile.Folder + "/", ConsoleLogsFile, OutboundListFile.Console.FileName, TrustPolicy.FileName,
+         DbDataKit.State.Engines.Housekeeping.BackupSet.FileName, ConsoleServersFolder];
 
     /// <summary>
     /// The sealed export of the suite's root as the docs write it in the host's folder (<c>dbdatakit signer export-root /etc/dbdatakit/suite-root.sealed</c>):
@@ -265,6 +266,7 @@ public static class RecoveryFiles
         Add(runner, RecoveryPlace.Volume, RunnerGroupFile, Configuration, "The group's settings: a local copy of `servers/<instance id>/runner.yaml` of the console's configuration repository.");
         Add(runner, RecoveryPlace.Volume, DefinitionBindingsFile.DefaultFileName, Configuration, "The bindings of the group's package slots: a local copy of `servers/<instance id>/bindings.yaml` of the console's configuration repository.");
         Add(runner, RecoveryPlace.Volume, DbDataKit.Connections.Bindings.LifecycleFile.FileName, Configuration, "The install's lifecycle (its channels): a local copy of `servers/<instance id>/lifecycles/default.yaml` of the console's configuration repository.");
+        Add(runner, RecoveryPlace.Volume, DbDataKit.State.Engines.Housekeeping.BackupSet.FileName, Configuration, "The suite's backup set: a local copy of `servers/<instance id>/backup.yml` of the console's configuration repository.");
         Add(runner, RecoveryPlace.Volume, DbDataKit.Config.Git.LocalConfigCopy.ManifestName, Configuration, "The console's commit the Runner's copy is.");
         Add(runner, RecoveryPlace.Volume, DirectoryCertificate.PfxFileName, NotBackedUp, "The Runner's certificate, with its password in the secret store.", "The Runner makes a new one.");
         Add(runner, RecoveryPlace.Volume, DirectoryCertificate.CerFileName, NotBackedUp, "The public half of the Runner's certificate.", "It is written again with the certificate.");
@@ -277,6 +279,7 @@ public static class RecoveryFiles
         var workspace = SuiteServices.Workspace.ShortName;
         Add(workspace, RecoveryPlace.DataFolder, ServerSettingsFile, Configuration, "The Workspace's settings: its listen address, its state section and how an app is built.");
         Add(workspace, RecoveryPlace.Volume, WorkspaceConfig.FileName, Configuration, "The Workspace's outbound list: a local copy of `servers/<instance id>/workspace.yaml` of the console's configuration repository.");
+        Add(workspace, RecoveryPlace.Volume, DbDataKit.State.Engines.Housekeeping.BackupSet.FileName, Configuration, "The suite's backup set: a local copy of `servers/<instance id>/backup.yml` of the console's configuration repository.");
         Add(workspace, RecoveryPlace.Volume, DbDataKit.Config.Git.LocalConfigCopy.ManifestName, Configuration, "The console's commit the Workspace's copy is.");
         Add(workspace, RecoveryPlace.Volume, DirectoryCertificate.PfxFileName, NotBackedUp, "The Workspace's certificate, with its password in the secret store.", "The Workspace makes a new one.");
         Add(workspace, RecoveryPlace.Volume, DirectoryCertificate.CerFileName, NotBackedUp, "The public half of the Workspace's certificate.", "It is written again with the certificate.");
@@ -310,6 +313,8 @@ public static class RecoveryFiles
         Add(Host, RecoveryPlace.HostFolder, HostFolderNames.EgressListsFile, NotBackedUp, "Each service's outbound list as the console last gave it.", "The console gives every list again after it starts.");
         Add(Host, RecoveryPlace.HostFolder, HostFolderNames.VaultAuditFile, NotBackedUp, "The audit log's settings as the console last gave them, and how far the host's rotation and copy have come.", "The host asks the console for the settings again; the copy starts again at the beginning of the log's current file, so the syslog server gets that file's lines a second time.");
         Add(Host, RecoveryPlace.HostFolder, HostFolderNames.RollbackFolder + "/", NotBackedUp, "An upgrade's way back: the old images, `host.yaml` and the services' host folders.", "It lasts until the upgrade is finished.");
+        Add(Host, RecoveryPlace.HostFolder, HostFolderNames.BackupsFolder + "/", NotBackedUp, "The machine's part of the suite's backup set: a folder for each service, mounted at `/backup` in its container, with its snapshots (its state and the copy of its volume).",
+            "It is the backup: keep it on another disk or copy it off the machine.");
         Add(Host, RecoveryPlace.HostFolder, HostFolderNames.HostContainerFolder + "/", NotBackedUp, "The host's record of its own container: its name, image and options.", "The install writes it again.");
         Add(Host, RecoveryPlace.HostFolder, HostFolderNames.RelayFolder + "/", NotBackedUp, "The program that serves each container's endpoint.", "The host writes it again from its image.");
         Add(Host, RecoveryPlace.HostFolder, HostFolderNames.ReleasesFolder + "/", NotBackedUp, "The releases the host fetched for an upgrade.", "They are fetched again.");

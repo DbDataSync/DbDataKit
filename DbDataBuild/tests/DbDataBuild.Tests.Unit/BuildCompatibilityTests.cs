@@ -110,8 +110,8 @@ public sealed class BuildCompatibilityTests
             new(id, new PackageNode(new PackageNodeKey("sales-dw", kind, "sales"), reads, [], NodeReports.None, models));
         return Serving(
         [
-            Node(ProdModel, "semantic-model", [new TableRead(dataset, ["price"])]), Node(TestModel, "semantic-model", [new TableRead(dataset, ["price"])]),
-            Node(ProdPage, "page", [], [new EntityModelRead(ProdModel, ["orders.revenue"])]), Node(TestPage, "page", [], [new EntityModelRead(TestModel, ["orders.revenue"])]),
+            Node(ProdModel, NodeKinds.SemanticModel, [new TableRead(dataset, ["price"])]), Node(TestModel, NodeKinds.SemanticModel, [new TableRead(dataset, ["price"])]),
+            Node(ProdPage, NodeKinds.Page, [], [new EntityModelRead(ProdModel, ["orders.revenue"])]), Node(TestPage, NodeKinds.Page, [], [new EntityModelRead(TestModel, ["orders.revenue"])]),
         ]);
     }
 

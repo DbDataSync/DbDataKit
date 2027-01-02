@@ -111,7 +111,7 @@ public class PackageLineageTests
     {
         var orders = LineageIdentity.Dataset(Slot, "dbo", "orders").ToString();
         var raw = LineageIdentity.Dataset(Slot, "dbo", "raw").ToString();
-        var key = new PackageNodeKey("sales-dw", "build-model", "dbo.orders");
+        var key = new PackageNodeKey("sales-dw", NodeKinds.BuildModel, "dbo.orders");
         var node = new PackageNode(key, [new TableRead(raw, ["amount"])], [new TableWrite(orders, [new WrittenColumn("amount", "decimal(18, 2)")], ["amount"])],
             new NodeReports("sqlserver-daily", "1d", Freshness: "orders_fresh"));
         var graph = new LineageGraph(Design().Nodes, Design().Edges.Select(e => e with { Node = key.Reference }));

@@ -1,3 +1,4 @@
+using DbDataKit.Lineage;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -84,7 +85,7 @@ public sealed partial class BacklogService(BacklogStore store, WorkflowDefinitio
     public static IReadOnlyList<string> LinkKinds { get; } = ["relates", "blocks", "duplicates", "object", "workspace", "pull-request"];
 
     /// <summary>What an <c>object</c> link may name (plan 27a BK05); the identity is the lineage graph's, or the other side's own.</summary>
-    public static IReadOnlyList<string> ObjectKinds { get; } = ["build-model", "sync-replication", "semantic-model", "store-entity", "app", "run", "change-request"];
+    public static IReadOnlyList<string> ObjectKinds { get; } = [NodeKinds.BuildModel, "sync-replication", NodeKinds.SemanticModel, "store-entity", NodeKinds.App, "run", "change-request"];
 
     /// <summary>The largest attachment, in bytes, unless the service is told another.</summary>
     public const long DefaultMaxAttachmentBytes = 25L * 1024 * 1024;
