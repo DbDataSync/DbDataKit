@@ -73,7 +73,7 @@ public static class ManifestGenerator
             var optionalType = Nullable.GetUnderlyingType(property.PropertyType) is not null || nullability.Create(property).ReadState == NullabilityState.Nullable;
             string? @default = null;
             if (parameter is { HasDefaultValue: true, DefaultValue: { } value }) @default = TypeMap.ToValue(value, property.PropertyType, TypeMap.Of(property.PropertyType))?.Canonical();
-            inputs.Add(new TaskInput(Naming.Snake(property.Name), TypeMap.Of(property.PropertyType), Required: !optionalType && !(parameter?.HasDefaultValue ?? false), Default: @default));
+            inputs.Add(new TaskInput(Naming.Snake(property.Name), TypeMap.Of(property.PropertyType), Required: !optionalType && !(parameter?.HasDefaultValue ?? false), Default: @default, WaitForRunning: property.IsDefined(typeof(WaitForRunningAttribute), inherit: false)));
         }
 
         return inputs;
