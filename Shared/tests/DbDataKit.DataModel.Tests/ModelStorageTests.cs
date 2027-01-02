@@ -117,7 +117,7 @@ public sealed class ModelStorageTests
         var again = await Assert.ThrowsAsync<StorageException>(() => ModelStorage.CreateAsync(engines.Connection, plan));
         Assert.Contains("storage here only creates", again.Message);
 
-        var broken = new StoragePlan(engine, "other_model", [new("other_model", "create schema", plan.Statements[0].Text.Replace("sales_territories", "other_model")), new("x", "fails", "THIS IS NOT SQL")], ["other_model.thing"], []);
+        var broken = new StoragePlan(engine, "other_model", [plan.Statements[0] with { Object = "other_model", Text = plan.Statements[0].Text.Replace("sales_territories", "other_model") }, plan.Statements[0] with { Object = "x", Description = "fails", Text = "THIS IS NOT SQL" }], ["other_model.thing"], []);
         await Assert.ThrowsAnyAsync<DbException>(() => ModelStorage.CreateAsync(engines.Connection, broken));
         await using var command = engines.Connection.CreateCommand();
         command.CommandText = "SELECT COUNT(*) FROM information_schema.schemata WHERE schema_name = 'other_model'";

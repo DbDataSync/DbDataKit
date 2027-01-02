@@ -413,10 +413,10 @@ public static class DiagnosticCatalog
         "Commit or stash the changes, or pass `--allow-dirty` to apply anyway (the dirty flag is recorded).",
         "Applies record the git commit; from a dirty tree that commit would not describe the code and plan that were used (DESIGN.md 10.3).");
 
-    public static readonly DiagnosticDescriptor ConsumerReadsColumn = E("444", "A published consumer reads a column the plan drops or retypes",
-        "A plan whose drops and retypes touch no column that a published dashboard, report, app or semantic model reads, in any channel the Gateways asked serve.",
-        $"Publish the consumers without the column first, then apply (expand, then contract); or allow the loss by name and channel with `--allow-consumer <name>@<channel>` (recorded in the apply's audit). A Gateway that cannot be asked is allowed with `--allow-consumer gateway:<name>`. Nothing was executed.",
-        "The lineage graph of every Gateway the run is given is asked before a column goes: the message names each consumer and the channel it is published in. A consumer the graph does not know is not found; the guard is only as complete as the lineage the servers emit. A run that is given no Gateway's lineage asks nothing and says so.");
+    public static readonly DiagnosticDescriptor ConsumerReadsColumn = E("444", "Another node reads a column the plan drops or retypes",
+        "A plan whose drops and retypes touch no column that another node (a Build model, a replication, an entity model, a semantic model, an app or a page) reads in any channel the serving groups asked serve, or whose readers the person confirmed.",
+        $"Publish the readers without the column first, then apply (expand, then contract); or confirm each reader and apply anyway with `--allow-consumer <node id>` (or `<name>@<channel>`, or its name for every channel), which is recorded in the apply's document. A server that could not be asked is confirmed with `--allow-consumer server:<name>`. Nothing was executed.",
+        "The nodes every serving group the run is given serves are asked before a column goes (the compatibility check): the message names each reader, its channel and, for a page or an app, the model it reads the column through. The apply waits for the person's confirmation and goes ahead with it; nothing that can work is refused. A reader no group serves is not found. A run that is given no serving group's nodes asks nothing and says so.");
 
     public static readonly DiagnosticDescriptor HistoryInconsistent = W("443", "A column's recorded history contradicts what was decided",
         "A recorded backfill after a `backfill_later` decision, or an operator's acknowledgement that none is wanted.",

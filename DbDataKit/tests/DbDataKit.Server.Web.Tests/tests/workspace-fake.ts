@@ -385,11 +385,11 @@ export async function mockWorkspace(page: Page, options: FakeOptions = {}): Prom
     if (!deploy) return json(route, { error: `The console has no deploy '${deployId}'.` }, 404)
     if (what === 'runs' && request.method() === 'POST') {
       const body = JSON.parse(request.postData() ?? '{}') as { task: string; inputs?: Record<string, string>; served?: boolean; dryRun?: boolean; statements?: string; checkedRun?: string }
-      // the console's check before an approved apply_plan is queued: the plan drops a column the dashboard 'sales' in channel test reads on the linked Gateway, until it is allowed by name
+      // the console's check before an approved apply_plan is queued: the plan drops a column the dashboard 'sales' in channel test reads on the linked Gateway, until it is confirmed by name
       if (body.task === 'apply_plan' && body.statements !== undefined && /DROP COLUMN/i.test(body.statements) && !(body.inputs?.allow_consumers ?? '').split(',').includes('sales@test')) {
         refusedApplies.push({ checkedRun: body.checkedRun })
-        return json(route, { error: 'Cannot drop the column \'region\' of \'sales.orders\' (step 1, connection sqlserver): the lineage graph shows the dashboard \'sales\' published in channel \'test\' on \'Edge gateway\'.',
-          consumers: [{ allow: 'sales@test', change: 'drop the column \'region\' of \'sales.orders\' (step 1, connection sqlserver)', gateways: ['Edge gateway'], name: 'sales', kind: 'dashboard', channel: 'test' }] }, 409)
+        return json(route, { error: 'Taking away the column of the step (drop the column \'region\' of \'sales.orders\' (step 1, connection sqlserver)) would break what other definitions read: the dashboard \'sales\' reads \'region\' of \'sales.orders\'.', code: 'compatibility',
+          confirm: ['sales@test'], consumers: [{ allow: 'sales@test', change: 'drop the column \'region\' of \'sales.orders\' (step 1, connection sqlserver)', gateways: ['Edge gateway'], name: 'sales', kind: 'dashboard', channel: 'test' }] }, 409)
       }
       runs.push({ deploy: deployId!, task: body.task, inputs: body.inputs ?? {}, served: body.served === true, dryRun: body.dryRun === true, ...(body.statements ? { statements: body.statements } : {}), ...(body.checkedRun ? { checkedRun: body.checkedRun } : {}) })
       const id = `6f1c0f1e-0000-4000-8000-${String(runs.length).padStart(12, '0')}`

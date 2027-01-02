@@ -7,8 +7,8 @@ namespace DbDataKit.Serving.Notify;
 
 /// <summary>
 /// How a server reaches the lineage of the Gateways it is linked with: <c>GET /api/v1/lineage</c> on each link, as the server itself (its suite certificate, as for <see cref="DataChangeNotifier"/>; the
-/// Gateway lets a peer the policy gives its area <c>lineage</c> read its graph, without the names of the readers). Build's apply asks it before a column is dropped or retyped, with <see cref="ContractGuard"/>. With no link the answer is
-/// empty and nothing is unreachable: a server linked to no Gateway has no published consumers to protect. A Gateway that does not answer is named in <see cref="GatewayLineageResult.Unreachable"/> and never skipped silently.
+/// Gateway lets a peer the policy gives its area <c>lineage</c> read it, without the names of the readers), keeping the nodes it serves (<c>definitions</c>). Build's apply asks it before a column is dropped or retyped, with
+/// <see cref="CompatibilityCheck"/>. With no link the answer is empty and nothing is unreachable: a server linked to no Gateway has no readers there. A Gateway that does not answer is named in <see cref="GatewayLineageResult.Unreachable"/> and never skipped silently.
 /// </summary>
 public sealed class GatewayLineageClient(IGatewayLinks links, Func<GatewayLink, CancellationToken, Task<HttpMessageHandler>> handler, TimeSpan? callTimeout = null) : IGatewayLineage
 {
@@ -21,11 +21,11 @@ public sealed class GatewayLineageClient(IGatewayLinks links, Func<GatewayLink, 
             return new GatewayLineageResult([], [("gateways", $"the list of linked Gateways could not be read: {ex.Message}")]);
         }
 
-        var graphs = new List<(string, LineageGraph)>();
+        var definitions = new List<(string, IReadOnlyList<DependencyNode>)>();
         var unreachable = new List<(string, string)>();
         foreach (var link in all)
         {
-            try { graphs.Add((link.Name, await FetchOneAsync(link, ct).ConfigureAwait(false))); }
+            try { definitions.Add((link.Name, await FetchOneAsync(link, ct).ConfigureAwait(false))); }
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IncompatibleServerException or LineageGraphException or InvalidOperationException or System.Text.Json.JsonException or FormatException)
             {
                 if (ct.IsCancellationRequested) throw;
@@ -33,10 +33,10 @@ public sealed class GatewayLineageClient(IGatewayLinks links, Func<GatewayLink, 
             }
         }
 
-        return new GatewayLineageResult(graphs, unreachable);
+        return new GatewayLineageResult(definitions, unreachable);
     }
 
-    private async Task<LineageGraph> FetchOneAsync(GatewayLink link, CancellationToken ct)
+    private async Task<IReadOnlyList<DependencyNode>> FetchOneAsync(GatewayLink link, CancellationToken ct)
     {
         using var http = new HttpClient(await handler(link, ct).ConfigureAwait(false)) { BaseAddress = link.Url, Timeout = callTimeout ?? TimeSpan.FromSeconds(20) };
         using var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/lineage");
@@ -50,6 +50,6 @@ public sealed class GatewayLineageClient(IGatewayLinks links, Func<GatewayLink, 
             throw new InvalidOperationException($"it answered {(int)response.StatusCode}{(detail.Length > 0 ? " " + detail : "")}");
         }
 
-        return LineageJson.Read(JsonNode.Parse(text));
+        return LineageJson.ReadDefinitions(JsonNode.Parse(text));
     }
 }

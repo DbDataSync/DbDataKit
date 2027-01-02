@@ -39,7 +39,7 @@ function reportOf<T>(run: StagedRun): T | null {
 /** Whether a contract plan may be approved: it has steps and nothing blocks it. */
 export const canContract = (r: ContractReport | null): boolean => !!r && r.dryRun && r.steps.length > 0 && r.blocked.length === 0
 
-/** The allowances a person typed (comma or space separated): `<name>@<channel>` or `gateway:<name>`. */
+/** The allowances a person typed (comma or space separated): a node id, `<name>@<channel>`, a name, or `server:<name>`. */
 export const allowancesOf = (text: string): string[] => text.split(/[\s,]+/).map((a) => a.trim()).filter(Boolean)
 
 /** The models of a draft: the names of `models/<name>.yaml`, in order. */
@@ -285,12 +285,12 @@ export function StoreDeployPanel({ project, id, paths, seedsOnly = false }: { pr
       {apply.data && <DeployResult result={apply.data} />}
 
       {!seedsOnly && <div style={{ marginTop: 18 }} data-testid="wsp-contract">
-        <div className="hint" style={{ marginBottom: 6 }}>The contract step removes what the model no longer has (a column is dropped) and makes required what it now requires. Read the plan first; what runs is exactly the plan you approve, and only once no published dashboard, report, app or model member reads what it drops (or you allow each by name, which is recorded).</div>
+        <div className="hint" style={{ marginBottom: 6 }}>The contract step removes what the model no longer has (a column is dropped) and makes required what it now requires. Read the plan first; what runs is exactly the plan you approve, and only once no other node (a Build model, a replication, a semantic model, an app, a page) reads what it drops, or you confirm each, which is recorded.</div>
         <div className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
           <button type="button" className="btn" disabled={busy || !runner || channel.trim() === ''} data-testid="wsp-contract-plan" onClick={() => { contract.reset(); plan.mutate() }}>{plan.isPending ? 'Reading the plan...' : 'Plan the contract'}</button>
           {canContract(planned) && (
             <>
-              <input className="input mono" style={{ minWidth: 220, flex: 1 }} aria-label="Allow" placeholder="allow: name@channel, gateway:name" value={allow} onChange={(e) => setAllow(e.target.value)} data-testid="wsp-contract-allow" />
+              <input className="input mono" style={{ minWidth: 220, flex: 1 }} aria-label="Confirm" placeholder="confirm: node id, name@channel, server:name" value={allow} onChange={(e) => setAllow(e.target.value)} data-testid="wsp-contract-allow" />
               <button type="button" className="btn btn-primary" disabled={busy} data-testid="wsp-contract-apply" onClick={() => contract.mutate()}>{contract.isPending ? 'Contracting...' : `Contract (plan ${planned!.hash.slice(0, 12)})`}</button>
             </>
           )}
