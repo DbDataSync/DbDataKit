@@ -1247,9 +1247,9 @@ public class ResolveTests
         public Task<ServingStatementInfo> PrepareAsync(ServingContext context, ServingRequest.Sql statement, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 
-    private sealed class Rows(Schema schema, RecordBatch batch) : IServingAnswer
+    private sealed class Rows(Apache.Arrow.Schema schema, RecordBatch batch) : IServingAnswer
     {
-        public Schema Schema => schema;
+        public Apache.Arrow.Schema Schema => schema;
         public ServingProvenance Provenance { get; } = new("x", null, "prod");
         public async IAsyncEnumerable<RecordBatch> ReadBatchesAsync([System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default) { yield return batch; await Task.CompletedTask; }
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
@@ -1258,7 +1258,7 @@ public class ResolveTests
         {
             var fields = columns.Select(c => new Field(c.Name, StringType.Default, true)).ToList();
             var arrays = columns.Select(c => { var b = new StringArray.Builder(); foreach (var v in c.Values) b.Append(v); return (IArrowArray)b.Build(); }).ToList();
-            var schema = new Schema(fields, null);
+            var schema = new Apache.Arrow.Schema(fields, null);
             return new Rows(schema, new RecordBatch(schema, arrays, columns[0].Values.Length));
         }
 
@@ -1266,7 +1266,7 @@ public class ResolveTests
         {
             var b = new Int64Array.Builder();
             foreach (var v in values) b.Append(v);
-            var schema = new Schema([new Field(name, Int64Type.Default, true)], null);
+            var schema = new Apache.Arrow.Schema([new Field(name, Int64Type.Default, true)], null);
             return new Rows(schema, new RecordBatch(schema, [b.Build()], values.Length));
         }
     }

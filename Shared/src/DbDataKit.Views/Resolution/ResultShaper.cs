@@ -71,7 +71,7 @@ internal sealed class AnswerRows(JsonObject result, ResultTable table)
         return new AnswerRows(result, new ResultTable(result));
     }
 
-    private static JsonObject Describe(Schema schema)
+    private static JsonObject Describe(Apache.Arrow.Schema schema)
     {
         var fields = new JsonArray();
         foreach (var field in schema.FieldsList)
@@ -95,7 +95,7 @@ internal sealed class AnswerRows(JsonObject result, ResultTable table)
     /// The first column of the schema whose Arrow type <see cref="Value"/> cannot read (a time of day, a binary, a list, a struct, a half float), as its name and the type's name; null when every column can be read. Asked before the batches are read,
     /// so a caller that cannot draw the answer can still hand the table over (plan 14a D38): the check and <see cref="Value"/> are the same list.
     /// </summary>
-    public static (string Name, string Type)? UnreadableColumn(Schema schema)
+    public static (string Name, string Type)? UnreadableColumn(Apache.Arrow.Schema schema)
     {
         foreach (var field in schema.FieldsList)
             if (field.DataType is not (Int8Type or Int16Type or Int32Type or Int64Type or UInt8Type or UInt16Type or UInt32Type or UInt64Type or FloatType or DoubleType or Decimal128Type or Decimal256Type

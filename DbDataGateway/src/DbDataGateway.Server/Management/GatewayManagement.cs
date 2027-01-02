@@ -30,6 +30,9 @@ public sealed record ManagementResult(int Status, JsonNode Body)
 /// </summary>
 public sealed partial class GatewayManagement(IConfigurationRoot configuration, string configDirectory, string instanceId, string version, GatewayDataSources? dataSources = null, GatewayIdentities? identities = null, GatewayActivity? activity = null, GatewayCertificate? certificate = null, GatewaySecrets? secrets = null, GatewaySemanticModels? semanticModels = null, DbDataKit.Identity.IdentityAdminApi? identityAdmin = null, GatewayEntityModels? entityModels = null, DbDataKit.State.Api.StateManagement? stateApi = null, GatewayApps? apps = null, GatewayViewsManagement? views = null, IAuditLog? audit = null, GatewayServerSettings? serverSettings = null, GatewayUserQueries? userQueries = null, GatewaySemanticRuns? semanticRuns = null, GatewayLineage? lineage = null, GatewayDefinitionsManagement? definitions = null, GatewayCacheManagement? cache = null, GatewayExportManagement? export = null, GatewayAccessManagement? accessKeys = null, GatewayHostNamesManagement? hostNames = null, GatewayKerberosAccounts? kerberos = null, DbDataKit.Config.Git.LocalConfigCopy? copy = null, Action? reload = null, DbDataKit.Config.Git.GroupConfigCopy? group = null, Func<JsonObject>? identityHome = null, GatewayGroupKeyManagement? groupKey = null, GatewayOutboundManagement? outbound = null, GatewayHostBindingsManagement? hostBindings = null, GatewayConnectionCopies? connectionCopies = null)
 {
+    /// <summary>The compatibility check of a change to a model the Gateway serves; null checks nothing.</summary>
+    public GatewayModelMoves? ModelMoves { get; init; }
+
     /// <summary>The Gateway's lineage graph as the cache maps a data change to what it serves (24a UC13); null when the lineage is not wired.</summary>
     public DbDataKit.Lineage.LineageGraph? BuildLineage() => lineage?.Build(readers: false, out _);
 
@@ -42,6 +45,8 @@ public sealed partial class GatewayManagement(IConfigurationRoot configuration, 
         var route = path.Split('?')[0].TrimEnd('/');
         var query = path.Contains('?') ? System.Web.HttpUtility.ParseQueryString(path[(path.IndexOf('?') + 1)..]) : new System.Collections.Specialized.NameValueCollection();
         method = method.ToUpperInvariant();
+        // a change to a model that breaks what reads it waits for the person's confirmation
+        if (ModelMoves?.Hold(method, route, query, body, caller) is { } held) return held;
         // the state of this server and its maintenance mode (plan 29b, C05): the shared endpoints, with the same roles and audit as everywhere
         if (stateApi is not null && DbDataKit.State.Api.StateManagement.Handles(route))
         {

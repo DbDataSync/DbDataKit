@@ -15,6 +15,7 @@ DbDataGateway/src/DbDataGateway.Server/State/ServingModule.cs serving_instance e
 DbDataGateway/src/DbDataGateway.Server/State/ServingModule.cs saved_query content a query a person saved
 DbDataGateway/src/DbDataGateway.Server/State/ServingModule.cs saved_query_version content the versions of a saved query
 DbDataGateway/src/DbDataGateway.Server/State/ServingModule.cs saved_query_share content who a saved query is shared with
+DbDataGateway/src/DbDataGateway.Server/State/ServingModule.cs saved_query_use derived the members of its model a saved query asks for
 DbDataGateway/src/DbDataGateway.Server/State/ServingModule.cs store_change_request content a change of a model's rows waiting for review
 DbDataGateway/src/DbDataGateway.Server/State/ServingModule.cs app_session ephemeral an app's open session
 DbDataGateway/src/DbDataGateway.Server/State/ServingModule.cs connection_copy derived the Gateway's copies of the console's connections, secret references only
@@ -62,6 +63,7 @@ Shared/src/DbDataKit.State/Identity/IdentityModule.cs attribute_mapping people t
 Shared/src/DbDataKit.State/UserViews/UserViewsModule.cs user_view content a view a person saved
 Shared/src/DbDataKit.State/UserViews/UserViewsModule.cs user_view_version content the versions of a saved view
 Shared/src/DbDataKit.State/UserViews/UserViewsModule.cs user_view_share content who a saved view is shared with
+Shared/src/DbDataKit.State/UserViews/UserViewsModule.cs user_view_use derived the members of each model a saved view uses
 Shared/src/DbDataKit.State/Notifications/NotificationFeedStore.cs notification history a notification in the feed
 Shared/src/DbDataKit.State/Notifications/NotificationFeedStore.cs reader_position ephemeral how far a person has read the feed
 Shared/src/DbDataKit.State/Quality/QualityModule.cs check_result history the result of a check

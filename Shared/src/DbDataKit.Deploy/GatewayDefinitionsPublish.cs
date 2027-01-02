@@ -283,7 +283,11 @@ public sealed partial class GatewayDefinitionsPublish(IDefinitionsLink link, str
     {
         var words = answer.Error ?? "no reason given";
         if (answer.Body["diagnostics"] is JsonArray found && found.Count > 0) words += " " + string.Join(" ", found.Select(d => d is JsonValue v && v.TryGetValue<string>(out var text) ? text : d?.ToJsonString()));
-        return new DeployException($"The Gateway refused {doing} ({answer.Status}): {words}", answer.Status == 403 ? 403 : 409, answer.Body["adopt"] is JsonObject hint ? (JsonObject)hint.DeepClone() : null);
+        return new DeployException($"The Gateway refused {doing} ({answer.Status}): {words}", answer.Status == 403 ? 403 : 409, answer.Body["adopt"] is JsonObject hint ? (JsonObject)hint.DeepClone() : null)
+        {
+            // a change held by the compatibility check keeps its code, so a screen offers to go ahead
+            Code = (string?)answer.Body["code"] == DbDataKit.Runner.RunnerRefusalCodes.Compatibility ? DbDataKit.Runner.RunnerRefusalCodes.Compatibility : null,
+        };
     }
 
     [GeneratedRegex(@"^connection_string_secret:.*$", RegexOptions.Multiline)]

@@ -2710,6 +2710,12 @@ Each item below used to get a message of its own naming what replaced it. It now
 
 - **New: a Sync table mapping may list several sources and declare a `sourceColumn`.** Each source is a connection with its own schema and table, and an optional `name` (the connection's name when left out). Every row gets its source's name in the source column, which leads the target's key; a pass of one source replaces only that source's rows, and each source keeps its own position. The sync project's mapping page has a Sources card to add and name them, and the Runner's `preview` and `try-strategy` tasks take a `source` input. A source with no position loads in the pass itself, with the mapping's Bulk Load reader, from a position captured before it is read; no Bulk Load batch is queued for it. A mapping of several sources with no `sourceColumn`, or with `defaultSegmenting`, is refused when it is saved, naming the mapping. What to do: nothing for a mapping of one source (`DbDataSync/docs/replication-concepts.md`, "Many sources into one table").
 
+## A change to a served model that breaks what people saved is held until it is confirmed
+
+- **New: a Gateway holds a publish, activation, switch, rollback or retirement of a semantic or entity model that drops or retypes a member something uses.** It answers 409, code `compatibility`, with the published definitions that use it (`findings`) and the saved dashboards, reports and queries counted per member (`saved_readers`). The same call with `confirm_compatibility: true` goes ahead. What to do: a script that publishes or removes a model sends the confirmation when it means to break its readers.
+- **New: opening a saved dashboard, report or query says which member its model no longer has.**
+- **Changed: what was saved before this version is counted only after it is saved again.**
+
 ## A Sync source that does not match its mapping
 
 - **New: a Sync table mapping takes `onMismatch` (`fail`, the default, or `skip`), and a column mapping takes `default` or `defaultNull`.** A source does not match when its table is not there or lacks a mapped column that has no default; `fail` stops the run naming the source and the column, and `skip` leaves that source out with a warning. A default fills a column for a source that lacks it. The set's preflight reports the same, and the mapping's page in the Workspace edits the keys (`DbDataSync/docs/replication-concepts.md`, "A source that does not match").
