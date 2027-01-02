@@ -79,31 +79,4 @@ public sealed class DeploymentRecordsTests
         Assert.Equal("alice", scheduler.ScheduleStateOf(eu).PausedBy);
         Assert.Null(scheduler.ScheduleStateOf(us).PausedBy);
     }
-
-    [Theory, MemberData(nameof(Engines))]
-    public async Task A_renamed_channel_keeps_its_tasks_checkpoint_run_history_and_schedule(string engine)
-    {
-        using var h = new SchedulerHarness(engine);
-        h.Activate(Manifest(Package, Def("refresh", Schedule.Interval(TimeSpan.FromMinutes(10)))), "1");
-        var runner = new FakeRunner(h.Database)
-        {
-            Behaviour = (request, _) =>
-            {
-                var store = new ProgressStore(h.Database, TaskDeployments.ProgressKeyOf(h.Database, request.Task));
-                Assert.True(store.Advance("watermark", new Dictionary<string, ProgressValue> { ["at"] = ProgressValue.OfInt(1) }, store.GetCheckpoint("watermark")?.Version ?? 0));
-                return Task.FromResult(new TaskEnd(TaskEndState.Succeeded));
-            },
-        };
-        Assert.Single((await Tick(h.NewScheduler(runner))).Enqueued);
-
-        Assert.True(new DefinitionDeployments(h.Database).RenameChannel(Channel, "live", "test"));
-        var renamed = new TaskRef(Package, "live", "refresh");
-        var scheduler = h.NewScheduler(runner, channels: ["live"]);
-
-        Assert.Empty((await Tick(scheduler)).Enqueued);       // its schedule's place moved with it: not due again yet
-        Assert.Equal(1, new ProgressStore(h.Database, TaskDeployments.FindProgressKeyOf(h.Database, renamed)).GetCheckpoint("watermark")!.Version);
-        var run = Assert.Single(h.Runs.Read(TaskDeployments.RunsOf(h.Database, renamed, Service)));
-        Assert.Equal(Channel, run.Channel);                   // the channel's name when it ran
-        Assert.Equal("live", Assert.Single(scheduler.Status().Tasks).Task.Channel);
-    }
 }

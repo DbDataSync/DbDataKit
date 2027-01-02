@@ -169,8 +169,8 @@ public static class RunnerModule
             DROP TABLE {table:task_owner};
             DROP TABLE {table:task_decision};
             """,
-            // what the runner keeps about a task is kept by deployment (a named deployment's name, or channel:<channel id> for a channel's implicit deployment), so a rename of the
-            // channel keeps it and two deployments in one channel keep their own; the tables keyed by the channel's name are dropped, not converted (the module's notice says what is lost)
+            // what the runner keeps about a task is kept by deployment (a named deployment's name, or channel:<channel id> for a channel's implicit deployment), so the
+            // channel is named by its id and two deployments in one channel keep their own; the tables keyed by the channel's name are dropped, not converted (the module's notice says what is lost)
             """
             DROP TABLE {table:task_projection};
             DROP TABLE {table:trigger_state};

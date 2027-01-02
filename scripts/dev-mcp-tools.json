@@ -1511,7 +1511,7 @@
       "remote": "channels_set",
       "tool": {
         "name": "channels_set",
-        "description": "Stores the channels of the install's lifecycle (lifecycles/default.yaml) and sends it to every Gateway and Runner; a list that leaves out a channel waits for confirm_leaving (what is stored under that name stays there), and a list with no channel of kind production, a kind that is not development, test or production, a may_read that names a channel not on the list, or one that leaves out a channel a Runner group serves is refused naming the channel [Repo files only (no target connection)]",
+        "description": "Stores the channels of the install's lifecycle (lifecycles/default.yaml) and sends it to every Gateway and Runner; a channel can't be renamed, so a list that leaves out a channel and adds another is refused (add the new channel in one save, leave the old one out in the next, then channel-orphan move); a list that leaves out a channel waits for confirm_leaving (what is stored under that name stays there), and a list with no channel of kind production, a kind that is not development, test or production, a may_read that names a channel not on the list, or one that leaves out a channel a Runner group serves is refused naming the channel [Repo files only (no target connection)]",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -1551,7 +1551,7 @@
             "confirm_leaving": {
               "type": "boolean",
               "default": false,
-              "description": "True to save a list that leaves out a channel the list holds now (a rename leaves out the old name). Without it such a save is not made: the answer is a warning, code 'confirm', naming each channel and what stays stored under it."
+              "description": "True to save a list that leaves out a channel the list holds now. Without it such a save is not made: the answer is a warning, code 'confirm', naming each channel and what stays stored under it."
             }
           },
           "required": [

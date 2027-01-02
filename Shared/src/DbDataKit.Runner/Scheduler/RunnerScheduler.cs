@@ -14,7 +14,7 @@ namespace DbDataKit.Runner.Scheduler;
 /// <see cref="ScheduleEvaluator"/> whether each task is due against its <c>job_state</c>, honours <c>job_pause</c>, and puts a work item on the shared queue; it claims items with a lease, runs each through the <see cref="ITaskRunner"/> (the R06
 /// executor) from a materialized, hash-verified copy of its version, renews the lease while the task runs and finishes the item with the status <see cref="TaskEndMapping.WorkItemStatusOf"/> gives.
 /// <list type="bullet">
-/// <item><b>An item</b> is owner <c>package/&lt;deployment key&gt;</c> (<see cref="TaskDeployments.SchedulerOwner"/>: a task's queued runs, its schedule's state and its pause stay with its deployment when the channel is renamed), kind <c>task</c>, subject the task's name, resource <c>package:&lt;package&gt;</c> with the manifest's <c>concurrency</c> as its limit (none: no resource), payload a <see cref="WorkPayload"/>.
+/// <item><b>An item</b> is owner <c>package/&lt;deployment key&gt;</c> (<see cref="TaskDeployments.SchedulerOwner"/>: a task's queued runs, its schedule's state and its pause are kept with its deployment), kind <c>task</c>, subject the task's name, resource <c>package:&lt;package&gt;</c> with the manifest's <c>concurrency</c> as its limit (none: no resource), payload a <see cref="WorkPayload"/>.
 /// The queue holds one item of a task at a time, so a task never overlaps itself; a manifest's <c>allow_overlap</c> gives each item a part of its own. A run lock (<c>run_lock</c>) on the same name guards a start that did not come through the queue.</item>
 /// <item><b>A broken projection row</b> (schedule or limits that do not read, a name that breaks the rule, labels that are not an array) is skipped and reported in <see cref="Status"/> and the log; the other rows run (DR11).</item>
 /// <item><b>The lease.</b> A running item is renewed every <see cref="RunnerSchedulerOptions.Heartbeat"/> (30 s) and held for <see cref="RunnerSchedulerOptions.Lease"/> (90 s); a loop that stops renewing loses the item to another loop's
@@ -328,8 +328,8 @@ public sealed partial class RunnerScheduler : IDisposable
     private static string OwnerOf(Served task) => TaskDeployments.SchedulerOwner(task.Ref.Package, task.Row.Deployment);
 
     /// <summary>
-    /// The task an item runs: the one its payload names, in the deployment its owner is kept under, by the channel's name now (a channel renamed since the item was queued is named as
-    /// it is called now).
+    /// The task an item runs: the one its payload names, in the deployment its owner is kept under, with the channel's name
+    /// that deployment has.
     /// </summary>
     private TaskRef TaskOfItem(WorkItem item, WorkPayload payload)
     {

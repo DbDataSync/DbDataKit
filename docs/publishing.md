@@ -9,7 +9,7 @@ Back-end products (Build, the apps back end, DbDataStore, DbDataIntegration) **p
 | Table | Holds |
 | --- | --- |
 | versions | every version of a definition, keyed by kind, name and number: the manifest as text, its SHA-256, the format of the manifest (`definition_version.format`, plan 24a UC01), what it depends on (`kind:name@version`), the files (path, SHA-256, size, media type, payload id), who published it, when, a note. Never changed or removed |
-| channels | each channel the group has held anything under: a stable id, its lifecycle and its name. The name is a label; a rename changes it and nothing else |
+| channels | each channel the group has held anything under: a stable id, its lifecycle and its name |
 | deployments | each deployment of the group: its name, its lifecycle and its channel's id, and whether it is a channel's own (implicit) deployment |
 | serving | per **deployment**, kind and name: the active version, the one before it and a staged version |
 | instance status | per instance, deployment, kind and name: the version it holds and its state (`preparing`, `ready`, `active`, `failed`), the error; an instance that left the group is marked gone and removed by retention (`InstanceStatusStore`) |
@@ -79,9 +79,8 @@ A kind under both lists, an unknown key or another `schema` is refused with the 
 ### Deployments and the channel id
 
 A group keeps what it serves by deployment. A deployment belongs to one channel of one lifecycle, and the group's state names that channel by a
-stable id, made the first time the group holds anything under the channel. The channel's name is a label on the id: the files people edit
-(`lifecycles/<name>.yaml`, a Runner group's `runner.yaml`, `bindings.yaml`) carry the name, and the state carries the id, so renaming a channel
-changes one row and leaves every version, serving pointer and event where it was.
+stable id, made the first time the group holds anything under the channel. The files people edit (`lifecycles/<name>.yaml`, a Runner group's
+`runner.yaml`, `bindings.yaml`) carry the channel's name, and this module's tables carry the id.
 
 - **A channel's own deployment.** Each channel has one implicit deployment per group, made with the channel's id the first time something is
   published, moved or held in it. The routes that name a channel (`PUT /api/v1/definitions/{kind}/{name}` with `channel`, activate, switch,
@@ -92,11 +91,10 @@ changes one row and leaves every version, serving pointer and event where it was
   follows the rule for channel names. Two deployments on one group, say `sales-dw-eu` and `sales-dw-us` in `prod`, each serve their own version of
   `sales-dw`. The channel routes do not list a named deployment's definitions, holds or status, so a screen that reads a channel sees only the
   channel's own deployment. A publish to a deployment the group has not registered is refused, naming it.
-- **Renaming a channel.** `DefinitionDeployments.RenameChannel` changes the name of the channel's id in the group. The versions, what each
-  deployment serves and the events stay, and the events and the channel routes read the new name from then on. A rename to a name the group
-  already holds under the same lifecycle is refused, naming both, because two ids cannot share a name. The console does not send renames to the
-  groups yet: a rename on the Channels page is a removal and an addition
-  ([What is left under a channel off the list](#what-is-left-under-a-channel-off-the-list)).
+- **A channel cannot be renamed.** The `definitions` module and a Runner's task records follow a channel by its id, but the knowledge and agents
+  tables, a Gateway's app instances and the progress of a stand-alone run currently name a channel by its name, so a new name would leave them
+  under the old one. The console refuses a save of the channels list that renames a channel ([The lifecycle](#the-lifecycle), "A channel cannot
+  be renamed").
 - **What a Runner keeps by deployment.** A Runner keeps a task's records under its deployment's key: the deployment's name for a named
   deployment, `channel:<channel id>` for a channel's implicit one (`TaskDeployments` in `DbDataKit.Runner.Abstractions`). That covers the task
   projection the scheduler reads, the trigger cursors, the queued runs, a schedule's position and a pause (their owner is
@@ -105,7 +103,7 @@ changes one row and leaves every version, serving pointer and event where it was
   at the time it ran as a label, so a task's run history is read by deployment and a run list filtered by channel reads the name. The run that
   started a run (`parent_run_id`) stays on the run record. A Runner serves, for each channel in its `runner.yaml`, the channel's implicit
   deployment and every named deployment registered in it: with `sales-eu` and `sales-us` in `prod`, the task `refresh` of one package runs in
-  both, each with its own checkpoint, run history and pause. Renaming a channel keeps all of it, because the key holds the channel's id. The
+  both, each with its own checkpoint, run history and pause. The
   routes that name a task by its channel (`/api/v1/tasks/{package}/{channel}/{task}/...`) read and write the channel's implicit deployment. A
   stand-alone run with no `definitions` module (a Sync or Build command line, the job simulator) keeps its progress under the channel's name.
 - **A Runner kept by channel name.** A Runner's progress, task projection, trigger cursors and task lineage from a release that kept them by
@@ -711,18 +709,27 @@ channels:
   `channels.yaml`, and takes the copies of it out of the servers' folders. A Gateway or Runner that finds `channels.yaml` in its own folder refuses it
   the same way until the console sends its folder again.
 - **Instance definitions.** A Gateway keeps its app instances apart from the channels, under a storage key that no channel name can be; each instance names
-  the channel it runs as a field. Reordering, renaming or changing the kind of a production channel does not move them.
-- **Leaving a channel out.** Nothing stored under a channel's name is renamed or moved when the channel leaves the list, and a rename is a removal and an
-  addition. On a Runner, the package versions published to it and their connection bindings stay under the old name, and their tasks no longer run. On a
+  the channel it runs as a field. Reordering the channels or changing the kind of a production channel does not move them.
+- **Leaving a channel out.** Nothing stored under a channel's name is renamed or moved when the channel leaves the list. On a Runner, the package versions published to it and their connection bindings stay under the old name, and their tasks no longer run. On a
   Gateway, the versions published to it stay; an app instance that runs it keeps serving the version it serves, and the task actions of its views are
   refused, naming the channel, until the instance is saved on a channel of the list (no production channel can be chosen for a channel off the list). In
   the console's `bindings.yml`, the delivery and model bindings under it stay. `channels set` warns: it answers code `confirm` with a message naming each
   channel left out and these kinds of things (the warning does not ask the servers what they hold, so it names no item), and saves nothing until it is
   called again with `confirm_leaving: true`. The Channels page shows the message with **Save the list anyway**. A save that leaves out a channel a Runner
   group's `runner.yaml` names is refused before the warning (below). Once the list is saved, the Channels page lists each item left behind and moves or
-  removes it ([What is left under a channel off the list](#what-is-left-under-a-channel-off-the-list)). Example: the administrator renames `test` to
-  `staging`; the page warns, and after the confirmation the page lists each package version, binding and app instance still under `test`, and the
-  administrator moves each to `staging`.
+  removes it ([What is left under a channel off the list](#what-is-left-under-a-channel-off-the-list)). Example: the administrator has added
+  `staging` and now leaves out `test`; the page warns, and after the confirmation the page lists each package version, binding and app instance
+  still under `test`, and the administrator moves each to `staging`.
+- **A channel cannot be renamed.** A save that leaves out a channel of the list and adds a channel the list does not hold is refused (code
+  `rename`), whatever it changes besides. To put a new channel in the place of an old one, the administrator makes three changes: saves the list
+  with the new channel added, saves it again without the old one (and confirms), then moves each item left under the old channel to the new one
+  ([What is left under a channel off the list](#what-is-left-under-a-channel-off-the-list)). A save that only adds channels, or only leaves channels
+  out, goes on as described above. On the Channels page the name of a saved channel cannot be edited, and a list that removes one channel and adds
+  another shows why the list cannot be saved, with the same steps. Example: the administrator removes the row `test`, adds `qa` and presses Save;
+  the console answers "The list leaves out 'test' and adds 'qa' in one save. A channel can't be renamed. To put 'qa' in place of 'test': save the
+  list with 'qa' added; save it again without 'test'; then move each item left under 'test' to 'qa' (Move under "Left under channels off the list"
+  on this page, or channel-orphan move)." While `lifecycles/default.yaml` does not read, nothing is refused this way: the page shows a new
+  install's list and the save replaces the file.
 - **The Runner groups' channels.** Each Runner group still chooses the channels it serves in `runner.yaml` (`channels`), from the list; a name not on the
   list is refused naming the channel when the console's folder arrives. A Runner that finds one in its copy when it starts (written by hand, or the list
   changed while it was down) serves the channels that are on the list, leaves that one out, logs it and lists it with the problems of its status, so it
@@ -730,8 +737,9 @@ channels:
   whatever the list holds. Saving a list that leaves out a channel a group's `runner.yaml` names is refused, naming the group, so no group stops at its
   next copy.
 - **The editor.** An administrator edits the channels on the console's **Settings, Channels** page (each channel's name, kind and `may_read`), or
-  with the operations `channels show` and `channels set`; a save is committed to the configuration repository in the person's name. Renaming a
-  channel on the page renames it in every other channel's `may_read`, and removing one takes it out of them.
+  with the operations `channels show` and `channels set`; a save is committed to the configuration repository in the person's name. The name of
+  a channel the console holds is fixed; a new row's name is typed until the list is saved, and the other channels' `may_read` follow it. Removing a
+  channel takes it out of every `may_read`.
 
 Example: an install serves Europe and the United States from separate databases. The administrator gives `live-eu` and `live-us` the kind
 production, and `test-us` the kind test with `may_read: [live-us]`. A package with the read slot `erp` may be staged in `test-us` before `test-us` binds `erp`, because `live-us` binds it;
@@ -740,7 +748,7 @@ it runs there on the connection `live-us` binds until `test-us` binds `erp` itse
 
 ### What is left under a channel off the list
 
-A rename of a channel, or its removal, leaves what is stored under the old name where it is. The console lists it: the operation `channel-orphan list`
+Taking a channel off the list leaves what is stored under its name where it is. The console lists it: the operation `channel-orphan list`
 (the console's `GET /api/channels/orphans`, an administrator's) asks each Gateway and Runner what it holds under each channel (`GET /api/v1/definitions`,
 for a viewer of the server) and keeps what is under a channel the list does not hold. It lists:
 
@@ -784,7 +792,7 @@ in the new channel, nothing is taken out of the old one.
 `channel-orphan move` and `channel-orphan remove` change what the servers serve and run, so they carry `writes-data`, as `task run` and
 `task pause` do, and `reads-definitions` and `writes-definitions`; `remove` also carries `deletes`.
 
-Example: the administrator renames `test` to `qa`. The Channels page lists, on the Runner Plant, the binding of `source` of `sample` to `erp` and
+Example: the administrator adds `qa` to the list, then saves it without `test`. The Channels page lists, on the Runner Plant, the binding of `source` of `sample` to `erp` and
 version 1 of `sample`, and on the Gateway Edge, version 1 of the app `notes` and the instance `notes-test`. The administrator moves the binding, then
 the version, then the binding again (its old copy goes now that version 1 has left `test`), then the app and the instance, each to `qa`; the list is
 then empty.

@@ -65,7 +65,7 @@ public sealed partial class DefinitionPublisher
             var found = new List<DefinitionEventRow>();
             while (found.Count < limit && reader.Read())
             {
-                // the channel is read through its id, so an event keeps its channel across a rename
+                // an event names its deployment, whose channel is read through the channel's id
                 var (channel, deployment) = labels(reader.GetString(2));
                 found.Add(new DefinitionEventRow(reader.Int64(0), reader.GetString(1), channel, reader.Int32(3), reader.GetString(4), reader.Time(5), reader.IsDBNull(6) ? null : reader.GetString(6)) { Deployment = deployment });
             }

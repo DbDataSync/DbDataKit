@@ -5,7 +5,7 @@ namespace DbDataKit.Runner;
 /// <summary>
 /// The key the Runner keeps a task's records under: its runs, the trigger cursors, pauses and queued runs of the scheduler, its progress (checkpoints, state values, idempotency
 /// keys, results) and its lineage. A task in a named deployment is kept under the deployment's name; a task a channel route names is kept under the channel's implicit deployment,
-/// <c>channel:&lt;channel id&gt;</c>, so a rename of the channel keeps its records where they were. A state database without the <c>definitions</c> module (a stand-alone run of a
+/// <c>channel:&lt;channel id&gt;</c>, so its records name the channel by its id, as the <c>definitions</c> module does. A state database without the <c>definitions</c> module (a stand-alone run of a
 /// task, a test's simulator) has no channel ids and keeps a task's records under its channel's name.
 /// Design: docs/publishing.md#deployments-and-the-channel-id
 /// </summary>
