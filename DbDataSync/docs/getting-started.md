@@ -12,7 +12,7 @@ console's: the Workspace's for authoring, the Runner's for runs.
    `config/replications/<name>/task.yaml` and the replication's table mappings, `config/scripts`.
 2. **Connections.** Add a connection file for each database (`connection/2`, see [Configuration](configuration.md#connection-files)). The password is a reference
    (`password_secret`), never a value: the Runner holds the login.
-3. **A replication.** Name it, pick its source and target connection and database, its schedule (`Continuous` or `Periodic` with a cron expression) and its
+3. **A replication.** Name it, pick its source and target connection (the database is the connection's), its schedule (`Continuous` or `Periodic` with a cron expression) and its
    pipeline (reader, cache, writer).
 4. **Table mappings.** Pick the source and target tables and map the columns. The engine reads the mapping's column cache and nothing else, so refresh it from the
    catalog cache of the project before you publish (a mapping with no source cache is refused at publish).

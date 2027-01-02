@@ -57,8 +57,8 @@ public sealed class ConfigHistoryDiffAndRestoreTests : IDisposable
         _repository.SaveTableMapping(replication, new TableMappingConfig
         {
             Name = mapping,
-            Sources = [new SourceTableSpec { ConnectionName = "orders-db", Database = "App", Table = "Orders" }],
-            Targets = [new TableSpec { ConnectionName = "warehouse-db", Database = "DW", Table = targetTable }],
+            Sources = [new SourceTableSpec { ConnectionName = "orders-db", Table = "Orders" }],
+            Targets = [new TableSpec { ConnectionName = "warehouse-db", Table = targetTable }],
             ColumnMappings = [new ColumnMapping { SourceColumn = "Id", TargetColumn = "OrderId" }],
         }, Author);
 
@@ -271,7 +271,6 @@ public sealed class ConfigHistoryDiffAndRestoreTests : IDisposable
             name: broken
             sources:
             - connectionName: orders-db
-              database: App
               table: Orders
             targets:
             - table: NoConnectionAnywhere

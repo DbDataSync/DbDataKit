@@ -159,8 +159,8 @@ public sealed class ChangeApplyReplicationTests : IAsyncLifetime
         var mapping = new TableMappingConfig
         {
             Name = "main",
-            Sources = [new SourceTableSpec { ConnectionName = "src-conn", Database = _sourceDatabase, Schema = "dbo", Table = _sourceTable }],
-            Targets = [new TableSpec { ConnectionName = "tgt-conn", Database = target.Database, Schema = target.Schema, Table = _targetTable }],
+            Sources = [new SourceTableSpec { ConnectionName = "src-conn", Schema = "dbo", Table = _sourceTable }],
+            Targets = [new TableSpec { ConnectionName = "tgt-conn", Schema = target.Schema, Table = _targetTable }],
             ColumnMappings = new[] { "id", "name", "amount" }.Select(c => new ColumnMapping { SourceColumn = c, TargetColumn = target.Column(c) }).ToList(),
         };
         var sourceColumns = await new MsSqlDriver().ListColumnsAsync(_source, _sourceDatabase, "dbo", _sourceTable, CancellationToken.None);

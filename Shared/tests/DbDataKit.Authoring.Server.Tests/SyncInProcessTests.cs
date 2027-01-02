@@ -29,10 +29,8 @@ public sealed class SyncInProcessTests : IDisposable
         endpoints:
           source:
             connectionName: crm
-            database: crm
           target:
             connectionName: dw
-            database: dw
         """;
 
     private const string Mapping = """
@@ -101,7 +99,7 @@ public sealed class SyncInProcessTests : IDisposable
         var repository = ConfigRepository.ReadOnly(Path.Combine(_root, "config"), SecretStore.ForProviders());
         var task = repository.LoadReplicationTask("customers");
         var mapping = repository.LoadTableMapping("customers", mappingName);
-        return (mapping, EndpointResolution.ResolveSource(task, mapping.Sources[0]));
+        return (mapping, EndpointResolution.ResolveSource(task, mapping.Sources[0], repository.LoadConnection));
     }
 
     private MappingColumnReader Reader() => new(SyncCatalogColumns.Read(_root) ?? throw new InvalidOperationException("the draft's cache did not read"));

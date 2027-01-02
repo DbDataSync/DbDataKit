@@ -38,26 +38,22 @@ public sealed class JdbcConnection : DbConnection
     /// and this codebase's own premise is that the engine behind an arbitrary JDBC URL is not knowable
     /// at design time. So a real <c>java.sql.SQLException</c> here (including
     /// <c>SQLFeatureNotSupportedException</c>, which extends it) is translated into the same
-    /// actionable shape <c>DescriptorDialect.UseDatabaseAsync</c>'s <c>supportsChangeDatabase: false</c>
-    /// branch already gives an operator who declared the limitation up front, rather than a raw Java
-    /// exception surfacing mid-read where nothing expects one.
+    /// actionable message rather than a raw Java exception surfacing mid-read where nothing expects one.
     /// </para>
     /// </summary>
     public override void ChangeDatabase(string databaseName)
     {
         try
         {
+            if (string.Equals(JavaSqlConnection.getCatalog(), databaseName, StringComparison.Ordinal)) return;
             JavaSqlConnection.setCatalog(databaseName);
         }
         catch (java.sql.SQLException ex)
         {
             throw new InvalidOperationException(
                 $"This JDBC driver rejected switching to database/catalog '{databaseName}' " +
-                $"(java.sql.Connection.setCatalog threw: {ex.Message}). If every mapping on this " +
-                "connection already targets the same database as the connection's own JDBC URL, leave " +
-                "the mapping's Database empty instead of naming it explicitly — see TableSpec.Database's " +
-                "own doc comment. If mappings genuinely need different databases and this driver can't " +
-                "switch, configure a separate DbDataSync connection per database instead.", ex);
+                $"(java.sql.Connection.setCatalog threw: {ex.Message}). A table is always in its connection's database, so name in the connection " +
+                "the database its JDBC URL opens.", ex);
         }
     }
 

@@ -224,8 +224,8 @@ public sealed class Scd2NaturalKeyIntegrationTests : IAsyncLifetime
         await SaveMappingAsync(TaskName, new TableMappingConfig
         {
             Name = name,
-            Sources = [new SourceTableSpec { ConnectionName = "src-conn", Database = _databaseName, Schema = "dbo", Table = sourceTable }],
-            Targets = [new TableSpec { ConnectionName = "tgt-conn", Database = _databaseName, Schema = "dbo", Table = targetTable }],
+            Sources = [new SourceTableSpec { ConnectionName = "src-conn", Schema = "dbo", Table = sourceTable }],
+            Targets = [new TableSpec { ConnectionName = "tgt-conn", Schema = "dbo", Table = targetTable }],
             ColumnMappings = [.. columns.Select(c => new ColumnMapping { SourceColumn = c.Source, TargetColumn = c.Target })],
             WriterOverride = writerOverride,
         });

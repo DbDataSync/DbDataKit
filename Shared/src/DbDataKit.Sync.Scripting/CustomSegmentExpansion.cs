@@ -16,7 +16,7 @@ namespace DbDataKit.Sync.Scripting;
 /// same thing forever.
 /// </para>
 /// </summary>
-public sealed class CustomSegmentExpansion(SegmentingStrategyRunner runner)
+public sealed class CustomSegmentExpansion(SegmentingStrategyRunner runner, Func<string, ConnectionConfig> connectionOf)
 {
     /// <summary>
     /// <paramref name="segments"/> with every custom marker replaced in place by its strategy's
@@ -92,8 +92,8 @@ public sealed class CustomSegmentExpansion(SegmentingStrategyRunner runner)
         CancellationToken cancellationToken)
     {
         var context = new SegmentingContext(
-            EndpointResolution.ResolveSource(task, mapping.Sources[0]),
-            EndpointResolution.ResolveTarget(task, mapping.Targets[0]),
+            EndpointResolution.ResolveSource(task, mapping.Sources[0], connectionOf),
+            EndpointResolution.ResolveTarget(task, mapping.Targets[0], connectionOf),
             mapping.ColumnMappings,
             // Resolved only for the one kind that can look at it. The SQL paths express what they need
             // in their own query, so paying for a catalog round trip on their behalf would be a cost

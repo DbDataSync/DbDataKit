@@ -161,6 +161,24 @@ public sealed class ConnectionConfig
     }
 
     /// <summary>
+    /// The database a table of this connection is in: <see cref="Database"/>, else the one the connection string names. Empty for an engine whose tables are not qualified by a database (Oracle's is a
+    /// service name, DuckDB's a file), and when neither names one.
+    /// </summary>
+    public string TableDatabase()
+    {
+        if (DriverType is DriverIds.Oracle or DriverIds.DuckDb) return "";
+        if (!string.IsNullOrWhiteSpace(Database)) return Database;
+        if (string.IsNullOrWhiteSpace(ConnectionString)) return "";
+        var builder = new System.Data.Common.DbConnectionStringBuilder();
+        try { builder.ConnectionString = ConnectionString; }
+        catch (ArgumentException) { return ""; }   // recovery: a JDBC URL or another form that is not key=value names its database in its own way
+        foreach (var key in new[] { "database", "initial catalog", "dbname" })
+            if (builder.TryGetValue(key, out var value) && value?.ToString() is { Length: > 0 } database)
+                return database;
+        return "";
+    }
+
+    /// <summary>
     /// How long to wait for the connection itself to open, in seconds. <c>null</c> means the default
     /// (<see cref="ConnectionTimeouts.DefaultConnectSeconds"/>); <c>0</c> means unlimited; a positive
     /// value is seconds.

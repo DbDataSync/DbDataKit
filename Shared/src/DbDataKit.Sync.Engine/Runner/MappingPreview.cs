@@ -43,7 +43,7 @@ public sealed class MappingPreview(ConfigRepository config, IConnectionFactory c
         if (limit is < 1 or > MaxRows) throw new PreviewException($"A preview reads 1 to {MaxRows} rows, not {limit}.");
         var (task, mapping) = Load(config, replication, mappingName, mappingText);
         SourceTableRef source;
-        try { source = MappingSources.Pick(task, mapping, sourceName).At; }
+        try { source = MappingSources.Pick(task, mapping, sourceName, config.LoadConnection).At; }
         catch (Exception ex) when (ex is InvalidOperationException or ConfigValidationException) { throw new PreviewException($"The mapping '{mapping.Name}': {ex.Message}", inner: ex); }
 
         var (connection, driver) = await connections.OpenAsync(source.ConnectionName, CredentialRole.Run, ct).ConfigureAwait(false);
@@ -127,7 +127,7 @@ public sealed class MappingPreview(ConfigRepository config, IConnectionFactory c
         try
         {
             var task = config.LoadReplicationTask(replication.Trim());
-            return (task, string.IsNullOrWhiteSpace(mappingText) ? config.LoadTableMapping(replication.Trim(), mapping.Trim()) : config.FollowBinding(task, ConfigRepository.ReadTableMapping(mappingText, file)));
+            return (task, string.IsNullOrWhiteSpace(mappingText) ? config.LoadTableMapping(replication.Trim(), mapping.Trim()) : ConfigRepository.ReadTableMapping(mappingText, file));
         }
         catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
         {

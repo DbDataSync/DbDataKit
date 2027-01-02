@@ -48,8 +48,8 @@ public sealed class ReplicationSetPackageTests : IDisposable
             _config.SaveTableMapping(name, new TableMappingConfig
             {
                 Name = $"t{i}",
-                Sources = [new SourceTableSpec { ConnectionName = "crm-src", Database = "App", Schema = "dbo", Table = $"T{i}" }],
-                Targets = [new TableSpec { ConnectionName = "dwh", Database = "dw", Schema = "public", Table = $"t{i}" }],
+                Sources = [new SourceTableSpec { ConnectionName = "crm-src", Schema = "dbo", Table = $"T{i}" }],
+                Targets = [new TableSpec { ConnectionName = "dwh", Schema = "public", Table = $"t{i}" }],
                 SourceColumns = cached ? [new CachedColumn("id", "bigint", false, true, false, 1)] : [],
                 TargetColumns = cached && targetCached ? [new CachedColumn("id", "bigint", false, true, false, 1)] : [],
                 Hooks = sourceHooks is null ? [] : new() { [HookPoints.BeforeStage] = sourceHooks },
@@ -77,8 +77,8 @@ public sealed class ReplicationSetPackageTests : IDisposable
     private static TableMappingConfig Orders(string name, string target) => new()
     {
         Name = name,
-        Sources = [new SourceTableSpec { ConnectionName = "crm-src", Database = "App", Schema = "dbo", Table = "Orders" }],
-        Targets = [new TableSpec { ConnectionName = "dwh", Database = "dw", Schema = "public", Table = target }],
+        Sources = [new SourceTableSpec { ConnectionName = "crm-src", Schema = "dbo", Table = "Orders" }],
+        Targets = [new TableSpec { ConnectionName = "dwh", Schema = "public", Table = target }],
         SourceColumns =
         [
             new CachedColumn("Id", "bigint", false, true, false, 1), new CachedColumn("Name", "nvarchar(50)", true, false, false),
@@ -144,7 +144,7 @@ public sealed class ReplicationSetPackageTests : IDisposable
         _config.SaveConnection(new ConnectionInput { Name = "shop-west", DriverType = DriverIds.MsSql, Host = "west", Database = "Pos", AuthMode = AuthMode.SqlAuth, UserId = "u", Password = "west-secret-pw" }, Author);
         var fanIn = Orders("t1", "orders");
         // each source database names its table its own way
-        fanIn.Sources = [new SourceTableSpec { Name = "east", ConnectionName = "crm-src", Database = "App", Schema = "dbo", Table = "Orders" }, new SourceTableSpec { Name = "west", ConnectionName = "shop-west", Database = "Pos", Schema = "pos", Table = "OrdersW" }];
+        fanIn.Sources = [new SourceTableSpec { Name = "east", ConnectionName = "crm-src", Schema = "dbo", Table = "Orders" }, new SourceTableSpec { Name = "west", ConnectionName = "shop-west", Schema = "pos", Table = "OrdersW" }];
         fanIn.SourceColumn = new SourceColumnConfig { Name = "store_id", Type = "varchar(10)" };
         fanIn.ColumnMappings = [new ColumnMapping { SourceColumn = "Id", TargetColumn = "order_id" }, new ColumnMapping { SourceColumn = "Name", TargetColumn = "order_name" }];
         Mapping("orders", "t1", fanIn);
@@ -164,14 +164,14 @@ public sealed class ReplicationSetPackageTests : IDisposable
     }
 
     [Fact]
-    public void A_joined_table_is_read_by_the_node_and_another_database_of_the_server_stays_in_the_table_id()
+    public void A_joined_table_is_read_by_the_node_and_a_table_id_names_no_database_until_its_slot_is_bound()
     {
         OnlyOrders();
         var joined = Orders("t1", "orders");
         joined.Relationships = [new RelationshipConfig { Name = "customer", Schema = "dbo", Table = "Customers", JoinKeys = [new RelationshipJoinKey { LocalColumn = "CustomerId", ForeignColumn = "CustomerId" }] }];
         joined.RelationshipColumns = new() { ["customer"] = [new CachedColumn("CustomerId", "int", false, true, false, 1), new CachedColumn("Region", "nvarchar(10)", true, false, false)] };
         joined.ColumnMappings = [new ColumnMapping { SourceColumn = "Id", TargetColumn = "id" }, new ColumnMapping { SourceColumn = "Region", TargetColumn = "region", Relationship = "customer" }];
-        joined.Targets = [new TableSpec { ConnectionName = "dwh", Database = "reporting", Schema = "public", Table = "orders" }];
+        joined.Targets = [new TableSpec { ConnectionName = "dwh", Schema = "public", Table = "orders" }];
         Mapping("orders", "t1", joined);
         Mapping("orders", "t2", Orders("t2", "orders_copy"));
 
@@ -182,14 +182,14 @@ public sealed class ReplicationSetPackageTests : IDisposable
         Assert.Equal(["Region", "CustomerId"], node.Reads.Single(r => r.Table.EndsWith("Customers", StringComparison.Ordinal)).Columns);
         Assert.Equal(["Id", "CustomerId"], node.Reads.Single(r => r.Table.EndsWith("dbo.Orders", StringComparison.Ordinal)).Columns);
         var write = Assert.Single(node.Writes);
-        Assert.Equal("postgres://@dwh/reporting/public.orders", write.Table);
+        Assert.Equal("postgres://@dwh/public.orders", write.Table);
         Assert.Equal([("id", "bigint"), ("region", "varchar(10)")], write.Columns.Select(c => (c.Name, c.Type)));
         Assert.All(graph.Edges.Where(e => e.Node == node.Key.Reference && e.Granularity == DbDataKit.Lineage.Granularity.Table), e => Assert.Contains(node.Reads, r => r.Table == e.From));
-        Assert.Contains(graph.Edges, e => e.From == "sqlserver://@crm_src/dbo.Customers#Region" && e.To == "postgres://@dwh/reporting/public.orders#region");
+        Assert.Contains(graph.Edges, e => e.From == "sqlserver://@crm_src/dbo.Customers#Region" && e.To == "postgres://@dwh/public.orders#region");
 
         var bound = new DbDataKit.Connections.ConnectionDefinition { Name = "wh", Engine = EngineNames.Postgres, Address = new DbDataKit.Connections.AddressSpec { Host = "pg", Database = "dw_test" } };
         var resolved = DbDataKit.Lineage.PackageLineage.Resolve(graph, slot => slot == "dwh" ? bound : null, []);
-        Assert.NotNull(resolved.Node("postgres://pg/reporting.public.orders"));
+        Assert.NotNull(resolved.Node("postgres://pg/dw_test.public.orders"));
         Assert.NotNull(resolved.Node("postgres://pg/dw_test.public.orders_copy"));
     }
 
@@ -526,8 +526,8 @@ public sealed class ReplicationSetPackageTests : IDisposable
         _config.SaveTableMapping("customers", new TableMappingConfig
         {
             Name = "t1",
-            Sources = [new SourceTableSpec { ConnectionName = "crm-src", Database = "App", Schema = "dbo", Table = "T1" }],
-            Targets = [new TableSpec { ConnectionName = "dwh", Database = "dw", Schema = "public", Table = "renamed" }],
+            Sources = [new SourceTableSpec { ConnectionName = "crm-src", Schema = "dbo", Table = "T1" }],
+            Targets = [new TableSpec { ConnectionName = "dwh", Schema = "public", Table = "renamed" }],
             SourceColumns = [new CachedColumn("id", "bigint", false, true, false, 1)],
             TargetColumns = [new CachedColumn("id", "bigint", false, true, false, 1)],
         }, Author);

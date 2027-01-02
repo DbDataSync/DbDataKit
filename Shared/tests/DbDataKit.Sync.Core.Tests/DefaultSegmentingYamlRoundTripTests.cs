@@ -45,8 +45,8 @@ public sealed class DefaultSegmentingYamlRoundTripTests : IDisposable
         _config.SaveTableMapping("r", new TableMappingConfig
         {
             Name = "m",
-            Sources = [new SourceTableSpec { ConnectionName = "s", Database = "d", Schema = "dbo", Table = "T" }],
-            Targets = [new TableSpec { ConnectionName = "t", Database = "d", Schema = "dbo", Table = "T" }],
+            Sources = [new SourceTableSpec { ConnectionName = "s", Schema = "dbo", Table = "T" }],
+            Targets = [new TableSpec { ConnectionName = "t", Schema = "dbo", Table = "T" }],
             DefaultSegmenting = [.. segments],
         }, Author);
 

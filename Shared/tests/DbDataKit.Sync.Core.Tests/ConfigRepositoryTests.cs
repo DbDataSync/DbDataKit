@@ -71,13 +71,13 @@ public sealed class ConfigRepositoryTests : IDisposable
                 Cache = new CacheConfig { Kind = "StagingTable" },
                 Writer = new WriterConfig { Kind = "DeleteInsert" },
             },
-            Endpoints = new TaskEndpoints { Source = new EndpointRef { ConnectionName = "crm-db", Database = "App" }, Target = new EndpointRef { ConnectionName = "orders-db", Database = "App" } },
+            Endpoints = new TaskEndpoints { Source = new EndpointRef { ConnectionName = "crm-db"  }, Target = new EndpointRef { ConnectionName = "orders-db"  } },
         }, Author);
         _repository.SaveTableMapping("orders", new TableMappingConfig
         {
             Name = "lines",
             Sources = [new SourceTableSpec { Schema = "dbo", Table = "Lines" }],
-            Targets = [new TableSpec { Database = "App", Schema = "dbo", Table = "Lines" }, new TableSpec { Database = "Archive", Schema = "dbo", Table = "Lines" }],
+            Targets = [new TableSpec { Schema = "dbo", Table = "Lines" }],
         }, Author);
         var test = _repository.LoadConnection("orders-db").ForRole(CredentialRole.Read);
         (test.Host, test.Port, test.Database, test.UserId, test.CredentialSecretRef) = ("sql-test", 14330, "App_test", "svc_test", SecretRefs.ForConnection("orders-db"));
@@ -93,17 +93,56 @@ public sealed class ConfigRepositoryTests : IDisposable
         Assert.Equal("sql01", view.LoadConnection("crm-db").Host);
 
         var task = view.LoadReplicationTask("orders");
-        Assert.Equal("App_test", task.Endpoints.Target!.Database);
-        Assert.Equal("App", task.Endpoints.Source!.Database);
         var mapping = view.LoadTableMapping("orders", "lines");
-        Assert.Equal(["App_test", "Archive"], mapping.Targets.Select(t => t.Database));
-        Assert.Null(mapping.Sources[0].Database);
+        Assert.Equal("App_test", EndpointResolution.ResolveTarget(task, mapping.Targets[0], view.LoadConnection).Database);
+        Assert.Equal("App", EndpointResolution.ResolveSource(task, mapping.Sources[0], view.LoadConnection).Database);
 
         // the files are as they were, and the view hands out copies
         Assert.Equal("sql01", _repository.LoadConnection("orders-db").Host);
         view.LoadConnection("orders-db").Host = "changed";
         Assert.Equal("sql-test", view.LoadConnection("orders-db").Host);
-        Assert.Equal("App", _repository.LoadTableMapping("orders", "lines").Targets[0].Database);
+        Assert.Equal("App", _repository.LoadConnection("orders-db").Database);
+    }
+
+    [Theory]
+    [InlineData("table-mappings/lines.yaml", "sources:", "sources[0].database")]
+    [InlineData("task.yaml", "  source:", "endpoints.source.database")]
+    public void AFileThatNamesADatabase_IsRefused_NamingTheFileAndTheSetting(string file, string after, string key)
+    {
+        _repository.SaveReplicationTask(new ReplicationTaskConfig
+        {
+            Name = "orders",
+            Scheduling = new SchedulingConfig { Mode = ScheduleMode.Periodic },
+            ChangeProcessing = new ChangeProcessingConfig
+            {
+                Reader = new ReaderConfig { Kind = "BatchReload" },
+                Cache = new CacheConfig { Kind = "StagingTable" },
+                Writer = new WriterConfig { Kind = "DeleteInsert" },
+            },
+            Endpoints = new TaskEndpoints { Source = new EndpointRef { ConnectionName = "crm-db" }, Target = new EndpointRef { ConnectionName = "orders-db" } },
+        }, Author);
+        _repository.SaveTableMapping("orders", new TableMappingConfig
+        {
+            Name = "lines",
+            Sources = [new SourceTableSpec { Table = "Lines" }],
+            Targets = [new TableSpec { Table = "Lines" }],
+        }, Author);
+        var path = Path.Combine(_configRoot, "replications", "orders", file);
+        var lines = File.ReadAllText(path).ReplaceLineEndings("\n").Split('\n').ToList();
+        var at = lines.IndexOf(after) + 1;
+        Assert.True(at > 0, string.Join('\n', lines));
+        var item = lines[at].TrimStart().StartsWith("- ", StringComparison.Ordinal);
+        var indent = new string(' ', lines[at].Length - lines[at].TrimStart().Length + (item ? 2 : 0));
+        lines.Insert(at + 1, indent + "database: production");
+        File.WriteAllText(path, string.Join('\n', lines));
+
+        var ex = Assert.Throws<ConfigFileException>(() => file == "task.yaml"
+            ? (object)_repository.LoadReplicationTask("orders")
+            : _repository.LoadTableMapping("orders", "lines"));
+
+        Assert.Contains(file == "task.yaml" ? "Replication 'orders'" : "Table mapping 'lines", ex.Message);
+        Assert.Contains($"`{key}` is no longer a setting", ex.Message);
+        Assert.Contains("connection of its own", ex.Message);
     }
 
     private static void CopyTree(string from, string to)
@@ -318,8 +357,8 @@ public sealed class ConfigRepositoryTests : IDisposable
         var mapping = new TableMappingConfig
         {
             Name = "orders",
-            Sources = [new SourceTableSpec { ConnectionName = "orders-db", Database = "App", Table = "Orders" }],
-            Targets = [new TableSpec { ConnectionName = "warehouse-db", Database = "DW", Table = "Orders" }],
+            Sources = [new SourceTableSpec { ConnectionName = "orders-db", Table = "Orders" }],
+            Targets = [new TableSpec { ConnectionName = "warehouse-db", Table = "Orders" }],
             ColumnMappings = [new ColumnMapping { SourceColumn = "Id", TargetColumn = "OrderId" }],
         };
 
@@ -342,8 +381,8 @@ public sealed class ConfigRepositoryTests : IDisposable
         _repository.SaveTableMapping("crm-sync", new TableMappingConfig
         {
             Name = "orders",
-            Sources = [new SourceTableSpec { ConnectionName = "orders-db", Database = "App", Table = "Orders" }],
-            Targets = [new TableSpec { ConnectionName = "warehouse-db", Database = "DW", Table = "Orders" }],
+            Sources = [new SourceTableSpec { ConnectionName = "orders-db", Table = "Orders" }],
+            Targets = [new TableSpec { ConnectionName = "warehouse-db", Table = "Orders" }],
         }, Author);
 
         _repository.DeleteTableMapping("crm-sync", "orders", Author);
@@ -371,8 +410,8 @@ public sealed class ConfigRepositoryTests : IDisposable
         _repository.SaveTableMapping("crm-sync", new TableMappingConfig
         {
             Name = "orders",
-            Sources = [new SourceTableSpec { ConnectionName = "orders-db", Database = "App", Table = "Orders" }],
-            Targets = [new TableSpec { ConnectionName = "warehouse-db", Database = "DW", Table = "Orders" }],
+            Sources = [new SourceTableSpec { ConnectionName = "orders-db", Table = "Orders" }],
+            Targets = [new TableSpec { ConnectionName = "warehouse-db", Table = "Orders" }],
         }, Author);
         // An unrelated connection save should not show up in this replication's history.
         _repository.SaveConnection(SqlAuthInput("unrelated-conn"), Author);
@@ -403,8 +442,8 @@ public sealed class ConfigRepositoryTests : IDisposable
         _repository.SaveTableMapping("crm-sync", new TableMappingConfig
         {
             Name = "orders",
-            Sources = [new SourceTableSpec { ConnectionName = "orders-db", Database = "App", Table = "Orders" }],
-            Targets = [new TableSpec { ConnectionName = "warehouse-db", Database = "DW", Table = "Orders" }],
+            Sources = [new SourceTableSpec { ConnectionName = "orders-db", Table = "Orders" }],
+            Targets = [new TableSpec { ConnectionName = "warehouse-db", Table = "Orders" }],
         }, Author);
 
         _repository.DeleteReplicationTask("crm-sync", Author);

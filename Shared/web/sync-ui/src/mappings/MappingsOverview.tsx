@@ -6,6 +6,7 @@ import type { BulkCreateAnswer } from '../api/types'
 import { RefreshPanel } from '../components/RefreshPanel'
 import { tablesIn, useCacheConnection } from '../metadata'
 import type { SyncDraft } from '../useSyncDraft'
+import { databaseOf } from '../resolveEndpoint'
 
 const COLUMNS = '26px 1fr 90px'
 
@@ -26,7 +27,7 @@ export function MappingsOverview({ model, pathOf }: { model: SyncDraft; pathOf: 
   const task = model.task.value
   const source = task?.endpoints.source ?? null
   const sourceCache = useCacheConnection(source?.connectionName ?? undefined)
-  const tables = useMemo(() => (sourceCache.data ? tablesIn(sourceCache.data, source?.database ?? undefined).map((t) => ({ schema: t.schema, table: t.name })) : undefined), [sourceCache.data, source?.database])
+  const tables = useMemo(() => (sourceCache.data ? tablesIn(sourceCache.data, databaseOf(model.connections, source?.connectionName ?? '') || undefined).map((t) => ({ schema: t.schema, table: t.name })) : undefined), [sourceCache.data, source?.connectionName, model.connections])
 
   const [filter, setFilter] = useState('')
   const [selected, setSelected] = useState<Set<string>>(new Set())
@@ -73,7 +74,7 @@ export function MappingsOverview({ model, pathOf }: { model: SyncDraft; pathOf: 
           <span className="card-title sm">Source tables</span>
           <span className="card-note">
             {source?.connectionName
-              ? <>{source.connectionName}{source.database ? ` · ${source.database}` : ''}</>
+              ? <>{source.connectionName}{databaseOf(model.connections, source.connectionName) ? ` · ${databaseOf(model.connections, source.connectionName)}` : ''}</>
               : <>this replication has no source endpoint yet: pick one on the Overview tab</>}
           </span>
           {source?.connectionName && draft.canEdit && (

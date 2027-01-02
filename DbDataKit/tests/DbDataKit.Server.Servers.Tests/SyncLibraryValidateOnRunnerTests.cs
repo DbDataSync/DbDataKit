@@ -150,10 +150,8 @@ public sealed class SyncLibraryValidateOnRunnerTests : IAsyncLifetime
         endpoints:
           source:
             connectionName: dw
-            database: {database}
           target:
             connectionName: dw
-            database: {database}
 
         """;
 

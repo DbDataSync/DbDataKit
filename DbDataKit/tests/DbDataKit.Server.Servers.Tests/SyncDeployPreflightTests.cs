@@ -100,10 +100,8 @@ public sealed class SyncDeployPreflightTests : IAsyncLifetime
                 endpoints:
                   source:
                     connectionName: src
-                    database: {h.SourceDatabase}
                   target:
                     connectionName: {to}
-                    database: {database}
 
                 """);
             await Put(project, draft, $"config/replications/{name}/table-mappings/main.yaml", $"""

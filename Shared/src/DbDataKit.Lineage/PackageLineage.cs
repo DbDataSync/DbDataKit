@@ -10,8 +10,7 @@ namespace DbDataKit.Lineage;
 /// The design lineage a Runner package carries (plan 18 G18): the file <see cref="Path"/> of the package, <c>{"schema": "package-lineage/1", "graph": {nodes, edges}}</c> in the wire form of <see cref="LineageJson"/>, written by the product that builds the
 /// package (Build's models and column edges, Sync's replications) and read by the Runner's lineage route, which lays it beside the deployment, so the console's Lineage page has the graph the deleted Build and Sync servers served.
 /// <para>A package is built where its connections' addresses are not known (a Build project takes them from the logins of the environment it runs in): a table of such a connection is named by its slot, with the host <c>@&lt;slot&gt;</c>
-/// (<see cref="SlotConnection"/>), and the Runner names it again with the connection the channel binds to the slot (<see cref="Resolve"/>), so the node is the one the run reports (<c>run.Lineage</c>) and a Gateway serves. A definition that names
-/// another database of the slot's server than the connection's own writes it before the schema (<c>engine://@&lt;slot&gt;/&lt;database&gt;/schema.table</c>, <see cref="SlotDataset"/>), and it is kept whatever the slot is bound to.</para>
+/// (<see cref="SlotConnection"/>), and the Runner names it again with the connection the channel binds to the slot (<see cref="Resolve"/>), so the node is the one the run reports (<c>run.Lineage</c>) and a Gateway serves.</para>
 /// </summary>
 public static class PackageLineage
 {
@@ -27,24 +26,6 @@ public static class PackageLineage
     /// <summary>The connection a slot stands for while the package is built: its engine and the host <c>@&lt;slot&gt;</c>, no database (the bound connection's).</summary>
     public static ConnectionDefinition SlotConnection(string slot, string engine) =>
         new() { Name = slot, Engine = engine, Address = new AddressSpec { Host = SlotPrefix + slot } };
-
-    /// <summary>
-    /// A table of a slot (<see cref="SlotConnection"/>): <c>engine://@&lt;slot&gt;/schema.table</c>, or <c>engine://@&lt;slot&gt;/&lt;database&gt;/schema.table</c> when <paramref name="otherDatabase"/> names a database the binding does not decide.
-    /// </summary>
-    public static DatasetIdentity SlotDataset(ConnectionDefinition slot, string? otherDatabase, string? schema, string table)
-    {
-        var dataset = LineageIdentity.Dataset(slot, schema, table);
-        if (string.IsNullOrWhiteSpace(otherDatabase)) return dataset;
-        var database = LineageIdentity.DatasetIn(slot, otherDatabase, null, table).Name;
-        return dataset with { Name = $"{database[..database.LastIndexOf('.')]}/{dataset.Name}" };
-    }
-
-    // the database before the schema of a slot's table name, when it names one: before the first `/`, which is not in the table's own name (that comes after the schema's `.`)
-    private static (string? Database, string Name) SplitDatabase(string name)
-    {
-        var slash = name.IndexOf('/', StringComparison.Ordinal);
-        return slash > 0 && name[slash - 1] != '.' && name.IndexOf('.', slash) > 0 ? (name[..slash], name[(slash + 1)..]) : (null, name);
-    }
 
     /// <summary>
     /// The document, LF and indented, the same bytes for the same graph (so publishing it again sends nothing). <paramref name="nodes"/> are the descriptions of the package's definitions as nodes of the dependency graph
@@ -139,9 +120,9 @@ public static class PackageLineage
             }
             var rest = id[(id.IndexOf('/', id.IndexOf("://", StringComparison.Ordinal) + 3) + 1)..];
             var hash = rest.IndexOf('#', StringComparison.Ordinal);
-            var (database, name) = SplitDatabase(hash < 0 ? rest : rest[..hash]);
+            var name = hash < 0 ? rest : rest[..hash];
             var dot = name.IndexOf('.', StringComparison.Ordinal);
-            var dataset = LineageIdentity.DatasetIn(connection, database, dot < 0 ? null : name[..dot], dot < 0 ? name : name[(dot + 1)..]);
+            var dataset = LineageIdentity.Dataset(connection, dot < 0 ? null : name[..dot], dot < 0 ? name : name[(dot + 1)..]);
             return renamed[id] = hash < 0 ? dataset.ToString() : LineageIdentity.Column(connection, dataset, rest[(hash + 1)..]);
         }
 
