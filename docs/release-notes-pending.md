@@ -2759,9 +2759,22 @@ Each item below used to get a message of its own naming what replaced it. It now
 - **New: a mapped Build model may name the replication mapping of a Sync project in the same workspace that writes its table** (`replication: <sync project>/<replication>/<mapping>`, with `connections:` naming the Build connection it reads through). Its name, columns and grain come from the mapping's column cache; the Workspace's check resolves it through `workspace.yaml` and reports a reference to a missing project, replication or mapping, or to a mapping with no cached columns, at the model file. The format `build-model/2` changed in place. What to do: nothing for existing models. In a Workspace model's form, **Replication mapping** offers the mappings of the workspace's Sync projects.
 - **New: a Build package carries `rendered/replications.json` (format `build-replications/1`) when a model names a mapping, and Build's `preflight` warns, naming both slots, when the channel binds the Build connection's slot and the Sync package's target slot to different connections.** A Runner task can ask which connection its channel binds a slot of another package to (the protocol call `SlotBinding`, a name only). What to do: publish the Build project again from the Workspace after adding such a model; a package published from the command line outside a workspace cannot resolve the reference.
 
+## Only servers read secrets and sources by the trust policy
+
+- **Changed: a `read_secrets` or `read_source` rule of `trust-policy.yaml` (`trust-policy/1`, changed in place) names a Gateway, a Runner, a Workspace or an ODBC proxy as its caller.** A rule that names a console, a host, a vault node or a reconciler fails to read, naming the file and the line, so the console refuses to publish the policy. A peer grants no such read whatever its copy says, and a zone's reconciler removes the role it wrote for one. What to do: remove such a rule from `trust-policy.yaml`; nothing else needed it.
+
 ## A Build project reads a source behind the ODBC proxy
 
 - **New: a Build project's connection file takes an `odbc_proxy` section** (`engine: odbc`, `access: readonly`, no address or login). In a Runner task the Runner opens it and the task reads its rows and its catalog (tables, columns, primary keys) through it, with parameters written `@name`; outside a Runner task opening it fails naming the connection. Before, Build refused such a file. What to do: nothing.
+
+## A server's role ceiling is in the signed policy, not its certificate
+
+- **Changed: a trusted suite peer's certificate carries exactly one URI, its name, and a server's role ceiling is listed by the signer in the signed policy (`published-policy/1`, `signer-records/1`, both changed in place), under `ceilings`, by the server's name.** The signer writes it from the join token it recorded and keeps it through each renewal; `ceilings` in `trust-policy.yaml` fails naming the line, so the console cannot raise a ceiling. A certificate of an earlier release carries the ceiling as a second URI (`dbdatakit-ceiling:...`) and is refused by every peer. What to do: forget each server and machine on the console and join it again with a new join token; to change a server's ceiling later, join it again with a token that names the roles you want.
+
+## A Build run can start the replication mappings its models read
+
+- **New: a run on a Runner can start a task of another package in its channel and wait for its end** (the runner protocol's `StartTask`, `Run.StartTaskAsync(package, task, inputs)` in `DbDataKit.Jobs`). A Build package may start the task of a replication whose mapping one of its models reads (`rendered/replications.json`), with `run_all: true` and `mappings` naming those mappings; the Runner refuses any other start, naming the package, the task and why, and refuses a run in the sandbox. The started run names the run that started it in the run history, in `run show` (`parent_run`) and on the Runner's Runs page (**Started by run**); cancelling the caller cancels it; a Runner with one run slot runs both; a chain of starts is bounded by the trigger chain depth (`docs/channel-bindings.md`, "A run starts a task of another package"). What to do: nothing.
+- **Changed: the state module `runs` adds the column `run.parent_run_id`.** The upgrade adds it; earlier runs have none.
 
 ## A group keeps what it serves by deployment
 
