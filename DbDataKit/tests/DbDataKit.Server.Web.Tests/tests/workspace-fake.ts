@@ -270,7 +270,7 @@ function mappingPlans(files: Map<string, string>, replication: string) {
     const there = cachedColumns(files, connection, t.schema ?? '', t.table) !== undefined
     return { mapping: m.name, source: null, target: { connection, table }, excluded: null, source_plan: null,
       target_plan: there ? { action: 'createTargetTable', state: 'satisfied', steps: [], warnings: [] }
-        : { action: 'createTargetTable', state: 'missing', steps: [{ title: 'Create the table', command_text: `CREATE TABLE ${table} (...)`, rationale: 'it is not in the catalog cache', scope: 'table' }], warnings: [whoCreates(m.provisioning?.createTargetTableIfMissing ?? task?.provisioning?.createTargetTableIfMissing ?? false)] } }
+        : { action: 'createTargetTable', state: 'missing', steps: [{ object: table, description: 'Create the table', text: `CREATE TABLE ${table} (...)`, risk: 'safe', reasons: ['it is not in the catalog cache'], scope: 'table' }], warnings: [whoCreates(m.provisioning?.createTargetTableIfMissing ?? task?.provisioning?.createTargetTableIfMissing ?? false)] } }
   })
 }
 
@@ -529,7 +529,7 @@ export async function mockWorkspace(page: Page, options: FakeOptions = {}): Prom
       return json(route, { ok: true, diagnostics: [], data: { replication, cache_generated_at: '2026-11-11T09:00:00Z', cache_server: 'edge', mappings: [...mappingPlans(viewOf(w, asked.unsaved), replication), {
         mapping: 'orders', source: { connection: 'source-db', table: 'dbo.Orders' }, target: { connection: 'target-db', table: 'public.orders' }, excluded: null,
         source_plan: { action: 'enableSourceChangeCapture', state: 'satisfied', steps: [], warnings: [] },
-        target_plan: { action: 'createTargetTable', state: 'missing', steps: [{ title: 'Create the table', command_text: 'CREATE TABLE "public"."orders" ("id" bigint)', rationale: 'it is not there', scope: 'table' }], warnings: [] },
+        target_plan: { action: 'createTargetTable', state: 'missing', steps: [{ object: '"public"."orders"', description: 'Create the table', text: 'CREATE TABLE "public"."orders" ("id" bigint)', risk: 'safe', reasons: ['it is not there'], scope: 'table' }], warnings: [] },
       }] } })
     }
     // the sync Designer's questions, in the shapes the Workspace answers them (`SyncDesigner`; the real routes are `WorkspaceSyncDesignerTests`)
