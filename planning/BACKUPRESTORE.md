@@ -7,7 +7,9 @@ snapshot's age; one documented drill restores all four services, and CI runs it.
 
 ## What exists today
 
-- `StateHousekeeping` in every server snapshots its own state when `state.housekeeping.backup_directory` is set; each server's folder is set by hand.
+- One backup set (`docs/backup-and-recovery.md`, "The backup set"): the console's `backup.yml`, copied to every server; each server snapshots its state
+  and a copy of its volume into its own subfolder (under the host service `/etc/dbdatakit/backups/<service>`, mounted at `/backup`); the Restore
+  page's State tab edits it and Monitoring shows each snapshot's age. The host's upgrade does not use it yet.
 - `state backup` and `state restore` (every product), `secret key-backup` and `key-restore` (`secret-key/1`).
 - `docs/backup-and-recovery.md` lists the commands; no console page, no `health` line for a stale backup, no end-to-end drill.
 - `GitRemotePusher` and its `health` line `GitRemoteProbe` (`DbDataKit.Config.Git`) are built; no product has the `git.remote` setting or shows the line
@@ -67,7 +69,7 @@ machines whose keys it holds. A full practice recovery into a spare install is a
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| BACKUPRESTORE-1 | One backup set: the console sets one location (a host folder under the host service, `docs/install.md`) and passes it to every joined server; each snapshots its state and the contents of its volume that a restore needs (the Workspace's projects that have no git remote; the Runner's packages are in its state) into its own subfolder; Monitoring shows each snapshot's age. The host's `dbdatakit upgrade` then takes each service's `state backup` into this set as its way back when `host.yaml` names no state database (where it refuses today), and `upgrade rollback` restores it. Every upgrade's way back also holds each service's volume from this set, and a rollback puts the volumes back with the state and the host folders, so an old image never finds files a newer one rewrote. Which machine files the set also holds (`host.yaml`, `instances.yaml`, the settings files in the host's folders) follows CONFIG's open design "Bootstrap and per-machine values" | none | M | servers suite: after one interval the four subfolders hold a snapshot with the state and the volume's contents, and Monitoring lists their ages |
+| BACKUPRESTORE-1 | The host's upgrade through the backup set (`docs/backup-and-recovery.md`, "The backup set"): `dbdatakit upgrade` takes a snapshot of each service into its part of the set, with the services stopped, as its way back when `host.yaml` names no state database (where it refuses today), and `upgrade rollback` restores it (the state with `state restore`, the volume from the snapshot's `volume/`). Every upgrade's way back also holds each service's volume copy from the set, and a rollback puts the volumes back with the state and the host folders, so an old image never finds files a newer one rewrote. The way back record (`host-rollback/1`) names the snapshot of each service | none | M | host suite: an upgrade on a machine with no `state` section keeps a snapshot of each service in `/etc/dbdatakit/backups/<service>`, and its rollback brings back a file the new image rewrote in the volume; servers suite: after one interval the four subfolders hold a snapshot with the state and `volume.json`, and each recovery report gives its time |
 | BACKUPRESTORE-2 | The suite's recovery key pair ("The suite's recovery key" above), its public half in the signed policy, where the hosts' part carries it too (`docs/suite-trust.md`, "Each peer's part of the policy"), and the key backup encrypted to it, which holds the set a restore needs: the signer's keys and records (its approvers, the revocations, the policy's number; TRUST), the sealed root export and each cluster's seal and recovery export (`dbdatakit key export`; TRUST, OPENBAO), the host service's master key (from which each service's key is derived; `docs/host-service.md`, "Moving the master key to another machine"), the group-state keys, and each zone's OpenBao Raft snapshots, so a restore on a new machine opens every service's store, the groups' state and every zone's secrets | BACKUPRESTORE-1 | S | a restore of the set on a new machine opens each service's store and the groups' state, the signer issues and signs again, and a zone's cluster restored from its Raft snapshot serves its secrets |
 | BACKUPRESTORE-3 | The recovery page on the console, the `health` lines (no backup in N days), and the CI drill that restores all four services from one set onto the images of a given digest; the drill shares its test with the upgrade's rollback (`HostUpgradeDockerTests`); what the recovery page lists of each machine's own files (`host.yaml`, `instances.yaml`, the settings files in the host's folders) follows CONFIG's open design "Bootstrap and per-machine values" | BACKUPRESTORE-1 | M | the drill in the servers suite: four service containers restored from one set serve their published definitions and runs; Playwright of the recovery page |
 | BACKUPRESTORE-4 | The console's central configuration repository, which holds every Gateway's and Runner's configuration and every change to it (`DbDataKit/README.md`, "The servers' configuration"), pushed to its `git.remote`, with its `health` line (a Workspace project's remote is the Workspace's own: DbDataWorkspace/README.md, "A project that follows a git remote"; the shared pusher, health line and test git server are in `Shared/`). It waits for the recovery design: pushing needs the remote's login, and the console reads no secret (`NoVaultReads`), so the design settles who reads that login: the console reads this one `vault:` reference, a holder that reads secrets (the host service or its signer) pushes for the console, or only remotes with no login are allowed for now |  | M | a commit in the central configuration repository is pushed to a test remote; a failing push shows on the health line and the commit stands |
@@ -76,9 +78,31 @@ machines whose keys it holds. A full practice recovery into a spare install is a
 
 ## Needs from other subjects
 
-- The host's upgrade (`HostUpgrade`; docs/host-service.md, "The way back") keeps its way back as a copy of the state database on PostgreSQL or a snapshot on SQL Server; where neither applies it can keep it with this set.
-
 - OPENBAO-3: the groups' secrets leave group state for the vault, so a group-state key protects only the group's state.
+
+## Proposed decisions
+
+### BACKUPRESTORE-P2: snapshots on by default under the host service, on the same machine (awaiting the owner)
+
+A person installs the suite with the host service and sets nothing about backups. Today each server writes a snapshot of its state and a copy of
+its volume every day into `/etc/dbdatakit/backups/<service>` and keeps seven. On a console with a large Workspace (projects with no git remote), that
+is seven copies of those projects on the same disk.
+
+- **A (built, recommended):** on by default, daily, seven kept, on the machine. A fresh install has a restore point from its first day; Monitoring
+  warns when one is missing or old. The docs tell the administrator to keep the folder on another disk or copy it off the machine.
+- **B:** off until the administrator sets the set on the Restore page. No disk is used unasked, but an install that never sets it has no restore
+  point, and Monitoring shows a warning for every server from the first day.
+
+### BACKUPRESTORE-P3: the machine's files stay out of the backup set (awaiting the owner)
+
+A machine is lost. The administrator has each server's snapshots from the set, but `host.yaml` and the settings files in the host's folders (for
+example `/etc/dbdatakit/runner/server.yaml`) are not in them; `instances.yaml` and `state-connections.json` are, in the console's volume copy.
+
+- **A (built, recommended):** leave them out until CONFIG's open design "Bootstrap and per-machine values" says where per-machine values live. A
+  settings file can hold a password in clear today, and a snapshot must not; the host's backup command (docs/host-service.md, "Planned changes")
+  copies them beside the set.
+- **B:** copy them into each snapshot as they are. One folder then restores a machine, but a password in clear in a settings file is copied into
+  every snapshot and every copy of it.
 
 ## Shared areas touched
 

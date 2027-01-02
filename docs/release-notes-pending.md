@@ -2738,3 +2738,14 @@ Each item below used to get a message of its own naming what replaced it. It now
 ## An approved agent step runs with the roles held when it is approved
 
 - **Changed: a step of the console's built-in agent that waited for approval is checked against the person's roles again once they answer.** It ran with the roles held when the step was asked, so a role taken away, or an account switched off, while the step waited had no effect on it. What to do: nothing.
+
+## One backup set for every server
+
+- **Changed: under the host service every server writes a snapshot every day into `/etc/dbdatakit/backups/<service>` and keeps seven.** Each
+  snapshot holds the server's state and a copy of the part of its volume a restore needs (`volume.json`, `volume/`), never a key. The host mounts
+  the folder at `/backup` in each service's container, so each container is made again at the host's next start. Keep the folder on another disk, or
+  copy it off the machine. How often and how many: the Restore page's State tab, card Backup set, or the operations `backup-set show` and
+  `backup-set set` (`backup.yml` of the console's configuration repository). A server run as a program writes into `<directory>/<service>` of that
+  set, or where its own `state.housekeeping.backup_directory` says (`docs/backup-and-recovery.md`, "The backup set").
+- **New: the Monitoring page shows how old each server's newest snapshot is**, with a warning when it is more than twice its interval old, when none
+  was written or no folder is set.
