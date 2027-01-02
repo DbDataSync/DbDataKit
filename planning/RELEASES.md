@@ -1292,14 +1292,3 @@ a parameter the deployment fills, such as `pos: [pos_east, pos_west]`, so that t
 
 - Option A (recommended): `deployment/1` accepts a list for a parameter in phase 6, in a row after RELEASES-39.
 - Option B: the list parameter waits for a later phase.
-
-### RELEASES-P22: A mapping that gains a second target loads its first target again (awaiting the owner)
-
-The mapping `orders` copies `shop.orders` into `warehouse`. Someone adds a second target, `reporting`, and saves. On the next pass each pair of
-the source and a target has its own position, under a key that names the target. So `warehouse` has no position under its new key, and it
-loads again in that pass, as `reporting` does (`DbDataSync/docs/replication-concepts.md`, "One source into several targets").
-
-- Option A (built, recommended): every pair of a mapping with several targets has a key that names its target. Adding a target reloads the
-  first target once. Changing the order of the targets, or removing one, never gives a target another target's position.
-- Option B: the first target in the file keeps the mapping's old key, and only targets added after it load. No reload when a target is added, but
-  removing or moving the first target gives its position to whichever target is first now. That target then skips every change it never got.
