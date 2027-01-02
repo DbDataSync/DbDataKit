@@ -1517,7 +1517,7 @@ public sealed class RunExecutor(
             catch (Exception ex) when (ex is FormatException or OverflowException or ArgumentException)
             {
                 throw new SourceMismatchException(
-                    $"Table mapping '{mapping.Name}': {source.Schema}.{source.Table} lacks the column '{column.SourceColumn}', and its default '{column.Default}' is not a value of the column's type ({ex.Message}).");
+                    $"Table mapping '{mapping.Name}': {source.Schema}.{source.Table} lacks the column '{column.SourceColumn}', and its default '{column.Default}' is not a value of the column's type ({ex.Message}).", ex);
             }
         }
 
