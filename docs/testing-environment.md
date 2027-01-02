@@ -185,6 +185,13 @@ testenv pulls every Docker Hub image through Google's mirror of Docker Hub, `mir
 pulls (`429 Too Many Requests`) or an outage of it (`502 Bad Gateway`). This covers the engines' images, the base images of the two images testenv
 builds (`postgres-logical`, `samba-ad`), the PostgreSQL of `testenv/samba-ad/postgres-gss.sh` and the `ssh-keygen` container of the `sftp` profile.
 `DBDATAKIT_TEST_DOCKER_HUB=docker.io` pulls from Docker Hub itself, for a network that reaches Docker Hub and not the mirror.
+
+The mirror has a quota too: it can answer `Quota exceeded for quota metric 'Read requests to external upstream hosts ...'` for an image it has to
+fetch from Docker Hub. `testenv/images.sh` therefore pulls each image before `testenv.sh up` starts the engines. When the mirror refuses one for quota
+or rate, or fails it twice, the same image comes from `docker.io` and is tagged with the mirror's name, which the compose file and the Dockerfiles use.
+An image pinned by digest cannot be tagged under another registry's name, so `up` gives compose its `docker.io` reference instead. The log says which
+registry served each image, for example `testenv: docker.io served docker.io/library/mysql:9, tagged mirror.gcr.io/library/mysql:9`. The same script
+serves `postgres-gss.sh`, `fill-on-host.sh` and the base images in CI's package cache (`.github/actions/apt-cache`).
 `DBDATAKIT_TEST_<ENGINE>_IMAGE` still names another image for one engine. SQL Server and Azurite come from `mcr.microsoft.com` and the BigQuery
 emulator from `ghcr.io`, as before.
 

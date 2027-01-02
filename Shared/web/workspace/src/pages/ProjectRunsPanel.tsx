@@ -149,7 +149,7 @@ export const DDL_OPERATIONS: readonly BuildOperation[] = ['apply_plan', 'sample_
 export const OPERATION_INPUTS: Record<BuildOperation, { name: string; label: string; required?: boolean; check?: boolean; long?: boolean }[]> = {
   apply_plan: [
     { name: 'connection', label: 'connection', required: true }, { name: 'plan', label: 'plan id', required: true }, { name: 'plan_text', label: 'the plan\'s text (its statements)', required: true, long: true },
-    { name: 'allow_risky', label: 'allow risky steps', check: true }, { name: 'allow_destructive', label: 'objects whose destructive steps are allowed' }, { name: 'allow_consumers', label: 'consumers that may lose a column' },
+    { name: 'allow_risky', label: 'allow risky steps', check: true }, { name: 'allow_destructive', label: 'objects whose destructive steps are allowed' }, { name: 'allow_consumers', label: 'readers confirmed to lose a column' },
   ],
   ack: [{ name: 'connection', label: 'connection', required: true }, { name: 'kind', label: 'kind (drift, definition, history)', required: true }, { name: 'name', label: 'object, model or model.column', required: true }, { name: 'reason', label: 'why', required: true }],
   sample_data: [{ name: 'connection', label: 'connection', required: true }, { name: 'seed', label: 'seed' }, { name: 'scale', label: 'scale' }, { name: 'replace', label: 'replace tables that exist', check: true }, { name: 'confirm_replace', label: 'tables whose rows may be replaced' }],
@@ -170,31 +170,31 @@ export interface DryRunStatements { deploy?: string; task: string; inputs: strin
 
 /** The key of an operation's inputs, so a dry run's statements are offered only for the inputs they were read with. */
 export const inputsKey = (inputs: Record<string, string>): string => JSON.stringify(Object.entries(inputs).filter(([, v]) => v.trim() !== '').sort(([a], [b]) => a.localeCompare(b)))
-/** The key of the inputs a dry run of `task` answers for: those of `apply_plan` leave out the consumers allowed, which the console reads at Apply, so allowing one needs no new dry run. */
+/** The key of the inputs a dry run of `task` answers for: those of `apply_plan` leave out the readers confirmed, which the console reads at Apply, so confirming one needs no new dry run. */
 export const dryRunKey = (task: string, inputs: Record<string, string>): string =>
   inputsKey(task === APPLY_PLAN ? Object.fromEntries(Object.entries(inputs).filter(([name]) => name !== ALLOW_CONSUMERS)) : inputs)
 
-/** The input of `apply_plan` that names the consumers allowed to lose a column, comma separated (`ApplyPlanContract.AllowInput`). */
+/** The input of `apply_plan` that names the readers confirmed to lose a column, comma separated (`ApplyPlanContract.AllowInput`). */
 export const ALLOW_CONSUMERS = 'allow_consumers'
 
-/** The inputs with `allow` added to the consumers allowed, once. */
+/** The inputs with `allow` added to the readers confirmed, once. */
 export const withAllowed = (inputs: Record<string, string>, allow: string): Record<string, string> => {
   const allowed = (inputs[ALLOW_CONSUMERS] ?? '').split(',').map((a) => a.trim()).filter((a) => a !== '')
   return { ...inputs, [ALLOW_CONSUMERS]: [...allowed.filter((a) => a !== allow), allow].join(',') }
 }
 
-/** What a refused consumer is, in words: the dashboard 'sales' in channel test, on Edge gateway. */
+/** What a reader the apply waits for is, in words: the page 'sales' in channel test, served by Edge gateway, and what it reads that the plan takes away. */
 export const refusedConsumerLine = (c: RefusedConsumer): string =>
-  c.name ? `the ${c.kind ?? 'consumer'} '${c.name}' in channel ${c.channel ?? '?'}, published on ${c.gateways.join(' and ')}, reads a column the plan takes away (${c.change})`
-    : `${c.gateways.join(' and ')} did not say who reads the columns the plan takes away (${c.change})`
+  c.name ? `the ${c.kind ?? 'reader'} '${c.name}' in channel ${c.channel ?? '?'}, served by ${c.gateways.join(' and ')}, reads a column the plan takes away (${c.change})`
+    : `${c.gateways.join(' and ')} did not give the nodes it serves, so what reads the columns the plan takes away there is not known (${c.change})`
 
 export const operationResultOf = (run: StagedRun): OperationResult | null =>
   ((run.steps ?? []).map((s) => s.result as OperationResult | null).filter((r): r is OperationResult => !!r && typeof r === 'object' && 'operation' in r).pop() ?? null)
 
 /**
  * An operation's line: its inputs, a dry run, and the run itself, both of the version `deploy` put on the Runner, served or not. An operation that creates, alters or drops tables runs only after a dry run with these inputs (`read`) and after the
- * person ticks that they read its statements; the console then signs them with the run and the task runs exactly those. For `apply_plan` they are the plan's text, and Apply names its dry run, so the console asks the linked Gateways who
- * reads a column the plan takes away; a consumer that does (`refused`) is shown here with **Allow**, which adds it to the consumers allowed by name. For `sample_data` and `seeds` they are the ones the dry run reported, shown here.
+ * person ticks that they read its statements; the console then signs them with the run and the task runs exactly those. For `apply_plan` they are the plan's text, and Apply names its dry run, so the console asks the compatibility check
+ * which nodes read a column the plan takes away; a reader that does (`refused`) is shown here with **Confirm**, which adds it to the readers confirmed. For `sample_data` and `seeds` they are the ones the dry run reported, shown here.
  */
 export function OperationRow({ task, connections, deploy, busy, read, refused = [], onRun }: {
   task: BuildOperation; connections: string[]; deploy?: string; busy: boolean; read?: DryRunStatements | null; refused?: RefusedConsumer[]
@@ -207,12 +207,12 @@ export function OperationRow({ task, connections, deploy, busy, read, refused = 
   const dryRun = ddl && read && read.deploy === deploy && read.task === task && read.inputs === dryRunKey(task, inputs) ? read : null
   const readNow = dryRun?.statements ?? null
   const problem = operationProblem(task, inputs) ?? (ddl && dryRun === null
-    ? task === APPLY_PLAN ? 'Run the dry run first: it reads which columns the plan takes away, and Apply asks the linked Gateways who reads them.' : 'Run the dry run first: Apply runs the statements it reports, once you approve them.'
+    ? task === APPLY_PLAN ? 'Run the dry run first: it reads which columns the plan takes away, and Apply asks which nodes read them.' : 'Run the dry run first: Apply runs the statements it reports, once you approve them.'
     : null)
   const statements = task === APPLY_PLAN ? inputs.plan_text ?? '' : readNow ?? ''
   const dryProblem = operationProblem(task, inputs)
   return (
-    // a wrapping row, not a fixed-height grid row: the plan's text, the approval and the consumers refused take lines of their own
+    // a wrapping row, not a fixed-height grid row: the plan's text, the approval and the readers the apply waits for take lines of their own
     <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center', padding: '6px 0' }} data-testid="wsp-runs-operation" data-task={task}>
       <span className="mono" style={{ minWidth: 100 }}>{task}</span>
       {OPERATION_INPUTS[task].map((i) => i.check
@@ -230,12 +230,12 @@ export function OperationRow({ task, connections, deploy, busy, read, refused = 
       {problem && <span className="hint" data-testid="wsp-runs-why">{problem}</span>}
       {refused.length > 0 && (
         <div style={{ width: '100%' }} data-testid="wsp-runs-consumers">
-          <div className="hint">The console did not queue the apply: allow each by name to go on without publishing it without the column first (the allowance is recorded), then Apply again.</div>
+          <div className="hint">The console held the apply: each of these reads a column the plan takes away. Publish it without the column first, or confirm each to go ahead anyway (the confirmation is recorded), then Apply again.</div>
           {refused.map((c) => (
             <div key={c.allow} className="row" style={{ gap: 8, alignItems: 'center' }} data-testid="wsp-runs-consumer" data-allow={c.allow}>
               <span className="error">{refusedConsumerLine(c)}</span>
               <button type="button" className="btn btn-sm" disabled={(inputs[ALLOW_CONSUMERS] ?? '').split(',').map((a) => a.trim()).includes(c.allow)} data-testid="wsp-runs-consumer-allow"
-                onClick={() => setInputs(withAllowed(inputs, c.allow))}>Allow {c.allow}</button>
+                onClick={() => setInputs(withAllowed(inputs, c.allow))}>Confirm {c.name ? `${c.name}@${c.channel ?? '?'}` : c.allow}</button>
             </div>
           ))}
         </div>

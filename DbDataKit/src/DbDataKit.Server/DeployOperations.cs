@@ -95,7 +95,7 @@ public sealed record DeployContractInput(
     [property: Description("The run of contract (without an approval) that read the plan.")] string PlanRun,
     [property: Description("The hash of the plan that run reported, which you approve.")] string Approve,
     [property: Description("The plan's statements as that run reported them: what the person read and approves.")] string? Statements = null,
-    [property: Description("The consumers allowed to lose what the plan drops: <name>@<channel>, or gateway:<name> for a Gateway that does not answer.")] IReadOnlyList<string>? AllowConsumer = null);
+    [property: Description("The readers confirmed to lose what the plan drops: a node id, <name>@<channel> or a name, or server:<name> for a server that does not answer.")] IReadOnlyList<string>? AllowConsumer = null);
 
 /// <summary>A finding of the kind's validators, as the build record keeps it.</summary>
 public sealed record DeployBuildFinding(string Severity, string? Code, string Message, string? File, int? Line);

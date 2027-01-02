@@ -32,8 +32,8 @@ reads through it as a person (path 2). Structural tasks run only when Control st
 - A view's `task` action starts a task the app's manifest lists under `runner`, through path 1, in the person's name (`docs/apps.md`, "Tasks an app
   may start").
 - The Runner's webhook end exists (`POST /api/v1/webhooks/...`, the inbox, replay refusal); the Gateway does not receive webhooks.
-- The contract guard (`ContractGuard`, `DbDataKit.Lineage`): the console asks the Gateways for their lineage before it runs a Store model's
-  contract (`POST /api/deploys/{id}/contract`, `DeploysController.cs`); the Workspace's old route answers 410. The console asks the Gateways linked with the Runner's group before it queues an approved
+- The compatibility check (`CompatibilityCheck`, `DbDataKit.Lineage`): the console asks the Runner's group and the Gateways for their nodes before it runs a Store model's
+  contract (`POST /api/deploys/{id}/contract`, `DeploysController.cs`); the Workspace's old route answers 410. The console asks the Runner's group and the Gateways linked with it before it queues an approved
   `apply_plan` of Build, from the columns its dry run recorded (`docs/publishing.md`, "A Build plan that drops a column a Gateway serves").
 - The tasks that change table structure (Build's `apply_plan`, `init`, `sample_data` and `seeds`, a Store model's `deploy` and `contract`, a Sync
   set's `provision`) declare `ddl`: a Runner starts them only through the console's `task run` carrying the statements a person approved, signed by
@@ -78,5 +78,5 @@ it, and the Workspace, which hides or explains the button); how a refused person
 
 ## Shared areas touched
 
-- `DbDataKit.Serving.Notify` (deleted pairing), `DbDataKit.Runner.Api` (start grants), `DbDataKit.Lineage` (`ContractGuard` callers), `DbDataKit.ReportCatalogs`.
+- `DbDataKit.Serving.Notify` (deleted pairing), `DbDataKit.Runner.Api` (start grants), `DbDataKit.Lineage` (the compatibility check's callers), `DbDataKit.ReportCatalogs`.
 - `docs/architecture.md`, `docs/ui-editors.md`, a state migration of the Runner's and the console's modules (`scripts/check_state_migrations.py`).

@@ -338,7 +338,7 @@ public static class GatewayManagementHost
                 {
                     // the pages published to the group read what they depend on; an app instance reads the Store models it is bound to
                     var definitions = new DbDataKit.State.DefinitionStore(state);
-                    // every channel, not production's alone: the contract guard asks who reads a column in any of them (plan 21 CH06)
+                    // every channel, not production's alone: a reader in any of them shows in the graph
                     var instances = new DbDataKit.Apps.AppInstanceStore(definitions, ReleaseChannels(app));
                     return [.. DbDataKit.Views.ViewDefinitions.Kinds.SelectMany(kind => definitions.ChannelsOfKind(kind).SelectMany(channel => definitions.CurrentOfKind(kind, channel).Select(v => new GatewayConsumer(kind, v.Name, v.DependsOn, channel)))),
                         .. instances.List().Select(i => instances.Resolve(i.Name)?.Instance ?? i).Select(i => new GatewayConsumer(GatewayLineageGraph.AppConsumerKind, i.Name, [.. i.Bindings.Keys.Select(model => "entity-model:" + model)], i.Channel))];

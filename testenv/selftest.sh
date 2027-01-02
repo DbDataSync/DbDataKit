@@ -110,6 +110,57 @@ check "sync: the plain PostgreSQL is not the one Sync uses (no logical decoding 
 out="$(t mssql dbdatasync --dotenv)"
 check "sync: only what runs is set" '[[ "$out" == *DBDATAKIT_TEST_MSSQL=* && "$out" != *TARGET_SERVER* && "$out" != *ORACLE* && "$out" != *POSTGRES* ]]'
 
+# A mirror that refuses a pull (images.sh, and `up` through it), with a fake docker: FAKE_REFUSE is the pattern of the references it does not
+# serve, FAKE_SAY what it answers; every call is written to $FAKE_LOG.
+fake="$(mktemp -d)"; trap 'rm -rf "$fake"' EXIT
+cat > "$fake/docker" <<'FAKE'
+#!/usr/bin/env bash
+echo "docker $*" >> "$FAKE_LOG"
+case "$1" in
+  image) exit 1 ;;   # nothing is on the machine yet
+  pull)
+    ref="${*: -1}"
+    if [[ "$ref" =~ $FAKE_REFUSE ]]; then echo "error from registry: $FAKE_SAY" >&2; exit 1; fi ;;
+  compose)
+    case " $* " in
+      *" config --images mysql "*) echo "${DBDATAKIT_TEST_DOCKER_HUB:-mirror.gcr.io}/library/mysql:9" ;;
+      *" config --images spark "*) echo "${DBDATAKIT_TEST_DOCKER_HUB:-mirror.gcr.io}/apache/spark:4.0.0@sha256:abc" ;;
+      *" logs spark "*) echo "Started ThriftHttpCLIService" ;;
+      *" up "*)
+        echo "PULL=${DBDATAKIT_TEST_PULL:-}" >> "$FAKE_LOG"
+        for a in "$@"; do if [[ "$a" == */override.yml ]]; then cat "$a" >> "$FAKE_LOG"; fi; done ;;
+    esac ;;
+esac
+FAKE
+printf '#!/bin/sh\n' > "$fake/sleep"
+chmod +x "$fake/docker" "$fake/sleep"
+quota="Quota exceeded for quota metric 'Read requests to external upstream hosts per organization per host'"
+pulls() {   # pulls <refused pattern> <answer> <command...>: runs it against the fake; $out is what it said, $log what docker was asked
+  local refuse=$1 say=$2; shift 2
+  : > "$fake/log"
+  out="$(env -u DBDATAKIT_TEST_DOCKER_HUB -u DBDATAKIT_TEST_PULL ${HUB:+DBDATAKIT_TEST_DOCKER_HUB=$HUB} \
+    PATH="$fake:$PATH" FAKE_LOG="$fake/log" FAKE_REFUSE="$refuse" FAKE_SAY="$say" "$@" 2>&1)" && status=0 || status=$?
+  log="$(cat "$fake/log")"
+}
+asked() { grep -cx "docker pull -q $1" <<<"$log" || true; }
+
+pulls '^mirror' "$quota" "$here/testenv.sh" up mysql spark postgres-logical
+check "a mirror over its quota: up starts, and each image comes from docker.io, asked of the mirror once" '[ "$status" -eq 0 ] && [ "$(asked mirror.gcr.io/library/mysql:9)" = 1 ] && [ "$(asked docker.io/library/mysql:9)" = 1 ] && [ "$(asked docker.io/library/postgres:17)" = 1 ]'
+check "an image pulled from docker.io is tagged with the mirror name compose expects, a built engine's base too" '[[ "$log" == *"docker tag docker.io/library/mysql:9 mirror.gcr.io/library/mysql:9"* && "$log" == *"docker tag docker.io/library/postgres:17 mirror.gcr.io/library/postgres:17"* ]]'
+check "an image pinned by digest is named to compose by its docker.io reference" '[[ "$log" == *"services:"*"spark:"*"image: docker.io/apache/spark:4.0.0@sha256:abc"* && "$log" != *"docker tag docker.io/apache/spark"* && "$log" != *"mysql:"$'"'"'\n'"'"'"    image:"* ]]'
+check "the build does not resolve its base from the registry again" '[[ "$log" == *"PULL=false"* ]]'
+check "the log says which registry served each image" '[[ "$out" == *"docker.io served docker.io/library/mysql:9, tagged mirror.gcr.io/library/mysql:9"* && "$out" == *"docker.io served docker.io/apache/spark"* ]]'
+pulls '^none$' "" "$here/testenv.sh" up mysql spark
+check "a mirror that serves: nothing is asked of docker.io" '[ "$status" -eq 0 ] && [[ "$log" != *"pull -q docker.io"* && "$log" != *"image: docker.io"* && "$out" == *"mirror.gcr.io served mirror.gcr.io/library/mysql:9"* ]]'
+pulls '^mirror' "unexpected status: 502 Bad Gateway" "$here/images.sh" mirror.gcr.io/library/mysql:9
+check "any other failure is tried twice on the mirror, then docker.io" '[ "$status" -eq 0 ] && [ "$(asked mirror.gcr.io/library/mysql:9)" = 2 ] && [ "$(asked docker.io/library/mysql:9)" = 1 ]'
+pulls 'mysql' "$quota" "$here/images.sh" mirror.gcr.io/library/mysql:9
+check "neither registry serving is a failure that names both" '[ "$status" -ne 0 ] && [[ "$out" == *"mirror.gcr.io did not serve"* && "$out" == *"could not pull docker.io/library/mysql:9 either"* ]]'
+HUB=docker.io pulls 'mysql' "$quota" "$here/images.sh" docker.io/library/mysql:9
+check "DBDATAKIT_TEST_DOCKER_HUB=docker.io has nothing to fall back to" '[ "$status" -ne 0 ] && [[ "$out" != *"did not serve"* ]]'
+pulls '^mirror' "$quota" "$here/images.sh" --fresh --bases "$here/samba-ad/Dockerfile"
+check "the bases a Dockerfile names (the CI package cache builds from them)" '[ "$status" -eq 0 ] && [[ "$log" == *"docker tag docker.io/library/ubuntu:24.04 mirror.gcr.io/library/ubuntu:24.04"* ]]'
+
 # The compose file itself (needs the docker CLI, not a daemon; skipped without it)
 if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then
   cfg="$(docker compose -f "$here/docker-compose.yml" --profile '*' config 2>&1 || true)"
