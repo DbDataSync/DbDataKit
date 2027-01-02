@@ -124,12 +124,19 @@ public sealed class SetPreflight(ConfigRepository config, IConnectionFactory con
             return;
         }
 
-        if (mapping.Sources.Count != 1 || mapping.Targets.Count != 1)
+        if (mapping.Sources.Count == 0 || mapping.Targets.Count != 1)
         {
-            found.Add(new(Preflight.Info, $"The mapping '{mapping.Name}' has {mapping.Sources.Count} source(s) and {mapping.Targets.Count} target(s); only a mapping of one source and one target is checked."));
+            found.Add(new(Preflight.Info, $"The mapping '{mapping.Name}' has {mapping.Sources.Count} source(s) and {mapping.Targets.Count} target(s); a mapping of one or more sources and one target is checked."));
             return;
         }
 
+        // each source is checked against the target on its own, as each source's pass runs on its own
+        foreach (var each in mapping.Sources)
+            await MappingSourceAsync(task, mapping.WithOnlySource(each), found, targets, ct).ConfigureAwait(false);
+    }
+
+    private async Task MappingSourceAsync(ReplicationTaskConfig task, TableMappingConfig mapping, List<PreflightFinding> found, List<TableRef> targets, CancellationToken ct)
+    {
         SourceTableRef source;
         TableRef target;
         try
@@ -146,6 +153,11 @@ public sealed class SetPreflight(ConfigRepository config, IConnectionFactory con
         targets.Add(target);
         await using var sourceSide = await OpenAsync(source, "source", found, ct).ConfigureAwait(false);
         await using var targetSide = await OpenAsync(target, "target", found, ct).ConfigureAwait(false);
+
+        // Design: DbDataSync/docs/replication-concepts.md#many-sources-into-one-table
+        var readerKind = PipelineResolution.Reader(task, mapping).Kind;
+        if (mapping.SourceColumn is not null && sourceSide?.Driver.Readers.FirstOrDefault(r => r.Kind == readerKind) is IPositionCapturing)
+            found.Add(new(Preflight.Error, $"The mapping '{mapping.Name}' declares a source column and reads {Label(source)} with '{readerKind}', whose first pass becomes a bulk load that waits on one position; a pass would refuse it. Read each source with a reader such as Watermark or BatchReload.", source.ConnectionName));
 
         IReadOnlyList<ColumnMetadata>? sourceColumns = null;
         if (sourceSide is not null) sourceColumns = await SourceAsync(task, mapping, source, sourceSide, found, ct).ConfigureAwait(false);
@@ -375,6 +387,8 @@ public sealed class SetPreflight(ConfigRepository config, IConnectionFactory con
                 found.Add(new(Preflight.Warning, $"The key column '{c.Name}' is nullable on the source {Label(source)}: a row whose key is null cannot be matched on the target.", source.ConnectionName));
 
         var targetKey = sourceKey.Select(k => mapping.ColumnMappings.FirstOrDefault(m => string.IsNullOrEmpty(m.Relationship) && string.Equals(m.SourceColumn, k, StringComparison.OrdinalIgnoreCase))?.TargetColumn).ToList();
+        // the source column leads the target's key (Design: DbDataSync/docs/replication-concepts.md#many-sources-into-one-table)
+        if (mapping.SourceColumn is { } sourceColumn && sourceKey.Count > 0) targetKey.Insert(0, sourceColumn.Name);
         var targetPrimary = targetColumns?.Where(c => c.IsPrimaryKey).Select(c => c.Name).ToList() ?? [];
         if (targetColumns is not null && sourceKey.Count > 0 && targetKey.All(k => k is not null) && targetPrimary.Count > 0
             && !new HashSet<string>(targetKey!, StringComparer.OrdinalIgnoreCase).SetEquals(targetPrimary))
@@ -396,7 +410,7 @@ public sealed class SetPreflight(ConfigRepository config, IConnectionFactory con
             {
                 KeyNeed.SourceKey when sourceKey.Count == 0 => $"the source table {Label(source)} has no primary key, and the {role} reports rows by it",
                 KeyNeed.TargetKey when targetColumns is not null && targetPrimary.Count == 0 => $"the target table {Label(target)} has no primary key, and the {role} matches rows on it",
-                KeyNeed.TargetKey when targetColumns is not null && targetPrimary.Where(k => !mapping.ColumnMappings.Any(m => string.Equals(m.TargetColumn, k, StringComparison.OrdinalIgnoreCase))).ToList() is { Count: > 0 } missing =>
+                KeyNeed.TargetKey when targetColumns is not null && targetPrimary.Where(k => !MappingSources.Written(mapping).Any(m => string.Equals(m.TargetColumn, k, StringComparison.OrdinalIgnoreCase))).ToList() is { Count: > 0 } missing =>
                     $"the column mappings do not include the target's key column(s) {string.Join(", ", missing)}, which the {role} matches rows on",
                 KeyNeed.NaturalKey when sourceKey.Count == 0 && !(options.TryGetValue(Scd2Writer.NaturalKeyOption, out var natural) && !string.IsNullOrWhiteSpace(natural)) =>
                     $"it needs a natural key (its `{Scd2Writer.NaturalKeyOption}` option, or the source's primary key), and the source {Label(source)} has none",

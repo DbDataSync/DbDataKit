@@ -253,20 +253,20 @@ public class MappingProvisioner(
         foreach (var mappingName in mappingNames)
         {
             TableMappingConfig mapping;
-            SourceTableRef source;
+            IReadOnlyList<SourceTableRef> sources;
             TableRef target;
             try
             {
                 mapping = configRepository.LoadTableMapping(replicationName, mappingName);
-                if (mapping.Sources.Count != 1 || mapping.Targets.Count != 1)
+                if (mapping.Sources.Count == 0 || mapping.Targets.Count != 1)
                 {
                     builder.Exclude(mappingName, null,
                         $"Has {mapping.Sources.Count} source(s) and {mapping.Targets.Count} target(s) — " +
-                        "provisioning only plans 1:1 mappings.");
+                        "provisioning plans a mapping of one or more sources and one target.");
                     continue;
                 }
 
-                source = EndpointResolution.ResolveSource(task, mapping.Sources[0]);
+                sources = [.. mapping.Sources.Select(s => EndpointResolution.ResolveSource(task, s))];
                 target = EndpointResolution.ResolveTarget(task, mapping.Targets[0]);
             }
             catch (ConfigValidationException ex)
@@ -277,13 +277,17 @@ public class MappingProvisioner(
 
             try
             {
+                // what each source's reader needs of it; the target is made from the first source's columns, which every source shares
+                foreach (var each in sources)
+                {
+                    var (eachConnection, eachDriver) = await cache.GetAsync(each.ConnectionName, each.Database, cancellationToken);
+                    var eachPlan = await PlanEnableSourceChangeCaptureAsync(task, mapping, each, eachConnection, eachDriver, cancellationToken);
+                    builder.Absorb(eachPlan, each.ConnectionName, each.Database, ProvisioningEndpointSide.Source, mappingName, automatic: false);
+                }
+
+                var source = sources[0];
                 var (sourceConnection, sourceDriver) =
                     await cache.GetAsync(source.ConnectionName, source.Database, cancellationToken);
-                var sourcePlan = await PlanEnableSourceChangeCaptureAsync(
-                    task, mapping, source, sourceConnection, sourceDriver, cancellationToken);
-                builder.Absorb(
-                    sourcePlan, source.ConnectionName, source.Database, ProvisioningEndpointSide.Source,
-                    mappingName, automatic: false);
 
                 var (targetConnection, targetDriver) =
                     await cache.GetAsync(target.ConnectionName, target.Database, cancellationToken);
@@ -642,11 +646,12 @@ public class MappingProvisioner(
     {
         var task = configRepository.LoadReplicationTask(replicationName);
         var mapping = configRepository.LoadTableMapping(replicationName, mappingName);
-        if (mapping.Sources.Count != 1 || mapping.Targets.Count != 1)
+        if (mapping.Sources.Count == 0 || mapping.Targets.Count != 1)
             throw new ConfigValidationException(
                 $"Table mapping '{mapping.Name}' has {mapping.Sources.Count} source(s) and " +
-                $"{mapping.Targets.Count} target(s) — provisioning only plans 1:1 mappings.");
+                $"{mapping.Targets.Count} target(s) — provisioning plans a mapping of one or more sources and one target.");
 
+        // a mapping of several sources is planned from its first source: the target's shape is the same for every source (the replication-wide plan adds each source's own side)
         var source = EndpointResolution.ResolveSource(task, mapping.Sources[0]);
         var target = EndpointResolution.ResolveTarget(task, mapping.Targets[0]);
         return (task, mapping, source, target);

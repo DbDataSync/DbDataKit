@@ -35,16 +35,16 @@ public sealed class MappingPreview(ConfigRepository config, IConnectionFactory c
 
     /// <summary>
     /// The first <paramref name="limit"/> rows of the source of <paramref name="mappingName"/>: the mapping of <paramref name="mappingText"/> when it is given (the draft's file, unsaved edits included), else the one the version has.
-    /// Throws <see cref="PreviewException"/> naming what is wrong (a mapping that is not there or not 1:1, a source the database refuses).
+    /// Throws <see cref="PreviewException"/> naming what is wrong (a mapping that is not there, a source it does not have, a source the database refuses).
+    /// A mapping of several sources reads the source named <paramref name="sourceName"/>, or its first source when none is named.
     /// </summary>
-    public async Task<MappingPreviewAnswer> ReadAsync(string replication, string mappingName, int limit, CancellationToken ct, string? mappingText = null)
+    public async Task<MappingPreviewAnswer> ReadAsync(string replication, string mappingName, int limit, CancellationToken ct, string? mappingText = null, string? sourceName = null)
     {
         if (limit is < 1 or > MaxRows) throw new PreviewException($"A preview reads 1 to {MaxRows} rows, not {limit}.");
         var (task, mapping) = Load(config, replication, mappingName, mappingText);
-        if (mapping.Sources.Count != 1) throw new PreviewException($"The mapping '{mapping.Name}' has {mapping.Sources.Count} sources; a preview reads a mapping of one source.");
         SourceTableRef source;
-        try { source = EndpointResolution.ResolveSource(task, mapping.Sources[0]); }
-        catch (InvalidOperationException ex) { throw new PreviewException($"The mapping '{mapping.Name}': {ex.Message}", inner: ex); }
+        try { source = MappingSources.Pick(task, mapping, sourceName).At; }
+        catch (Exception ex) when (ex is InvalidOperationException or ConfigValidationException) { throw new PreviewException($"The mapping '{mapping.Name}': {ex.Message}", inner: ex); }
 
         var (connection, driver) = await connections.OpenAsync(source.ConnectionName, CredentialRole.Run, ct).ConfigureAwait(false);
         await using (connection)
