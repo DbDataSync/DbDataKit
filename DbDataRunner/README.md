@@ -395,6 +395,26 @@ For example, a project has `connections/sales.yaml` with `odbc_proxy: { proxy: w
 The task that inspects `sales` asks the Runner for `sales` and reads through `winsrv01`. Outside a Runner task, `project model update` says the
 connection is read through the ODBC proxy, so it is opened only in a Runner task, and updates what the other connections give.
 
+### A Build login from a connection with a user and a password
+
+Build reads each login of a slot as a whole connection string, from `DBDATAKIT_BUILD_<SLOT>_READ` and `DBDATAKIT_BUILD_<SLOT>_WRITE` in the
+task's environment. The Runner writes those variables from the login of the connection the channel binds the slot to:
+
+- The login is a whole string (`connection_string_secret`): the variable is that string.
+- The login is a user and a password (`user` and `password_secret`, as a Sync project's connections have them): the Runner writes the connection
+  string with the shared composer of the connection's engine, from the connection's address, `tls:`, timeouts and `properties:`, with the user and
+  the password last. Build then applies its own connection file's `tls:` over it, as for any login.
+- The login is a token (`token_secret`): the variable is the token.
+
+The Runner writes a user-and-password login for SQL Server, PostgreSQL, MySQL, MariaDB and Oracle connections. For another engine the run is
+refused before its process starts, naming the slot, the connection and the engine: keep that connection's login as a whole string. The string is
+in the task's environment only, never in its arguments, and the run's log masks it.
+
+For example, a Sync project's target `tgt` has `address: { host: db1, port: 5432, database: dw }` and `auth: { user: loader, password_secret:
+secret:dbdatakit:sync:connection:tgt }`. A Build package's slot `warehouse` bound to `tgt` gets
+`DBDATAKIT_BUILD_WAREHOUSE_READ=Host=db1;Port=5432;Database=dw;...;Username=loader;Password=...`, so the Build project reads the tables the
+replication writes with the same connection, and the deploy's preflight finds both slots bound to `tgt`.
+
 `library-validate` writes a scratch table into the connection its input names. In a channel that leaves a read slot unbound, the run has only
 production's read login for it, so the validation fails unless that login may create tables: bind the slot in the channel to validate against it.
 

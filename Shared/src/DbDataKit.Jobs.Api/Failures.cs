@@ -36,6 +36,12 @@ public sealed class UnitFailedException(TaskFailureKind kind, string message, st
     public string Unit { get; } = unit;
 }
 
+/// <summary>
+/// Thrown by a unit's body when the unit has nothing it can do, such as a load whose upstream failed: the unit is recorded <c>skipped</c> with <see cref="Exception.Message"/> as its reason, the other units go on,
+/// and a retry runs it again. It is not a failure of the unit or of the run.
+/// </summary>
+public sealed class UnitSkippedException(string reason) : Exception(reason);
+
 /// <summary>A checkpoint moved since the run read it (another run got there first, or an administrator rewound it): the job should stop, and the run is recorded <c>Stopped</c>.</summary>
 public sealed class ProgressConflictException(string message) : Exception(message);
 

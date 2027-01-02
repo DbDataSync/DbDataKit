@@ -162,6 +162,9 @@ public sealed record RunnerHostSettings(string Directory)
     /// <summary>Gets a ticket from a keytab for a task (MIT's kinit when null; a test gives another).</summary>
     public DbDataKit.Kerberos.KerberosSignInStep? KerberosSignIn { get; init; }
 
+    /// <summary>The database engines whose connection strings the runner writes: a <c>build-login</c> slot bound to a connection whose login is a user and a password gets the string the engine's composer writes. Null: such a slot is refused, naming the engine.</summary>
+    public DbDataKit.Connections.ProviderRegistry? Providers { get; init; }
+
     public string ConnectionsDirectory => Path.Combine(Directory, "connections");
 
     /// <summary>The runner's own vault connections (<c>vaults/</c>): a file here wins over a copy of the same name the console handed over.</summary>

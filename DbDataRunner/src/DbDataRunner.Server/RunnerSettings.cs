@@ -190,6 +190,7 @@ public sealed record RunnerSettings(string Directory, Uri Listen)
         SecretStore = SecretStore,
         Kerberos = Kerberos,
         KerberosSignIn = KerberosSignIn,
+        Providers = RunnerOutbound.Providers,
         ActivationMaxWait = ActivationMaxWait,
         WrapRunner = DataChanges is { } changes ? runner => new DataChangeRunner(runner, changes) : null,
         Connectors = Connectors,

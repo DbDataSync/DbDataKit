@@ -122,9 +122,9 @@ internal sealed class InProcessRun : IRunBackend
         return Task.CompletedTask;
     }
 
-    public Task SkipUnitAsync(string name, string key, CancellationToken ct)
+    public Task SkipUnitAsync(string name, string key, string? reason, CancellationToken ct)
     {
-        _units.MarkSkipped(Chain, name, key, Attempt);
+        _units.Skip(Chain, name, key, Attempt, reason);
         return Task.CompletedTask;
     }
 

@@ -38,7 +38,7 @@ internal sealed class UnitEngine(RunContext run, StepEngine steps)
                     if (state.Fatal is not null) break;
                     if (state.Stopping)
                     {
-                        await Backend.SkipUnitAsync(unit.Name, unit.KeyOf(item), CancellationToken.None).ConfigureAwait(false);     // the rest are recorded skipped
+                        await Backend.SkipUnitAsync(unit.Name, unit.KeyOf(item), null, CancellationToken.None).ConfigureAwait(false);     // the rest are recorded skipped
                         continue;
                     }
 
@@ -63,7 +63,7 @@ internal sealed class UnitEngine(RunContext run, StepEngine steps)
                 {
                     if (state.Fatal is not null) continue;          // the process "died": nothing more is recorded
                     var key = unit.KeyOf(item);
-                    if (state.Stopping) { await Backend.SkipUnitAsync(unit.Name, key, CancellationToken.None).ConfigureAwait(false); continue; }
+                    if (state.Stopping) { await Backend.SkipUnitAsync(unit.Name, key, null, CancellationToken.None).ConfigureAwait(false); continue; }
                     await ProcessAsync(unit, item, key, body, stop, state, cts, ct).ConfigureAwait(false);
                 }
             }
@@ -142,6 +142,12 @@ internal sealed class UnitEngine(RunContext run, StepEngine steps)
             await run.AfterUnitBodyAsync(unit.Name, key, ct).ConfigureAwait(false);
             await Backend.CompleteUnitAsync(unit.Name, key, scope.Snapshot(), ct).ConfigureAwait(false);
             run.AddUnit(new UnitReport(unit.Name, key, UnitState.Completed, clock.Elapsed, scope.Snapshot(), null));
+        }
+        catch (UnitSkippedException ex)
+        {
+            // recovery: the job found the unit has nothing it can do: recorded skipped with the reason, never completed, so a retry runs it again
+            await Backend.SkipUnitAsync(unit.Name, key, ex.Message, CancellationToken.None).ConfigureAwait(false);
+            run.AddUnit(new UnitReport(unit.Name, key, UnitState.Skipped, clock.Elapsed, scope.Snapshot(), ex.Message));
         }
         catch (SimulatedCrashException ex)
         {

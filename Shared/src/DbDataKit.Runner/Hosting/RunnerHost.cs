@@ -150,7 +150,7 @@ public class RunnerHost(RunnerHostSettings settings, StateDatabase state, ILogge
         var catalog = settings.Connections ?? new LayeredConnectionCatalog(new DirectoryConnectionCatalog(settings.ConnectionsDirectory), new StoredConnectionCatalog(new ConnectionCopies(state)));
         var secrets = settings.Secrets ?? RunnerHostSettings.DefaultSecrets(settings.SecretStore, RunnerHostSettings.VaultConnections(settings.VaultsDirectory, new ConnectionCopies(state)), settings.Vault);
         SecretResolver = secrets;
-        var slots = new RunnerSlotResolver(publisher, catalog, secrets, redactor, settings.Kerberos, settings.KerberosSignIn) { ReleaseChannels = settings.ReleaseChannels };
+        var slots = new RunnerSlotResolver(publisher, catalog, secrets, redactor, settings.Kerberos, settings.KerberosSignIn, settings.Providers) { ReleaseChannels = settings.ReleaseChannels };
         Slots = slots;
         Resolver = slots;
         var authorCode = settings.Sandbox is { } sandbox ? AuthorCodeOf(sandbox) : null;
