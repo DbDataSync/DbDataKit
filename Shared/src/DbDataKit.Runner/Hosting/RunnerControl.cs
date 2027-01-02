@@ -198,7 +198,7 @@ public sealed class RunnerControl
     /// </summary>
     public bool RewindCheckpoint(TaskRef task, string name, string itemKey, long historyId, RunnerActor actor)
     {
-        var store = new ProgressStore(State, new ProgressKey(task.Package, task.Channel, task.Task));
+        var store = new ProgressStore(State, TaskDeployments.FindProgressKeyOf(State, task));
         var before = store.GetCheckpoint(name, itemKey);
         var rewound = store.Rewind(name, historyId, actor.Display, itemKey);
         var after = rewound ? store.GetCheckpoint(name, itemKey) : null;
@@ -215,7 +215,7 @@ public sealed class RunnerControl
     /// </summary>
     public bool SetCheckpointParts(TaskRef task, string name, string itemKey, long expectedVersion, IReadOnlyDictionary<string, ProgressValue> set, IReadOnlyCollection<string> remove, RunnerActor actor)
     {
-        var store = new ProgressStore(State, new ProgressKey(task.Package, task.Channel, task.Task));
+        var store = new ProgressStore(State, TaskDeployments.FindProgressKeyOf(State, task));
         var before = store.GetCheckpoint(name, itemKey);
         static object? Parts(IReadOnlyDictionary<string, ProgressValue>? parts) => parts?.ToDictionary(p => p.Key, p => p.Value.Canonical());
         if ((before?.Version ?? 0) != expectedVersion)
@@ -240,7 +240,7 @@ public sealed class RunnerControl
     /// </summary>
     public StepResolution ResolveStep(TaskRef task, string chain, string name, string stepKey, bool happened, string? resultJson, bool retry, RunnerActor actor)
     {
-        var steps = new StepStore(State, new ProgressKey(task.Package, task.Channel, task.Task));
+        var steps = new StepStore(State, TaskDeployments.FindProgressKeyOf(State, task));
         bool resolved;
         try { resolved = steps.Get(chain, name, stepKey) is { State: StepState.InDoubt or StepState.Started } && steps.Resolve(chain, name, stepKey, happened, resultJson, null, actor.Display); }
         catch (Exception ex) when (ex is ArgumentException or StepResultTooLargeException or JsonException)
@@ -266,7 +266,7 @@ public sealed class RunnerControl
     /// </summary>
     public DeadLetterReplay ReplayDeadLetter(TaskRef task, Guid id, RunnerActor actor)
     {
-        var progress = new ProgressStore(State, new ProgressKey(task.Package, task.Channel, task.Task));
+        var progress = new ProgressStore(State, TaskDeployments.FindProgressKeyOf(State, task));
         if (progress.DeadLetters(DeadLetter.Open).FirstOrDefault(l => l.Id == id) is not { } letter)
         {
             Record(ReplayVerb, task, actor, new { dead_letter = id, reason = "not open" }, AuditEvent.Failed);
@@ -298,7 +298,7 @@ public sealed class RunnerControl
     /// <summary>An operator decides a dead letter is not worth sending (plan 28a R25). False when it is not open. Audited as <c>runner.deadletter.discard</c>.</summary>
     public bool DiscardDeadLetter(TaskRef task, Guid id, RunnerActor actor)
     {
-        var discarded = new ProgressStore(State, new ProgressKey(task.Package, task.Channel, task.Task)).DiscardDeadLetter(id);
+        var discarded = new ProgressStore(State, TaskDeployments.FindProgressKeyOf(State, task)).DiscardDeadLetter(id);
         Record(DiscardVerb, task, actor, new { dead_letter = id }, discarded ? AuditEvent.Ok : AuditEvent.Failed);
         return discarded;
     }

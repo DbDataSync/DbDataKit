@@ -15,7 +15,6 @@ public sealed class SchedulerTests
 {
     public static TheoryData<string> Engines => [.. TestEngines.ServerIds];
 
-    private static string Owner => $"{Package}/{Channel}";
 
     // ---- when a task is due
 
@@ -37,7 +36,7 @@ public sealed class SchedulerTests
         var run = h.Runs.LastRun("pkg/prod/report")!;
         Assert.Equal(RunOutcome.Succeeded, run.Run.Outcome);
         Assert.Equal((Package, "1", Channel, 1), (run.Package, run.PackageVersion, run.Channel, run.Attempt));
-        Assert.Empty(h.Queue.ListInFlight(Owner));
+        Assert.Empty(h.Queue.ListInFlight(h.Owner()));
         var status = scheduler.Status().Tasks.Single();
         Assert.Equal(h.Clock.GetUtcNow() + TimeSpan.FromMinutes(10), status.NextDue);
         Assert.Equal(RunOutcome.Succeeded, status.LastRun!.Run.Outcome);
@@ -187,7 +186,7 @@ public sealed class SchedulerTests
             new("bad-json", "1", "{ this is not json", null, null, [], null),
             new("bad-limits", "1", null, null, """{"attempts":0}""", [], null),
         };
-        h.Projections.Replace(Package, Channel, rows);
+        h.Projections.Replace(Package, TaskDeployments.KeyOfChannel(h.Database, Channel), rows);
         var runner = new FakeRunner(h.Database);
         var scheduler = h.NewScheduler(runner);
 
@@ -204,7 +203,7 @@ public sealed class SchedulerTests
         Assert.Null(status.Tasks.Single(t => t.Task.Task == "good").Problem);
         Assert.Equal(3, status.Problems.Count(p => p.Subject.StartsWith("pkg/prod/bad", StringComparison.Ordinal)));
         // once the row is repaired the problem goes away
-        h.Projections.Replace(Package, Channel, ProjectionDocuments.RowsOf(manifest, "1"));
+        h.Projections.Replace(Package, TaskDeployments.KeyOfChannel(h.Database, Channel), ProjectionDocuments.RowsOf(manifest, "1"));
         await Tick(scheduler);
         Assert.Empty(scheduler.Status().Problems);
     }
@@ -241,12 +240,12 @@ public sealed class SchedulerTests
         await FakeStarted(h, runner, 1);
         h.Clock.Advance(TimeSpan.FromSeconds(60));
         var expected = h.Clock.GetUtcNow() + RunnerSchedulerOptions.DefaultLease;     // the default lease: 90 seconds
-        await Until(() => h.Queue.ListInFlight(Owner).Single().LeaseExpiresAt == expected, "the lease to be renewed from the new time");
+        await Until(() => h.Queue.ListInFlight(h.Owner()).Single().LeaseExpiresAt == expected, "the lease to be renewed from the new time");
 
-        Assert.Equal(WorkItemStatus.Running, h.Queue.ListInFlight(Owner).Single().Item.Status);
+        Assert.Equal(WorkItemStatus.Running, h.Queue.ListInFlight(h.Owner()).Single().Item.Status);
         release.SetResult();
         await scheduler.WhenIdleAsync();
-        Assert.Empty(h.Queue.ListInFlight(Owner));
+        Assert.Empty(h.Queue.ListInFlight(h.Owner()));
     }
 
     [Theory, MemberData(nameof(Engines))]
@@ -271,7 +270,7 @@ public sealed class SchedulerTests
 
         Assert.Equal(0, report.ExpiredLeases);
         Assert.Single(runner.Requests);                                   // no second attempt was started
-        var inFlight = h.Queue.ListInFlight(Owner).Single();
+        var inFlight = h.Queue.ListInFlight(h.Owner()).Single();
         Assert.Equal(WorkItemStatus.Running, inFlight.Item.Status);
         Assert.Equal(run, inFlight.Item.RunId);
         Assert.Equal(h.Clock.GetUtcNow() + RunnerSchedulerOptions.DefaultLease, inFlight.LeaseExpiresAt);
@@ -280,7 +279,7 @@ public sealed class SchedulerTests
 
         var runs = h.Runs.Read(new RunQuery(Service, "pkg/prod/job"));
         Assert.Equal(RunOutcome.Succeeded, Assert.Single(runs).Run.Outcome);
-        Assert.Empty(h.Queue.ListInFlight(Owner));
+        Assert.Empty(h.Queue.ListInFlight(h.Owner()));
     }
 
     [Theory, MemberData(nameof(Engines))]
@@ -304,7 +303,7 @@ public sealed class SchedulerTests
         Assert.Equal(0, report.ExpiredLeases);
         Assert.Equal(0, report.Claimed);
         Assert.Single(runner.Requests);                                   // no second attempt, no second run record
-        var inFlight = h.Queue.ListInFlight(Owner).Single();
+        var inFlight = h.Queue.ListInFlight(h.Owner()).Single();
         Assert.Equal(WorkItemStatus.Running, inFlight.Item.Status);
         Assert.Equal(run, inFlight.Item.RunId);
         Assert.Single(h.Runs.Read(new RunQuery(Service, "pkg/prod/job")));
@@ -313,7 +312,7 @@ public sealed class SchedulerTests
         release.SetResult();
         await scheduler.WhenIdleAsync();
         Assert.Equal(RunOutcome.Succeeded, Assert.Single(h.Runs.Read(new RunQuery(Service, "pkg/prod/job"))).Run.Outcome);
-        Assert.Empty(h.Queue.ListInFlight(Owner));
+        Assert.Empty(h.Queue.ListInFlight(h.Owner()));
     }
 
     [Theory, MemberData(nameof(Engines))]
@@ -350,12 +349,12 @@ public sealed class SchedulerTests
         Assert.NotEqual(firstRun, taken.RunId);
         Assert.Equal(RunOutcome.Interrupted, h.Runs.Get(firstRun)!.Run.Outcome);
         Assert.Equal(RunOutcome.Succeeded, h.Runs.Get(taken.RunId!.Value)!.Run.Outcome);
-        Assert.Empty(h.Queue.ListInFlight(Owner));
+        Assert.Empty(h.Queue.ListInFlight(h.Owner()));
 
         releaseA.SetResult();
         await a.WhenIdleAsync();
 
-        Assert.Empty(h.Queue.ListInFlight(Owner));                        // the late finish changed nothing: no retry was queued behind B's back
+        Assert.Empty(h.Queue.ListInFlight(h.Owner()));                        // the late finish changed nothing: no retry was queued behind B's back
         Assert.Contains(a.Status().Problems, p => p.Message.Contains("lease", StringComparison.OrdinalIgnoreCase));
         Assert.Single(h.Runs.Read(new RunQuery(Service, "pkg/prod/job", Outcome: RunOutcome.Succeeded)));
     }
@@ -421,7 +420,7 @@ public sealed class SchedulerTests
         {
             Assert.True(releases.TryDequeue(out var release));
             release!.SetResult();
-            await Until(() => h.Queue.ListInFlight(Owner).Count == 4 - expected, "the ended run's item to be finished", explain: h.Explain);
+            await Until(() => h.Queue.ListInFlight(h.Owner()).Count == 4 - expected, "the ended run's item to be finished", explain: h.Explain);
             await scheduler.TickAsync();
             await FakeStarted(h, runner, expected);
             await scheduler.TickAsync();
@@ -452,7 +451,7 @@ public sealed class SchedulerTests
         await scheduler.TickAsync();
         Assert.Single(runner.Requests);
         release.SetResult();
-        await Until(() => h.Queue.ListInFlight(Owner).Count == 1, "the ended run's item to be finished", explain: h.Explain);
+        await Until(() => h.Queue.ListInFlight(h.Owner()).Count == 1, "the ended run's item to be finished", explain: h.Explain);
         await Tick(scheduler);
         Assert.Equal(new Guid?[] { named, plain }, runner.Requests.Select(r => (Guid?)r.RunId));
     }
@@ -593,7 +592,7 @@ public sealed class SchedulerTests
     {
         using var h = new SchedulerHarness(engine);
         var manifest = Manifest(Package, Def("job", Schedule.Interval(TimeSpan.FromHours(1)), new TaskLimits(Attempts: 3)));
-        h.Projections.Replace(Package, Channel, ProjectionDocuments.RowsOf(manifest, "9"));    // the projection names a version the source does not have
+        h.Projections.Replace(Package, TaskDeployments.KeyOfChannel(h.Database, Channel), ProjectionDocuments.RowsOf(manifest, "9"));    // the projection names a version the source does not have
         var runner = new FakeRunner(h.Database);
         var scheduler = h.NewScheduler(runner);
 
@@ -603,7 +602,7 @@ public sealed class SchedulerTests
         var run = h.Runs.LastRun("pkg/prod/job")!;
         Assert.Equal(RunOutcome.Failed, run.Run.Outcome);
         Assert.Contains("not available", run.Run.Failure!.Message);
-        Assert.Empty(h.Queue.ListInFlight(Owner));
+        Assert.Empty(h.Queue.ListInFlight(h.Owner()));
         Assert.Contains(scheduler.Status().Problems, p => p.Message.Contains("not available", StringComparison.Ordinal));
     }
 
@@ -626,7 +625,7 @@ public sealed class SchedulerTests
 
         Assert.Equal(2, report.Claimed);
         Assert.Equal(2, runner.Requests.Count);
-        Assert.Equal(1, h.Queue.ListInFlight(Owner).Count(w => w.Item.Status == WorkItemStatus.Pending));
+        Assert.Equal(1, h.Queue.ListInFlight(h.Owner()).Count(w => w.Item.Status == WorkItemStatus.Pending));
         release.SetResult();
         await scheduler.WhenIdleAsync();
         await Tick(scheduler);
@@ -680,7 +679,7 @@ public sealed class SchedulerTests
 
         Assert.Equal(1, runner.Cancelled);
         Assert.Equal(0, scheduler.RunningCount);
-        var item = Assert.Single(h.Queue.ListInFlight(Owner));
+        var item = Assert.Single(h.Queue.ListInFlight(h.Owner()));
         Assert.Equal(WorkItemStatus.Pending, item.Item.Status);           // unfinished work is released, not cancelled
         Assert.Null(item.ClaimedBy);
         Assert.Equal(RunOutcome.Stopped, h.Runs.LastRun("pkg/prod/job")!.Run.Outcome);
@@ -699,13 +698,13 @@ public sealed class SchedulerTests
         var locks = new ModuleRunLockStore(h.Database, Service);
 
         // the previous run's item is finished, its lock not yet released
-        Assert.True(locks.TryAcquire(Owner, RunnerScheduler.Kind, "job", Guid.NewGuid()));
+        Assert.True(locks.TryAcquire(h.Owner(), RunnerScheduler.Kind, "job", Guid.NewGuid()));
         var given = scheduler.RunNow(job, requestedBy: "alice");
         Assert.NotNull(given);
         await Tick(scheduler);
         Assert.Empty(runner.Requests);
 
-        locks.Release(Owner, RunnerScheduler.Kind, "job");
+        locks.Release(h.Owner(), RunnerScheduler.Kind, "job");
         h.Clock.Advance(TimeSpan.FromSeconds(6));                      // past the tick the item waits for
         await Tick(scheduler);
 

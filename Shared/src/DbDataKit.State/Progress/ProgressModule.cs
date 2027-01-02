@@ -2,7 +2,7 @@ namespace DbDataKit.State;
 
 /// <summary>
 /// The <c>runner_progress</c> module (plan 29 section 4, plan 29a Q20): what a task needs to rerun without losing or repeating work. Kept per group (the runner group's instances share it). Every row is keyed
-/// by the <b>package, the channel and the task</b>, so a preview's progress never mixes with production's. A <b>checkpoint</b> is where a task got to in an outside source; it moves only with the work it
+/// by the <b>package, the deployment and the task</b>, so a preview's progress never mixes with production's. A <b>checkpoint</b> is where a task got to in an outside source; it moves only with the work it
 /// stands for (see <see cref="ProgressStore.Advance"/>), is guarded by a <c>row_version</c>, keeps a history, and is typed, never JSON except as a declared last resort. Large bodies (a refused record, a
 /// received webhook) are payloads (<see cref="PayloadStore"/>), referred to by id.
 /// <para>
@@ -216,6 +216,201 @@ public static class ProgressModule
             );
             CREATE INDEX {index:state_history_by_actor} ON {table:state_history}(package, channel, actor, id);
             """,
+            """
+            -- A task's progress is kept by deployment (a named deployment, or a channel's implicit deployment keyed by the channel's stable id), so a rename of the channel keeps it
+            -- and two deployments in one channel keep their own. The tables keyed by the channel's name are dropped, not converted (the module's notice says what is lost); the next
+            -- migration makes them again, keyed by deployment.
+            DROP TABLE {table:checkpoint_head};
+            DROP TABLE {table:checkpoint_part};
+            DROP TABLE {table:checkpoint_history};
+            DROP TABLE {table:state_value};
+            DROP TABLE {table:file_ledger};
+            DROP TABLE {table:idempotency_key};
+            DROP TABLE {table:dead_letter};
+            DROP TABLE {table:inbox_item};
+            DROP TABLE {table:step_result};
+            DROP TABLE {table:unit_result};
+            DROP TABLE {table:state_history};
+            """,
+            """
+            -- The same tables as before, with deployment in place of channel: the key a Runner keeps a task's records under (a named deployment's name, or channel:<channel id> for
+            -- a channel's implicit deployment), or the place a stand-alone service keeps its own progress under.
+            CREATE TABLE {table:checkpoint_head} (
+                package       {{key}} NOT NULL,
+                deployment    {{key}} NOT NULL,
+                task          {{key}} NOT NULL,
+                name          {{key}} NOT NULL,
+                item_key      {{key}} NOT NULL,
+                row_version   {{int}} NOT NULL,
+                updated_at    {{time}} NOT NULL,
+                updated_by    {{key}} NULL,
+                PRIMARY KEY (package, deployment, task, name, item_key)
+            );
+
+            CREATE TABLE {table:checkpoint_part} (
+                package       {{key}} NOT NULL,
+                deployment    {{key}} NOT NULL,
+                task          {{key}} NOT NULL,
+                name          {{key}} NOT NULL,
+                item_key      {{key}} NOT NULL,
+                part          {{key}} NOT NULL,
+                value_type    {{key}} NOT NULL,
+                value_text    {{text}} NULL,
+                value_int     {{int}} NULL,
+                value_decimal {{decimal}} NULL,
+                value_at    {{time}} NULL,
+                value_bool    {{bool}} NULL,
+                value_payload {{uuid}} NULL,
+                value_json    {{json}} NULL,
+                PRIMARY KEY (package, deployment, task, name, item_key, part)
+            );
+
+            CREATE TABLE {table:checkpoint_history} (
+                {{identity:id}},
+                package       {{key}} NOT NULL,
+                deployment    {{key}} NOT NULL,
+                task          {{key}} NOT NULL,
+                name          {{key}} NOT NULL,
+                item_key      {{key}} NOT NULL,
+                part          {{key}} NOT NULL,
+                value_type    {{key}} NOT NULL,
+                old_value     {{text}} NULL,
+                new_value     {{text}} NULL,
+                head_version  {{int}} NOT NULL,
+                run_id        {{key}} NULL,
+                actor         {{key}} NULL,
+                changed_at    {{time}} NOT NULL
+            );
+            CREATE INDEX {index:checkpoint_history_by_name} ON {table:checkpoint_history}(package, deployment, task, name, item_key, id);
+
+            CREATE TABLE {table:state_value} (
+                package       {{key}} NOT NULL,
+                deployment    {{key}} NOT NULL,
+                task          {{key}} NOT NULL,
+                name          {{key}} NOT NULL,
+                item_key      {{key}} NOT NULL,
+                row_version   {{int}} NOT NULL,
+                value_type    {{key}} NOT NULL,
+                value_text    {{text}} NULL,
+                value_int     {{int}} NULL,
+                value_decimal {{decimal}} NULL,
+                value_at    {{time}} NULL,
+                value_bool    {{bool}} NULL,
+                value_payload {{uuid}} NULL,
+                value_json    {{json}} NULL,
+                updated_at    {{time}} NOT NULL,
+                PRIMARY KEY (package, deployment, task, name, item_key)
+            );
+
+            CREATE TABLE {table:file_ledger} (
+                {{identity:id}},
+                package       {{key}} NOT NULL,
+                deployment    {{key}} NOT NULL,
+                task          {{key}} NOT NULL,
+                connection    {{key}} NOT NULL,
+                path          {{text}} NOT NULL,
+                size          {{int}} NOT NULL,
+                modified_at   {{time}} NOT NULL,
+                content_hash  {{key}} NOT NULL,
+                first_seen_at {{time}} NOT NULL,
+                run_id        {{key}} NULL,
+                outcome       {{key}} NULL
+            );
+            CREATE UNIQUE INDEX {index:file_ledger_by_hash} ON {table:file_ledger}(package, deployment, task, connection, content_hash);
+
+            CREATE TABLE {table:idempotency_key} (
+                package       {{key}} NOT NULL,
+                deployment    {{key}} NOT NULL,
+                task          {{key}} NOT NULL,
+                idem_key      {{key}} NOT NULL,
+                result        {{text}} NULL,
+                created_at    {{time}} NOT NULL,
+                expires_at    {{time}} NOT NULL,
+                PRIMARY KEY (package, deployment, task, idem_key)
+            );
+            CREATE INDEX {index:idempotency_key_by_expiry} ON {table:idempotency_key}(expires_at);
+
+            CREATE TABLE {table:dead_letter} (
+                id             {{uuid}} PRIMARY KEY,
+                package        {{key}} NOT NULL,
+                deployment    {{key}} NOT NULL,
+                task           {{key}} NOT NULL,
+                source         {{key}} NOT NULL,
+                error          {{text}} NOT NULL,
+                attempts       {{int}} NOT NULL,
+                status         {{key}} NOT NULL,
+                body_payload   {{uuid}} NULL,
+                first_failed_at {{time}} NOT NULL,
+                last_failed_at  {{time}} NOT NULL,
+                resolved_at    {{time}} NULL
+            );
+            CREATE INDEX {index:dead_letter_by_status} ON {table:dead_letter}(package, deployment, task, status);
+
+            CREATE TABLE {table:inbox_item} (
+                id            {{uuid}} PRIMARY KEY,
+                package       {{key}} NOT NULL,
+                deployment    {{key}} NOT NULL,
+                task          {{key}} NOT NULL,
+                source        {{key}} NOT NULL,
+                signature_ok  {{bool}} NOT NULL,
+                received_at   {{time}} NOT NULL,
+                taken_by      {{key}} NULL,
+                taken_at      {{time}} NULL,
+                body_payload  {{uuid}} NULL
+            );
+            CREATE INDEX {index:inbox_item_by_task} ON {table:inbox_item}(package, deployment, task, taken_by, received_at);
+            CREATE TABLE {table:step_result} (
+                id             {{uuid}} PRIMARY KEY,
+                package        {{key}} NOT NULL,
+                deployment    {{key}} NOT NULL,
+                task           {{key}} NOT NULL,
+                chain          {{key}} NOT NULL,
+                step_name      {{key}} NOT NULL,
+                step_key       {{key}} NOT NULL,
+                state          {{key}} NOT NULL,
+                attempt        {{int}} NOT NULL,
+                result_json    {{text}} NULL,
+                result_payload {{uuid}} NULL,
+                counts         {{text}} NULL,
+                started_at     {{time}} NOT NULL,
+                completed_at   {{time}} NULL,
+                error          {{text}} NULL,
+                row_version    {{int}} NOT NULL
+            );
+            CREATE UNIQUE INDEX {index:step_result_by_step} ON {table:step_result}(package, deployment, task, chain, step_name, step_key);
+
+            CREATE TABLE {table:unit_result} (
+                package        {{key}} NOT NULL,
+                deployment    {{key}} NOT NULL,
+                task           {{key}} NOT NULL,
+                chain          {{key}} NOT NULL,
+                unit_name      {{key}} NOT NULL,
+                unit_key       {{key}} NOT NULL,
+                state          {{key}} NOT NULL,
+                attempt        {{int}} NOT NULL,
+                counts         {{text}} NULL,
+                started_at     {{time}} NOT NULL,
+                completed_at   {{time}} NULL,
+                error          {{text}} NULL,
+                row_version    {{int}} NOT NULL,
+                PRIMARY KEY (package, deployment, task, chain, unit_name, unit_key)
+            );
+            CREATE TABLE {table:state_history} (
+                {{identity:id}},
+                package       {{key}} NOT NULL,
+                deployment    {{key}} NOT NULL,
+                task          {{key}} NOT NULL,
+                name          {{key}} NOT NULL,
+                item_key      {{key}} NOT NULL,
+                value_type    {{key}} NOT NULL,
+                old_value     {{text}} NULL,
+                old_type      {{key}} NULL,
+                new_value     {{text}} NULL,
+                actor         {{key}} NOT NULL,
+                changed_at    {{time}} NOT NULL
+            );
+            CREATE INDEX {index:state_history_by_actor} ON {table:state_history}(package, deployment, actor, id);
+            """,
         ],
         dependsOn: [PayloadStore.Module],
         retention:
@@ -229,7 +424,17 @@ public static class ProgressModule
             new RetentionRule("step_result", "started_at"),
             new RetentionRule("unit_result", "started_at"),
         ],
-        payloadOwners: [new PayloadOwner("dead_letter", "id", KeyIsUuid: true), new PayloadOwner("inbox_item", "id", KeyIsUuid: true), new PayloadOwner("step_result", "id", KeyIsUuid: true)]);
+        payloadOwners: [new PayloadOwner("dead_letter", "id", KeyIsUuid: true), new PayloadOwner("inbox_item", "id", KeyIsUuid: true), new PayloadOwner("step_result", "id", KeyIsUuid: true)],
+        breaks: [new StateModuleBreak(4, OldLayoutNotice)]);
+
+    /// <summary>
+    /// What a service says when it finds the module at the layout of an earlier release, keyed by channel name: the migration to version 4 drops every task's progress and converts
+    /// none of it.
+    /// </summary>
+    public const string OldLayoutNotice =
+        "Progress was kept by channel name; this release keeps it by deployment, and does not convert it. Every task starts with no checkpoints, state values, processed-file ledger, " +
+        "idempotency keys, dead letters, waiting webhooks or step and unit results: a task that resumes from a checkpoint does its first run as if it had never run. " +
+        "Check the first run of each such task, and rewind or set its checkpoint from the Runner's task page where it should not start from the beginning.";
 }
 
 /// <summary>What kind of value a checkpoint part or a state value is (plan 29 section 4.3). <see cref="Json"/> is the last resort for a value that has no better type.</summary>

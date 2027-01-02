@@ -2,7 +2,7 @@
 """Every state table holds what a state database may hold, never configuration (docs/configuration.md, "What a state database keeps").
 
 A setting a person chooses is configuration and is kept in the console's configuration repository. scripts/state_tables.txt lists every table a
-state module creates (a `CREATE TABLE {table:<name>}` in a .cs file under the products' and the shared libraries' sources, not later dropped by a
+state module creates (a `CREATE TABLE {table:<name>}` in a .cs file under the products' and the shared libraries' sources, not dropped by a later
 `DROP TABLE {table:<name>}` in the same file) with what it holds. This check fails when:
 
   - a module creates a table the list does not name (add its line, saying what it holds);
@@ -27,8 +27,7 @@ KNOWN_CONFIGURATION = set()
 
 LIST = os.path.join("scripts", "state_tables.txt")
 SKIP_DIRS = {"tests", "testenv"}
-CREATE = re.compile(r"CREATE TABLE \{table:(\w+)\}")
-DROP = re.compile(r"DROP TABLE \{table:(\w+)\}")
+STATEMENT = re.compile(r"(CREATE|DROP) TABLE \{table:(\w+)\}")
 
 
 def created_tables(root):
@@ -41,9 +40,12 @@ def created_tables(root):
             text = f.read()
         if "{table:" not in text:
             continue
-        dropped = set(DROP.findall(text))
-        for table in CREATE.findall(text):
-            if table not in dropped:
+        # migrations run in the order of the file, so a table made again after a drop (a clean break that keeps the name) is created
+        last = {}
+        for match in STATEMENT.finditer(text):
+            last[match.group(2)] = match.group(1)
+        for table, statement in last.items():
+            if statement == "CREATE":
                 found.add((rel, table))
     return found
 

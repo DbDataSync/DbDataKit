@@ -82,8 +82,8 @@ public sealed class StateVerifierTests : IDisposable
         Insert(db, "definitions", "deployment_serving", ("kind", "app"), ("name", "sales"), ("deployment", "live"), ("version", 1L), ("switched_at", T0), ("switched_by", "Alice"));
         Insert(db, "definitions", "deployment_event", ("action", "publish"), ("kind", "app"), ("name", "sales"), ("deployment", "live"), ("version", 1L), ("actor_id", "Alice"), ("happened_at", T0));
 
-        Insert(db, "runner_progress", "checkpoint_head", ("package", "p"), ("channel", "main"), ("task", "t"), ("name", "since"), ("item_key", ""), ("row_version", 1L), ("updated_at", T0));
-        Insert(db, "runner_progress", "checkpoint_part", ("package", "p"), ("channel", "main"), ("task", "t"), ("name", "since"), ("item_key", ""), ("part", "value"), ("value_type", "decimal"),
+        Insert(db, "runner_progress", "checkpoint_head", ("package", "p"), ("deployment", "main"), ("task", "t"), ("name", "since"), ("item_key", ""), ("row_version", 1L), ("updated_at", T0));
+        Insert(db, "runner_progress", "checkpoint_part", ("package", "p"), ("deployment", "main"), ("task", "t"), ("name", "since"), ("item_key", ""), ("part", "value"), ("value_type", "decimal"),
             ("value_int", 5L), ("value_decimal", 1.5m), ("value_at", T0), ("value_bool", true), ("value_payload", PayloadId), ("value_json", new Json("""{"k": [3, 1, 2], "a": "b"}""")));
 
         if (db.Layout.Namespaces.All(n => n.Module.Name != PayloadStore.ModuleName)) return;

@@ -4,16 +4,17 @@ using System.Text;
 namespace DbDataKit.State;
 
 /// <summary>One thing a task reported it read or wrote, as kept.</summary>
+/// <param name="Deployment">The key of the task's deployment (a named deployment's name, or <c>channel:&lt;channel id&gt;</c> for a channel's implicit deployment).</param>
 /// <param name="Direction"><c>reads</c> or <c>writes</c>.</param>
 /// <param name="Name">A lineage identity for a dataset, or <c>external://&lt;kind&gt;/&lt;name&gt;</c> for an outside system; free text otherwise (the task's own name for a table).</param>
-public sealed record TaskLineageRow(string Package, string Channel, string Task, string Direction, string Name, Guid? LastRun, DateTimeOffset LastSeenAt, int Seen)
+public sealed record TaskLineageRow(string Package, string Deployment, string Task, string Direction, string Name, Guid? LastRun, DateTimeOffset LastSeenAt, int Seen)
 {
     public const string Reads = "reads";
     public const string Writes = "writes";
 }
 
 /// <summary>
-/// What tasks reported they read and wrote (plan 27a IX12), in the <c>runner</c> module's <c>task_lineage</c> table: <see cref="Record"/> after a run, <see cref="Read"/> for the lineage route. One row per package, channel, task, direction and name, so a
+/// What tasks reported they read and wrote (plan 27a IX12), in the <c>runner</c> module's <c>task_lineage</c> table: <see cref="Record"/> after a run, <see cref="Read"/> for the lineage route. One row per package, deployment, task, direction and name, so a
 /// rerun adds nothing but a newer time and a count. The shared <see cref="RetentionJob"/> removes a row once no run has reported it for the age the run history is kept. The names are what the DbDataKit.Jobs library's <c>run.Lineage(reads, writes)</c> was given; nothing else of a run is kept here.
 /// </summary>
 public sealed class TaskLineageStore(StateDatabase database)
@@ -28,8 +29,8 @@ public sealed class TaskLineageStore(StateDatabase database)
 
     internal static string HashOf(string name) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(name)));
 
-    /// <summary>Records what one run reported: the reads and the writes of every line it sent, each name once.</summary>
-    public void Record(string package, string channel, string task, Guid run, IEnumerable<string> reads, IEnumerable<string> writes, DateTimeOffset? at = null)
+    /// <summary>Records what one run of a task of a deployment (by its key) reported: the reads and the writes of every line it sent, each name once.</summary>
+    public void Record(string package, string deployment, string task, Guid run, IEnumerable<string> reads, IEnumerable<string> writes, DateTimeOffset? at = null)
     {
         var now = at ?? database.Time.GetUtcNow();
         var rows = reads.Select(n => (TaskLineageRow.Reads, n)).Concat(writes.Select(n => (TaskLineageRow.Writes, n)))
@@ -45,10 +46,10 @@ public sealed class TaskLineageStore(StateDatabase database)
             using var transaction = database.BeginTransaction(connection, Module);
             foreach (var (direction, name) in rows)
             {
-                using var cmd = database.Command(Module, connection, transaction, database.Dialect.Upsert("{table:task_lineage}", "package, channel, task, direction, name_hash, name, last_run, last_seen_at, seen",
-                    "$package, $channel, $task, $direction, $hash, $name, $run, $at, 1", "package, channel, task, direction, name_hash",
+                using var cmd = database.Command(Module, connection, transaction, database.Dialect.Upsert("{table:task_lineage}", "package, deployment, task, direction, name_hash, name, last_run, last_seen_at, seen",
+                    "$package, $deployment, $task, $direction, $hash, $name, $run, $at, 1", "package, deployment, task, direction, name_hash",
                     "last_run = EXCLUDED.last_run, last_seen_at = EXCLUDED.last_seen_at, seen = EXISTING.seen + 1"));
-                cmd.Bind(database, "package", package).Bind(database, "channel", channel).Bind(database, "task", task).Bind(database, "direction", direction)
+                cmd.Bind(database, "package", package).Bind(database, "deployment", deployment).Bind(database, "task", task).Bind(database, "direction", direction)
                     .Bind(database, "hash", HashOf(name)).Bind(database, "name", name).Bind(database, "run", run).Bind(database, "at", now);
                 cmd.ExecuteNonQuery();
             }
@@ -69,7 +70,7 @@ public sealed class TaskLineageStore(StateDatabase database)
         database.Retry(() =>
         {
             using var connection = database.OpenConnection();
-            using var cmd = database.Command(Module, connection, "SELECT package, channel, task, direction, name, last_run, last_seen_at, seen FROM {table:task_lineage} ORDER BY package, task, direction, name;");
+            using var cmd = database.Command(Module, connection, "SELECT package, deployment, task, direction, name, last_run, last_seen_at, seen FROM {table:task_lineage} ORDER BY package, task, direction, name;");
             using var reader = cmd.ExecuteReader();
             var rows = new List<TaskLineageRow>();
             while (reader.Read())

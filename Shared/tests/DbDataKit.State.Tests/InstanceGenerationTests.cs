@@ -57,11 +57,13 @@ public sealed class InstanceGenerationTests : IDisposable
     [Fact]
     public void The_migrations_are_appended_and_the_newest_drops_a_table_the_version_before_used_so_that_binary_is_not_compatible()
     {
-        Assert.Equal(8, RunnerModule.Module.Version);
+        Assert.Equal(10, RunnerModule.Module.Version);
         Assert.Equal(0, RunnerModule.Module.CompatibleWithPrevious);
         Assert.Contains("DROP TABLE {table:posture_choice}", RunnerModule.Module.Migrations[6], StringComparison.Ordinal);
         Assert.Contains("DROP TABLE {table:task_owner}", RunnerModule.Module.Migrations[7], StringComparison.Ordinal);
         Assert.Contains("DROP TABLE {table:task_decision}", RunnerModule.Module.Migrations[7], StringComparison.Ordinal);
+        Assert.Contains("DROP TABLE {table:task_projection}", RunnerModule.Module.Migrations[8], StringComparison.Ordinal);   // the tables kept by channel name go, and come back keyed by deployment
+        Assert.Contains("deployment", RunnerModule.Module.Migrations[9], StringComparison.Ordinal);
         Assert.Contains("generation", RunnerModule.Module.Migrations[3], StringComparison.Ordinal);
         Assert.Contains("task_owner", RunnerModule.Module.Migrations[3], StringComparison.Ordinal);   // made here, dropped by the eighth
         Assert.Contains("connection_copy", RunnerModule.Module.Migrations[4], StringComparison.Ordinal);   // plan 27a IX23: the connections the console hands the runner, an additive table

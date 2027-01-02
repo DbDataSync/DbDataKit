@@ -17,7 +17,7 @@ namespace DbDataRunner.Tests;
 public sealed class OperatorApiTests
 {
     private const string Base = "/api/v1/tasks/sample/dev/ok";
-    private static readonly ProgressKey Key = new("sample", "dev", "ok");
+    private static ProgressKey Key(RunnerHarness h) => TaskDeployments.ProgressKeyOf(h.State, new TaskRef("sample", "dev", "ok"));
 
     [Fact]
     public async Task An_in_doubt_step_is_listed_and_answered_once_by_an_operator_and_the_answer_is_audited()
@@ -25,7 +25,7 @@ public sealed class OperatorApiTests
         await using var h = new RunnerHarness();
         h.Install(SamplePackage.Task("ok"));
         await h.StartAsync();
-        var steps = new StepStore(h.State, Key);
+        var steps = new StepStore(h.State, Key(h));
         Assert.IsType<StepBegin.Run>(steps.Begin("chain-1", "charge", "", 1));
         Assert.IsType<StepBegin.Run>(steps.Begin("chain-1", "email", "", 1));
         steps.MarkInDoubt("chain-1");
@@ -63,7 +63,7 @@ public sealed class OperatorApiTests
         await using var h = new RunnerHarness();
         h.Install(SamplePackage.Task("ok"));
         await h.StartAsync();
-        var progress = new ProgressStore(h.State, Key);
+        var progress = new ProgressStore(h.State, Key(h));
         var payloads = new PayloadStore(h.State);
         var replayable = h.State.NewId();
         Guid body;
@@ -116,8 +116,8 @@ public sealed class OperatorApiTests
         // an item of an owner this runner does not serve, so no loop picks it up; it carries the chain the way every item does
         var payload = new WorkPayload { Task = "sample/dev/ok", Version = "1", Chain = "chain-u" };
         var runId = new ModuleWorkQueueStore(h.State, RunnerNames.EngineService).Enqueue("other/dev", "task", "ok", payloadJson: payload.ToJson());
-        h.Runs.Start("sample/dev/ok", runId, package: "sample", packageVersion: "1", channel: "dev", attempt: 1);
-        var units = new UnitStore(h.State, Key);
+        h.Runs.StartRun(h.State, new TaskRef("sample", "dev", "ok"), runId, "1", 1);
+        var units = new UnitStore(h.State, Key(h));
         Assert.Equal(UnitBegin.Run, units.Begin("chain-u", "table", "orders", 1));
         units.Complete("chain-u", "table", "orders", 1, new Dictionary<string, long> { ["rows"] = 120 });
         Assert.Equal(UnitBegin.Run, units.Begin("chain-u", "table", "lines", 1));
@@ -135,7 +135,7 @@ public sealed class OperatorApiTests
         Assert.Equal("timeout", (string)body["units"]!.AsArray().Single(u => (string)u!["key"]! == "lines")!["error"]!);
         Assert.Equal(HttpStatusCode.NotFound, (await h.GetAsync($"/api/v1/runs/{Guid.NewGuid()}/units")).Status);
 
-        new StepStore(h.State, Key).Begin("chain-u", "ask", "", 1);
+        new StepStore(h.State, Key(h)).Begin("chain-u", "ask", "", 1);
         var steps = (await h.GetAsync($"/api/v1/runs/{runId}/steps")).Body!["steps"]!.AsArray();
         Assert.Equal(("ask", "started"), ((string)steps[0]!["name"]!, (string)steps[0]!["state"]!));
     }

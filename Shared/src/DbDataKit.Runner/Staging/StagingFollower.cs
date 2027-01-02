@@ -354,7 +354,7 @@ public sealed class StagingFollower
             var oldDeclaration = previous?.Tasks.FirstOrDefault(t => t.Name == task)?.Progress ?? ProgressDeclaration.Empty;
             var newDeclaration = manifest.Tasks.FirstOrDefault(t => t.Name == task)?.Progress ?? ProgressDeclaration.Empty;
             MigrationPlan plan;
-            try { plan = ProgressMigration.DryRun(new ProgressStore(_state, new ProgressKey(name, channel, task)), oldDeclaration, newDeclaration); }
+            try { plan = ProgressMigration.DryRun(new ProgressStore(_state, TaskDeployments.FindProgressKeyOf(_state, new TaskRef(name, channel, task))), oldDeclaration, newDeclaration); }
             catch (ProgressMigrationException ex) { throw new StagingFailedException($"The progress of task '{task}' cannot be migrated to version {version}: {ex.Message}", ex); }
             losses.AddRange(plan.Losses.Select(l => $"{task}: {l.Target}: {l.Detail}"));
             changes.AddRange(plan.Steps.Where(s => !s.LosesProgress).Select(s => $"{task}: {s.Target}: {s.Detail}"));

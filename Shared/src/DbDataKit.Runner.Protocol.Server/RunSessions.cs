@@ -61,7 +61,7 @@ internal sealed class RunSession
         Time = time;
         Identity = new RunIdentity(grant.Start.RunId, grant.Start.Attempt, grant.Chain, grant.Start.Task);
         Backend = new InProcessRun(grant.Environment, Identity);
-        Progress = new ProgressStore(grant.Environment.Database, new ProgressKey(Identity.Task.Package, Identity.Task.Channel, Identity.Task.Task));
+        Progress = new ProgressStore(grant.Environment.Database, TaskDeployments.ProgressKeyOf(grant.Environment.Database, Identity.Task));
     }
 
     public RunGrant Grant { get; }

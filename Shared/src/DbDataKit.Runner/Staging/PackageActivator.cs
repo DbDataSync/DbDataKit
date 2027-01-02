@@ -242,7 +242,7 @@ public sealed class PackageActivator
         var back = Load(name, target);
         var prefix = MigrationPrefix(name, target, current);
         var names = left.Tasks.Select(t => t.Name).Union(back.Tasks.Select(t => t.Name), StringComparer.Ordinal).ToList();
-        var hasHistory = names.Any(task => ProgressMigration.CanRestore(Store(name, channel, task), prefix));
+        var hasHistory = names.Any(task => ProgressMigration.CanRestore(new ProgressStore(_state, TaskDeployments.FindProgressKeyOf(_state, new TaskRef(name, channel, task))), prefix));
         IReadOnlyList<(string Task, MigrationPlan Plan)> plans = hasHistory ? [] : Plans(left, back);
         var losses = hasHistory ? [] : LossLines(plans);
         if (losses.Count > 0 && !request.ConfirmLosses)
@@ -258,8 +258,8 @@ public sealed class PackageActivator
                 if (hasHistory)
                 {
                     foreach (var task in names)
-                        restored += ProgressMigration.Restore(Store(name, channel, task).Within(change.Connection, change.Transaction), prefix, $"rollback:{name}@{current}->{target}");
-                    _projections.Replace(change.Connection, change.Transaction, name, channel, ProjectionDocuments.RowsOf(back, target.ToString(CultureInfo.InvariantCulture)));
+                        restored += ProgressMigration.Restore(Store(name, change.DeploymentKey, task).Within(change.Connection, change.Transaction), prefix, $"rollback:{name}@{current}->{target}");
+                    _projections.Replace(change.Connection, change.Transaction, name, change.DeploymentKey, ProjectionDocuments.RowsOf(back, target.ToString(CultureInfo.InvariantCulture)));
                 }
                 else ApplyMigration(change, left, back, plans, request.Actor);
             }, Note(request.Reason, hasHistory ? "progress restored from the history of the migration" : null)), ct).ConfigureAwait(false);
@@ -279,7 +279,8 @@ public sealed class PackageActivator
 
     private static string MigrationPrefix(string package, int from, int to) => $"migration:{package}@{from}->{to}#";
 
-    private ProgressStore Store(string package, string channel, string task) => new(_state, new ProgressKey(package, channel, task));
+    /// <summary>The progress of a task of <paramref name="package"/> in the deployment kept under <paramref name="deployment"/>.</summary>
+    private ProgressStore Store(string package, string deployment, string task) => new(_state, new ProgressKey(package, deployment, task));
 
     /// <summary>The work of an activation that must stand or fall with the pointer: every task's progress migrated, the projection rebuilt for the version now active.</summary>
     private void ApplyMigration(DefinitionChange change, PackageManifest? previous, PackageManifest next, IReadOnlyList<(string Task, MigrationPlan Plan)> plans, string actor)
@@ -292,11 +293,11 @@ public sealed class PackageActivator
                 if (plan.IsEmpty) continue;
                 var oldDeclaration = previous?.Tasks.FirstOrDefault(t => t.Name == task)?.Progress ?? ProgressDeclaration.Empty;
                 var newDeclaration = next.Tasks.FirstOrDefault(t => t.Name == task)?.Progress ?? ProgressDeclaration.Empty;
-                ProgressMigration.Apply(Store(change.Name, change.Channel, task).Within(change.Connection, change.Transaction), oldDeclaration, newDeclaration, tag, confirmLosses: true);
+                ProgressMigration.Apply(Store(change.Name, change.DeploymentKey, task).Within(change.Connection, change.Transaction), oldDeclaration, newDeclaration, tag, confirmLosses: true);
             }
         }
 
-        _projections.Replace(change.Connection, change.Transaction, change.Name, change.Channel, ProjectionDocuments.RowsOf(next, change.To.ToString(CultureInfo.InvariantCulture)));
+        _projections.Replace(change.Connection, change.Transaction, change.Name, change.DeploymentKey, ProjectionDocuments.RowsOf(next, change.To.ToString(CultureInfo.InvariantCulture)));
     }
 
     // ---- planning
@@ -367,7 +368,7 @@ public sealed class PackageActivator
             foreach (var package in affected)
             {
                 _holds.Hold(Kind, package, channel, actor, _options.HoldLease);
-                busy.AddRange(_queue.ListInFlight($"{package}/{channel}").Where(w => w.Item.Kind == RunnerScheduler.Kind && w.Item.Status is WorkItemStatus.Claimed or WorkItemStatus.Running)
+                busy.AddRange(_queue.ListInFlight(TaskDeployments.SchedulerOwner(package, TaskDeployments.FindKeyOfChannel(_state, channel))).Where(w => w.Item.Kind == RunnerScheduler.Kind && w.Item.Status is WorkItemStatus.Claimed or WorkItemStatus.Running)
                     .Select(w => package == name ? w.Item.Subject : $"{package}/{w.Item.Subject}").Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal));
             }
 
