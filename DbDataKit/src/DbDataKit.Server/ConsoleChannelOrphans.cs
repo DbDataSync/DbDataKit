@@ -74,7 +74,8 @@ public sealed record ChannelOrphanInput(
     [property: Description("Its slot, as the list gives it.")] string? Slot = null,
     [property: Description("For move: the channel of the list it goes to.")] string? To = null,
     [property: Description("For a move of a Runner package into a production channel: activate it although its preflight found errors. The Runner keeps the confirmation in its record of the activation.")] bool ConfirmPreflight = false,
-    [property: Description("For a move of an agent: move it although its evaluation is below the minimum set for the new channel, or it was never evaluated. The console keeps the confirmation in its audit and in the version's note.")] bool ConfirmEvaluation = false);
+    [property: Description("For a move of an agent: move it although its evaluation is below the minimum set for the new channel, or it was never evaluated. The console keeps the confirmation in its audit and in the version's note.")] bool ConfirmEvaluation = false,
+    [property: Description("The lifecycle of the channel, as the list gives it; left out, the install's lifecycle.")] string? Lifecycle = null);
 
 /// <summary>What a move or a removal did.</summary>
 public sealed record ChannelOrphanDone([property: Description("What was done, in words.")] string Done)
@@ -210,6 +211,8 @@ public sealed class ConsoleChannelOrphans(ConsoleChannels channels, ConsoleInsta
     private async Task<ChannelOrphanDone> ActAsync(ChannelOrphanInput item, string? to, string personId, CancellationToken ct)
     {
         var list = List();
+        if (item.Lifecycle is { } lifecycle && lifecycle != list.Lifecycle)
+            throw new OperationFailedException($"The install has no lifecycle '{lifecycle}'; its channels are of the lifecycle '{list.Lifecycle}'.") { Reason = OperationFailures.NotFound };
         if (list.Contains(item.Channel)) throw new OperationFailedException($"'{item.Channel}' is on the channels list; this moves and removes only what is left under a channel the list does not hold.");
         var person = Person(personId);
         var doing = to is null ? "removed" : $"moved to '{to}'";

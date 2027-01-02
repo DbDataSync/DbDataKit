@@ -222,7 +222,6 @@ public sealed class ChannelOrphansOnServersTests : IAsyncLifetime
             var asked = item.DeepClone().AsObject();
             asked.Remove("server_name");
             asked.Remove("detail");
-            asked.Remove("lifecycle");
             if (to is not null) asked["to"] = to;
             return asked;
         }

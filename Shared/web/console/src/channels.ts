@@ -99,7 +99,7 @@ export function orphanLabel(item: ChannelOrphan): string {
 
 const orphanBody = (item: ChannelOrphan, to?: string, confirmPreflight?: boolean, confirmEvaluation?: boolean) =>
   JSON.stringify({
-    server: item.server, channel: item.channel, what: item.what, name: item.name, kind: item.kind, slot: item.slot, ...(to ? { to } : {}), ...(confirmPreflight ? { confirm_preflight: true } : {}),
+    server: item.server, ...(item.lifecycle ? { lifecycle: item.lifecycle } : {}), channel: item.channel, what: item.what, name: item.name, kind: item.kind, slot: item.slot, ...(to ? { to } : {}), ...(confirmPreflight ? { confirm_preflight: true } : {}),
     ...(confirmEvaluation ? { confirm_evaluation: true } : {}),
   })
 
