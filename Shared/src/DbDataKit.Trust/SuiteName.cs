@@ -31,14 +31,30 @@ public static class SuiteKinds
     /// <summary>The group an ODBC proxy joins when its join token names none: a caller's connection names a proxy by its group, so a proxy always has one.</summary>
     public const string ProxyDefaultGroup = "windows";
 
-    /// <summary>The group a peer of <paramref name="kind"/> is in when neither it nor its join token names one: <see cref="ProxyDefaultGroup"/> for a proxy, none for the others.</summary>
-    public static string? DefaultGroup(string? kind) => kind == Proxy ? ProxyDefaultGroup : null;
+    /// <summary>
+    /// The group a peer of <paramref name="kind"/> is in when neither it nor its join token names one: <see cref="ProxyDefaultGroup"/> for a proxy,
+    /// the group a server's settings default to (<see cref="ServerGroup.Default"/>, <c>main</c>) for a Gateway and a Runner, none for the kinds that
+    /// have no group. A vault node's and a reconciler's group is their zone, which is always named.
+    /// </summary>
+    public static string? DefaultGroup(string? kind) => kind switch
+    {
+        Proxy => ProxyDefaultGroup,
+        Gateway or Runner => ServerGroup.Default,
+        _ => null,
+    };
 
     /// <summary>
     /// Whether a peer of <paramref name="kind"/> is always in a group, so its name has a group segment: a Gateway, a Runner, an ODBC proxy, a vault
     /// node and a reconciler (whose group is their zone). A console, a host and a Workspace are in none, so their names never have one.
     /// </summary>
     public static bool Grouped(string? kind) => kind is Gateway or Runner or Proxy or Vault or Reconciler;
+
+    /// <summary>
+    /// The group segment of the name of a peer of <paramref name="kind"/> that joined in <paramref name="group"/>: the group, or
+    /// <see cref="DefaultGroup"/> when none was named, for a kind that has groups; null for a kind that has none (a Workspace's entry may carry a group
+    /// its server's settings name, and its name still has no group segment).
+    /// </summary>
+    public static string? NameGroup(string kind, string? group) => Grouped(kind) ? (string.IsNullOrEmpty(group) ? DefaultGroup(kind) : group) : null;
 
     /// <summary>Every kind, in the order the docs list them.</summary>
     public static IReadOnlyList<string> All { get; } = [Console, Gateway, Runner, Workspace, Proxy, Host, Vault, Reconciler];

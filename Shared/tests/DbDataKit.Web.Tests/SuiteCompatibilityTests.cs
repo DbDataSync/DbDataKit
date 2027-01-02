@@ -137,7 +137,7 @@ public sealed class SuiteCompatibilityTests : IAsyncLifetime
         var old = Assert.Single(registry.All());
         Assert.Null(old.Generation);
 
-        registry.Add(new JoinedServer("new-1", "new", "runner", new Uri("https://new.example:8443/"), "def", [], ServerRole.Operator, "night", "token-1", "user-7", DateTimeOffset.UtcNow, Generation: 3));
+        registry.Add(new JoinedServer("new-1", "new", "runner", new Uri("https://new.example:8443/"), "def", [], ServerRole.Operator, "night", "token-1", "user-7", DateTimeOffset.UtcNow, Generation: 3) { TrustDomain = DbDataKit.Trust.LocalSuiteIssuer.TestDomain });
         Assert.Equal(3, registry.Find("new-1")!.Generation);
         Assert.Contains("generation: 3", File.ReadAllText(path), StringComparison.Ordinal);
         Assert.Null(registry.Find("old-1")!.Generation);

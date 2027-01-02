@@ -140,7 +140,7 @@ public static class TestJoins
         await IssueAsync(console, folder, url.IdnHost, id, kind, group, closed);
         // a Gateway, a Runner and a Workspace join as their kind's name
         var registered = console.Services.GetRequiredService<DbDataKit.Web.Trust.InstanceRegistry>().Add(
-            new DbDataKit.Web.Trust.JoinedServer(id, name ?? id, product ?? kind, url, "", [], closed, group, "test", "test", DateTimeOffset.UtcNow) { Listeners = listeners });
+            new DbDataKit.Web.Trust.JoinedServer(id, name ?? id, product ?? kind, url, "", [], closed, group, "test", "test", DateTimeOffset.UtcNow) { Listeners = listeners, TrustDomain = DbDataKit.Trust.LocalSuiteIssuer.TestDomain });
         await PublishToAsync(console, folder);
         return registered;
     }
@@ -173,7 +173,7 @@ public static class TestJoins
             new string('a', 64), System.Buffers.Text.Base64Url.EncodeToString(new byte[32]), CertificateRequest: request);
         var proof = DbDataKit.Web.Trust.JoinTokens.KeyFor(minted.Token)!.Sign(DbDataKit.Web.Trust.JoinProof.Request(trust.RootFingerprint, join));
         join = join with { Proof = System.Buffers.Text.Base64Url.EncodeToString(proof) };
-        return await trust.IssueAsync(new DbDataKit.Trust.SuiteJoinClaim(DbDataKit.Trust.SuiteName.Of(LocalSuiteIssuer.TestDomain, kind, group ?? DbDataKit.Trust.SuiteKinds.DefaultGroup(kind), id), [host],
+        return await trust.IssueAsync(new DbDataKit.Trust.SuiteJoinClaim(DbDataKit.Trust.SuiteName.Of(DbDataKit.Trust.LocalSuiteIssuer.TestDomain, kind, group ?? DbDataKit.Trust.SuiteKinds.DefaultGroup(kind), id), [host],
             DbDataKit.Web.Trust.ServerRoles.Names(closed), Convert.FromBase64String(request), DbDataKit.Trust.SuiteJoinClaim.ServerJoin,
             System.Text.Json.JsonSerializer.Serialize(join, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))), ct);
     }
@@ -184,7 +184,7 @@ public static class TestJoins
 
     /// <summary>Lists a server in the console's registry without issuing it a certificate: a server the console knows of, which a call cannot reach.</summary>
     public static DbDataKit.Web.Trust.RegisteredInstance Listed(DbDataKit.Web.Trust.InstanceRegistry registry, Uri url, string id, string name, string kind, DbDataKit.Web.Trust.ServerRole ceiling, string? group = "main") =>
-        registry.Add(new DbDataKit.Web.Trust.JoinedServer(id, name, kind, url, "", [], DbDataKit.Web.Trust.ServerRoles.Close(ceiling), group, "test", "test", DateTimeOffset.UtcNow));
+        registry.Add(new DbDataKit.Web.Trust.JoinedServer(id, name, kind, url, "", [], DbDataKit.Web.Trust.ServerRoles.Close(ceiling), group, "test", "test", DateTimeOffset.UtcNow) { TrustDomain = DbDataKit.Trust.LocalSuiteIssuer.TestDomain });
 
     /// <summary>Joins a server built in this process (a Workspace, a Runner): its trust folder is the one it serves with.</summary>
     public static Task<DbDataKit.Web.Trust.RegisteredInstance> JoinAsync(WebApplication console, WebApplication server, string id, string kind, DbDataKit.Web.Trust.ServerRole ceiling,

@@ -124,8 +124,8 @@ public sealed class HostVaultNodePolicyDockerTests(ServiceHostDockerTests.Engine
         var vault = DbDataKit.Trust.TrustZoneVault.CertificateMount;
         var reconcilerRole = DbDataKit.Trust.TrustZoneVault.ReconcilerRole;
         Assert.Null(await SignInAsync(hosts[1], authority, hosts[1].CertificatePem, hosts[1].KeyPem, reconcilerRole, wait: false));
-        var (reconcilerPem, reconcilerKey) = Certificate(authority, "p1.test", $"{DbDataKit.Trust.SuiteName.Scheme}:{DbDataKit.Trust.SuiteKinds.Reconciler}:work:p1.test");
-        var (otherZonePem, otherZoneKey) = Certificate(authority, "p1.test", $"{DbDataKit.Trust.SuiteName.Scheme}:{DbDataKit.Trust.SuiteKinds.Reconciler}:edge:p1.test");
+        var (reconcilerPem, reconcilerKey) = Certificate(authority, "p1.test", DbDataKit.Trust.SuiteName.Of(DbDataKit.Trust.LocalSuiteIssuer.TestDomain, DbDataKit.Trust.SuiteKinds.Reconciler, "work", "p1.test").ToString());
+        var (otherZonePem, otherZoneKey) = Certificate(authority, "p1.test", DbDataKit.Trust.SuiteName.Of(DbDataKit.Trust.LocalSuiteIssuer.TestDomain, DbDataKit.Trust.SuiteKinds.Reconciler, "edge", "p1.test").ToString());
         Assert.Null(await SignInAsync(hosts[0], authority, otherZonePem, otherZoneKey, reconcilerRole, wait: false));
         Assert.Null(await SignInAsync(hosts[0], authority, reconcilerPem, reconcilerKey, DbDataKit.Trust.TrustZoneVault.NodesRole, wait: false));
         var (reconcilerToken, reconcilerPolicies) = (await SignInAsync(hosts[0], authority, reconcilerPem, reconcilerKey, reconcilerRole))!.Value;
@@ -178,7 +178,7 @@ public sealed class HostVaultNodePolicyDockerTests(ServiceHostDockerTests.Engine
     {
         var prefix = $"dbdatakit-test-{run}-{machine.Split('.')[0]}";
         prefixes.Add(prefix);
-        var (nodePem, keyPem) = Certificate(authority, machine, DbDataKit.Trust.SuiteName.Of(LocalSuiteIssuer.TestDomain, DbDataKit.Trust.SuiteKinds.Vault, zone, machine).ToString());
+        var (nodePem, keyPem) = Certificate(authority, machine, DbDataKit.Trust.SuiteName.Of(DbDataKit.Trust.LocalSuiteIssuer.TestDomain, DbDataKit.Trust.SuiteKinds.Vault, zone, machine).ToString());
         var settings = new HostSettings(DockerApi.DockerSocket, Path.Combine(root, machine), [new HostedService(SuiteServices.Runner, "unused@sha256:" + new string('0', 64), [])])
         {
             Prefix = prefix,

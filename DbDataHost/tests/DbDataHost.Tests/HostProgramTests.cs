@@ -273,7 +273,7 @@ public sealed class HostProgramTests : IDisposable
     public async Task Policy_import_keeps_a_group_s_part_signed_by_the_suite_the_machine_joined_and_refuses_any_other()
     {
         var now = DateTimeOffset.UtcNow;
-        using var suite = DbDataKit.Trust.SuiteRoot.Create("console-1", now.AddDays(-1), LocalSuiteIssuer.TestDomain);
+        using var suite = DbDataKit.Trust.SuiteRoot.Create("console-1", now.AddDays(-1), DbDataKit.Trust.LocalSuiteIssuer.TestDomain);
         using var authority = suite.MakeAuthority(now.AddDays(-1));
         var path = Settings($"schema: host/1\nfolders: {root}\nservices:\n  runner:\n    image: {Digest}\n");
         var settings = HostSettingsFile.Load(path);
@@ -310,7 +310,7 @@ public sealed class HostProgramTests : IDisposable
         (code, _, error) = await Run("policy", "import", Write("whole.json", Part(null, 6)), "--settings", path);
         Assert.Equal(1, code);
         Assert.Contains("is the whole policy, which only the console holds", error);
-        using var otherSuite = DbDataKit.Trust.SuiteRoot.Create("console-2", now.AddDays(-1), LocalSuiteIssuer.TestDomain);
+        using var otherSuite = DbDataKit.Trust.SuiteRoot.Create("console-2", now.AddDays(-1), DbDataKit.Trust.LocalSuiteIssuer.TestDomain);
         using var other = otherSuite.MakeAuthority(now.AddDays(-1));
         (code, _, error) = await Run("policy", "import", Write("other.json", Part("runner/eu", 9, other)), "--settings", path);
         Assert.Equal(1, code);

@@ -91,7 +91,7 @@ public sealed class ConsoleInstancesTests : IAsyncLifetime
     {
         var admin = SessionFor(ConsoleRole.Admin);
         // listed, but never issued a certificate: it serves the certificate it made itself, which the console does not take
-        app.Services.GetRequiredService<InstanceRegistry>().Add(new JoinedServer(PairableServer.InstanceId, "Unknown", "workspace", server.Url, "", [], ServerRole.Viewer, "main", "test", "test", DateTimeOffset.UtcNow));
+        app.Services.GetRequiredService<InstanceRegistry>().Add(new JoinedServer(PairableServer.InstanceId, "Unknown", "workspace", server.Url, "", [], ServerRole.Viewer, "main", "test", "test", DateTimeOffset.UtcNow) { TrustDomain = DbDataKit.Trust.LocalSuiteIssuer.TestDomain });
         var row = Assert.Single(JsonNode.Parse(await http.GetStringAsync("/api/instances", admin))!.AsArray())!;
         Assert.False((bool)row["reachable"]!);
         Assert.Contains("is not a suite certificate of spiffe://suite.test/workspace/main/fake-instance-1", (string)row["problem"]!);

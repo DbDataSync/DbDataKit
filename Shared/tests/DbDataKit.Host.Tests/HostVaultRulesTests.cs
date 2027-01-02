@@ -43,7 +43,7 @@ public sealed class HostVaultRulesTests : IDisposable
     [Fact]
     public void Each_reading_group_of_the_zone_gets_a_policy_that_reads_its_paths_and_a_role_that_takes_its_certificates_made_with_the_listed_issuing_key()
     {
-        var rules = HostVaultRules.From(Part(Zones), "work", "secret", out var skipped);
+        var rules = HostVaultRules.From(Part(Zones), DbDataKit.Trust.LocalSuiteIssuer.TestDomain, "work", "secret", out var skipped);
         Assert.Empty(skipped);
         Assert.Equal(["dbdatakit-read-gateway-main", "dbdatakit-read-runner-eu"], rules.Policies.Keys);
         Assert.Equal(rules.Policies.Keys, rules.Roles.Keys);
@@ -66,17 +66,17 @@ public sealed class HostVaultRulesTests : IDisposable
         Assert.Equal(HostVaultSetUp.SignInTtl, (string?)role["token_max_ttl"]);
 
         // another zone's rules are another reconciler's
-        var dmz = HostVaultRules.From(Part(Zones, "dmz"), "dmz", "secret", out _);
+        var dmz = HostVaultRules.From(Part(Zones, "dmz"), DbDataKit.Trust.LocalSuiteIssuer.TestDomain, "dmz", "secret", out _);
         Assert.Equal(["dbdatakit-read-gateway-dmz"], dmz.Policies.Keys);
-        Assert.Throws<ArgumentException>(() => HostVaultRules.From(Part(Zones, "dmz"), "work", "secret", out _));
+        Assert.Throws<ArgumentException>(() => HostVaultRules.From(Part(Zones, "dmz"), DbDataKit.Trust.LocalSuiteIssuer.TestDomain, "work", "secret", out _));
     }
 
     [Fact]
     public void A_rule_for_every_group_of_a_kind_takes_every_group_s_certificates_and_a_path_that_could_change_the_policy_s_text_is_left_out()
     {
         var part = Part("schema: trust-policy/1\nrules:\n  - caller: gateway\n    read_secrets: [db/*, 'a\"b', x/../y, '*']\n", TrustPolicy.DefaultZone);
-        var rules = HostVaultRules.From(part, TrustPolicy.DefaultZone, "secret", out var skipped);
-        Assert.Equal("dbdatakit:gateway:*", (string?)rules.Roles["dbdatakit-read-gateway"]["allowed_uri_sans"]);
+        var rules = HostVaultRules.From(part, DbDataKit.Trust.LocalSuiteIssuer.TestDomain, TrustPolicy.DefaultZone, "secret", out var skipped);
+        Assert.Equal("spiffe://suite.test/gateway/*", (string?)rules.Roles["dbdatakit-read-gateway"]["allowed_uri_sans"]);
         Assert.Contains("path \"secret/data/db/*\"", rules.Policies["dbdatakit-read-gateway"]);
         Assert.Contains("path \"secret/data/*\"", rules.Policies["dbdatakit-read-gateway"]);
         Assert.Equal(["a\"b (for gateway)", "x/../y (for gateway)"], skipped);
@@ -95,7 +95,7 @@ public sealed class HostVaultRulesTests : IDisposable
             // another zone's reconciler is not in this zone's part
             new("ABCD", "spiffe://suite.test/reconciler/dmz/dmz-1", until),
         };
-        var rules = HostVaultRules.From(Part(Zones, revoked: revoked), "work", "secret", out var skipped);
+        var rules = HostVaultRules.From(Part(Zones, revoked: revoked), DbDataKit.Trust.LocalSuiteIssuer.TestDomain, "work", "secret", out var skipped);
         Assert.Equal(["0A1B2C", "FF00"], rules.Revoked);
         Assert.Equal(["the revoked serial not-hex (of spiffe://suite.test/runner/eu/runner-2)"], skipped);
 
@@ -108,7 +108,7 @@ public sealed class HostVaultRulesTests : IDisposable
         Assert.False(list.RemoveEntry(Convert.FromHexString("ABCD")));
 
         // a part that revokes nothing writes an empty list, which takes back a revocation that ended
-        var none = HostVaultRules.From(Part(Zones), "work", "secret", out _);
+        var none = HostVaultRules.From(Part(Zones), DbDataKit.Trust.LocalSuiteIssuer.TestDomain, "work", "secret", out _);
         Assert.Empty(none.Revoked);
         Assert.False(System.Security.Cryptography.X509Certificates.CertificateRevocationListBuilder.LoadPem(none.RevocationList(8, DateTimeOffset.UtcNow), out _)
             .RemoveEntry(Convert.FromHexString("0A1B2C")));

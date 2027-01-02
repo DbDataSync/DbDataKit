@@ -174,7 +174,8 @@ public sealed partial class JoinService(
         DbDataKit.Trust.SuiteIssued issued;
         try
         {
-            var name = DbDataKit.Trust.SuiteName.Of(suite.TrustDomain, DbDataKit.Trust.SuiteKinds.ForProduct(record.Product)!, joinedGroup, request.InstanceId!);
+            var kind = DbDataKit.Trust.SuiteKinds.ForProduct(record.Product)!;
+            var name = DbDataKit.Trust.SuiteName.Of(suite.TrustDomain, kind, DbDataKit.Trust.SuiteKinds.NameGroup(kind, joinedGroup), request.InstanceId!);
             issued = await suite.IssueAsync(new DbDataKit.Trust.SuiteJoinClaim(name, [address.IdnHost], ServerRoles.Names(record.Ceiling), Convert.FromBase64String(request.CertificateRequest!),
                 DbDataKit.Trust.SuiteJoinClaim.ServerJoin, System.Text.Json.JsonSerializer.Serialize(request, JoinEvidence)), ct);
         }

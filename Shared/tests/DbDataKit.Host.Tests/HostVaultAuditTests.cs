@@ -75,13 +75,14 @@ public sealed class HostVaultAuditTests : IDisposable
 
     [Theory]
     [InlineData("runner rn1", "dbdatakit-read-runner-eu", "spiffe://suite.test/runner/eu/rn1")]
-    [InlineData("runner rn1", "dbdatakit-read-runner", "spiffe://suite.test/runner/rn1")]
+    // a rule for every group of a kind does not say the caller's group, so the entry names it by its common name
+    [InlineData("runner rn1", "dbdatakit-read-runner", "runner rn1")]
     [InlineData("vault v1.test", "dbdatakit-nodes", "spiffe://suite.test/vault/main/v1.test")]
     [InlineData("reconciler v1.test", "dbdatakit-reconciler", "spiffe://suite.test/reconciler/main/v1.test")]
     public void A_line_of_the_log_names_the_certificate_by_its_suite_name(string common, string role, string name)
     {
         var line = $$$"""{"time":"2026-12-29T05:00:00.5Z","type":"response","auth":{"metadata":{"common_name":"{{{common}}}","cert_name":"{{{role}}}","serial_number":"7"}},"request":{"operation":"read","path":"secret/data/a","remote_address":"10.0.0.2"}}""";
-        var entry = HostVaultAudit.Parse(line, "main")!;
+        var entry = HostVaultAudit.Parse(line, "main", DbDataKit.Trust.LocalSuiteIssuer.TestDomain)!;
         Assert.Equal((name, "7", "read", "secret/data/a", true), (entry.Name, entry.Serial, entry.Operation, entry.Path, entry.Allowed));
     }
 

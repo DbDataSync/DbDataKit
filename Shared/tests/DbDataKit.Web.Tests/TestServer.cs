@@ -72,7 +72,7 @@ internal sealed class TestServer : IAsyncDisposable
     /// </summary>
     public static async Task<TestServer> StartConsoleAsync(DbDataKit.Trust.LocalSuiteIssuer suite, Action<WebApplication, TestServer> map, string instanceId = InstanceId)
     {
-        using var credential = suite.Peer(DbDataKit.Trust.SuiteName.Of(LocalSuiteIssuer.TestDomain, "console", null, "console-test"), "127.0.0.1", "localhost");
+        using var credential = suite.Peer(DbDataKit.Trust.SuiteName.Of(DbDataKit.Trust.LocalSuiteIssuer.TestDomain, "console", null, "console-test"), "127.0.0.1", "localhost");
         return await StartAsync((app, holder) =>
         {
             suite.ConsoleThumbprint = holder.Fingerprint;

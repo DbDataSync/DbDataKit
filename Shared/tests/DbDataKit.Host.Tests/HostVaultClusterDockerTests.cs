@@ -344,8 +344,8 @@ public sealed class HostVaultClusterDockerTests(ServiceHostDockerTests.Engine en
         var old = replaced.Authority.Issuing.ExportCertificatePem() + "\n";
         using (var http = await ClientAsync(hosts[0], authority, token))
         {
-            (await http.PostAsJsonAsync($"v1/auth/{mount}/certs/{roles[0]}", HostVaultSetUp.NodesRoleSettings(old, "work"), Cancel)).EnsureSuccessStatusCode();
-            (await http.PostAsJsonAsync($"v1/auth/{mount}/certs/{roles[1]}", HostVaultSetUp.ReconcilerRoleSettings(old, "work"), Cancel)).EnsureSuccessStatusCode();
+            (await http.PostAsJsonAsync($"v1/auth/{mount}/certs/{roles[0]}", HostVaultSetUp.NodesRoleSettings(old, DbDataKit.Trust.LocalSuiteIssuer.TestDomain, "work"), Cancel)).EnsureSuccessStatusCode();
+            (await http.PostAsJsonAsync($"v1/auth/{mount}/certs/{roles[1]}", HostVaultSetUp.ReconcilerRoleSettings(old, DbDataKit.Trust.LocalSuiteIssuer.TestDomain, "work"), Cancel)).EnsureSuccessStatusCode();
         }
 
         // the first node gives up leading: another node leads, and the first answers as a standby
@@ -431,8 +431,7 @@ public sealed class HostVaultClusterDockerTests(ServiceHostDockerTests.Engine en
     // those in nonVoters as nodes that do not vote; it reaches each node at the node's own address, as a host reaches the machines of its zone
     private HostVaultReconciler Reconciler(List<NodeHost> hosts, DbDataKit.Trust.LocalSuiteIssuer suite, X509Certificate2 authority, Func<string[]> listed, string[]? nonVoters = null)
     {
-        var name = $"{DbDataKit.Trust.SuiteName.Scheme}:{DbDataKit.Trust.SuiteKinds.Reconciler}:work:{hosts[0].Placed.Node}";
-        using (var reconcilerCredential = suite.Peer(DbDataKit.Trust.SuiteName.Parse(name)!, hosts[0].Placed.Node))
+        using (var reconcilerCredential = suite.Peer(suite.Name(DbDataKit.Trust.SuiteKinds.Reconciler, "work", hosts[0].Placed.Node), hosts[0].Placed.Node))
             hosts[0].Secrets.StoreCertificate(reconcilerCredential.Certificate.ExportCertificatePem() + "\n" + reconcilerCredential.Issuing.ExportCertificatePem() + "\n",
                 reconcilerCredential.KeyPem(), suite.RootPem, DbDataKit.Trust.SuiteKinds.Reconciler);
         var sequence = 0L;
@@ -591,7 +590,7 @@ public sealed class HostVaultClusterDockerTests(ServiceHostDockerTests.Engine en
         }
         else
         {
-            using var credential = suite.Peer(DbDataKit.Trust.SuiteName.Of(LocalSuiteIssuer.TestDomain, DbDataKit.Trust.SuiteKinds.Vault, zone, machine), machine);
+            using var credential = suite.Peer(DbDataKit.Trust.SuiteName.Of(DbDataKit.Trust.LocalSuiteIssuer.TestDomain, DbDataKit.Trust.SuiteKinds.Vault, zone, machine), machine);
             (nodePem, keyPem) = (credential.Certificate.ExportCertificatePem() + "\n" + credential.Issuing.ExportCertificatePem() + "\n", credential.KeyPem());
         }
         var settings = new HostSettings(DockerApi.DockerSocket, Path.Combine(root, machine), [new HostedService(SuiteServices.Runner, "unused@sha256:" + new string('0', 64), [])])
@@ -734,7 +733,7 @@ public sealed class HostVaultClusterDockerTests(ServiceHostDockerTests.Engine en
         var request = new CertificateRequest($"CN={machine}", key, HashAlgorithmName.SHA256);
         var names = new SubjectAlternativeNameBuilder();
         names.AddDnsName(machine);
-        names.AddUri(new Uri(DbDataKit.Trust.SuiteName.Of(LocalSuiteIssuer.TestDomain, DbDataKit.Trust.SuiteKinds.Vault, zone, machine).ToString()));
+        names.AddUri(new Uri(DbDataKit.Trust.SuiteName.Of(DbDataKit.Trust.LocalSuiteIssuer.TestDomain, DbDataKit.Trust.SuiteKinds.Vault, zone, machine).ToString()));
         request.CertificateExtensions.Add(names.Build());
         request.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension([new Oid("1.3.6.1.5.5.7.3.1"), new Oid("1.3.6.1.5.5.7.3.2")], false));
         using var node = request.Create(authority, DateTimeOffset.UtcNow.AddMinutes(-5), authority.NotAfter.AddHours(-1), RandomNumberGenerator.GetBytes(8));

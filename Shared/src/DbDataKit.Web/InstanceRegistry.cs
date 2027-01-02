@@ -50,7 +50,7 @@ public sealed record RegisteredInstance(string InstanceId, string Name, Uri Url,
 
     /// <summary>The peer the server's suite certificate names. Throws <see cref="InvalidOperationException"/> for an entry with no <see cref="TrustDomain"/>.</summary>
     public DbDataKit.Trust.SuiteName Peer => TrustDomain is { } domain
-        ? DbDataKit.Trust.SuiteName.Of(domain, Kind, Group, InstanceId)
+        ? DbDataKit.Trust.SuiteName.Of(domain, Kind, DbDataKit.Trust.SuiteKinds.NameGroup(Kind, Group), InstanceId)
         : throw new InvalidOperationException($"The entry of the server '{InstanceId}' names no trust domain, so it names no suite certificate.");
 
     /// <summary>The server as a person reads it: its name when the entry has a trust domain, else its kind, group and instance.</summary>

@@ -39,7 +39,7 @@ public sealed class JoinEndToEndTests : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         // the console presents a certificate of the suite, with the issuing key's and the root after it, as its listener for peers does
-        using var consoleCredential = _suite.Peer(DbDataKit.Trust.SuiteName.Of(LocalSuiteIssuer.TestDomain, "console", null, "console-test"), "127.0.0.1", "localhost");
+        using var consoleCredential = _suite.Peer(DbDataKit.Trust.SuiteName.Of(DbDataKit.Trust.LocalSuiteIssuer.TestDomain, "console", null, "console-test"), "127.0.0.1", "localhost");
         _consoleHost = await TestServer.StartAsync((app, holder) =>
         {
             _suite.ConsoleThumbprint = holder.Fingerprint;

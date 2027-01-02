@@ -247,7 +247,7 @@ public sealed class SuiteSigner : IDisposable
         if (join.InstanceId is null || join.Address is null || !Uri.TryCreate(join.Address, UriKind.Absolute, out var address))
             throw new SignerRefusedException("the join names no instance or no address");
         SuiteName name;
-        try { name = SuiteName.Of(TrustDomain, kind, group, join.InstanceId); }
+        try { name = SuiteName.Of(TrustDomain, kind, SuiteKinds.NameGroup(kind, group), join.InstanceId); }
         catch (ArgumentException ex) { throw new SignerRefusedException(ex.Message, ex); }
         if (expected is not null && expected != name) throw new SignerRefusedException($"the console asked for a certificate for {expected}, and the token and the join give {name}");
         return Issued(await IssueAsync(join.CertificateRequest, name, [address.IdnHost], token.Ceiling, null, ct, spend: verifier));

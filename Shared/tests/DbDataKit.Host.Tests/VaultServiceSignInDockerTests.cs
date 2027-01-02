@@ -486,7 +486,7 @@ public sealed class VaultServiceSignInDockerTests(ServiceHostDockerTests.Engine 
             (await http.PostAsJsonAsync($"v1/sys/auth/{TrustZoneVault.CertificateMount}", new { type = "cert" }, Cancel)).EnsureSuccessStatusCode();
             (await http.PutAsJsonAsync($"v1/sys/policies/acl/{TrustZoneVault.ReconcilerRole}", new { policy = HostVaultSetUp.ReconcilerPolicy }, Cancel)).EnsureSuccessStatusCode();
             (await http.PostAsync($"v1/auth/{TrustZoneVault.CertificateMount}/certs/{TrustZoneVault.ReconcilerRole}",
-                JsonContent.Create(HostVaultSetUp.ReconcilerRoleSettings(suite.RootPem, Zone)), Cancel)).EnsureSuccessStatusCode();
+                JsonContent.Create(HostVaultSetUp.ReconcilerRoleSettings(suite.RootPem, suite.TrustDomain, Zone)), Cancel)).EnsureSuccessStatusCode();
         }
 
         // the host of the zone's first node finds it initialised, keeps no recovery key, and the signer has no record of a set-up: it refuses it
