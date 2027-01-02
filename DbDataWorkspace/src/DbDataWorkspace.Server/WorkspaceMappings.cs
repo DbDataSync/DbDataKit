@@ -7,7 +7,7 @@ namespace DbDataWorkspace.Server;
 /// <summary>
 /// The replication mappings a Build project's models refer to, resolved in the Sync projects of the workspace at <paramref name="workspaceRoot"/> (<see cref="WorkspaceReplications"/>), with each column of the table the
 /// mapping writes given the logical type a model declares (<see cref="ProjectCommands.LogicalTypes"/>). A column whose type has no logical type makes the reference an error that names the column and the reason.
-/// Design: DbDataWorkspace/README.md#a-build-model-that-reads-a-replication-mapping
+/// Design: DbDataBuild/docs/models.md#reading-the-table-a-replication-mapping-writes
 /// </summary>
 internal sealed class WorkspaceMappings(string workspaceRoot) : IReplicationMappings
 {

@@ -22,7 +22,7 @@ public sealed record WorkspaceMappingTarget(string Project, string Package, stri
 /// <summary>
 /// The replication mappings a Build model refers to (<c>replication: &lt;sync project&gt;/&lt;replication&gt;/&lt;mapping&gt;</c>), found in the same draft as the Build project: the workspace file at the root of the
 /// draft (<see cref="WorkspaceLayout"/>) names the Sync project and its folder, and Sync's own reader and describer give the table the mapping writes, from the mapping's column cache. Nothing reads a database or a secret.
-/// Design: DbDataWorkspace/README.md#a-build-model-that-reads-a-replication-mapping
+/// Design: DbDataBuild/docs/models.md#reading-the-table-a-replication-mapping-writes
 /// </summary>
 public static class WorkspaceReplications
 {

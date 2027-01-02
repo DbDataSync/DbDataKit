@@ -7,7 +7,7 @@ namespace DbDataKit.Build.Models;
 /// <summary>
 /// The replication mapping a model refers to (<c>replication: &lt;sync project&gt;/&lt;replication&gt;/&lt;mapping&gt;</c>), as the Sync project describes the table it writes: the table's schema and name, its columns
 /// in logical types, its key, and the slot of each target connection in the Sync project's package. The model reads that table and does not build it, like a mapped model, and its columns are written once, in the mapping.
-/// Design: DbDataBuild/DESIGN.md#65-mapped-models
+/// Design: DbDataBuild/docs/models.md#reading-the-table-a-replication-mapping-writes
 /// </summary>
 /// <param name="Reference">The reference as the model writes it.</param>
 /// <param name="Project">The Sync project of the workspace.</param>
@@ -101,7 +101,7 @@ public sealed class RecordedReplications(IReadOnlyList<ReplicationMapping> mappi
         var file = System.IO.Path.Combine(projectRoot, Path);
         if (!File.Exists(file)) return null;
         try { return Parse(File.ReadAllText(file)); }
-        catch (Exception ex) when (ex is JsonException or InvalidDataException or IOException)
+        catch (Exception ex) when (ex is JsonException or InvalidDataException or InvalidOperationException or FormatException or IOException)
         {
             // recovery: the record answers every lookup with the file's problem, so the model that refers to a mapping is the one reported
             return new RecordedReplications([], $"{Path} does not read ({ex.Message}); publish the project again from the Workspace.");

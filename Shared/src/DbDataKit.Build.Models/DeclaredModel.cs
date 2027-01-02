@@ -75,7 +75,7 @@ public static class DeclaredModelLoader
     public const string MappedKind = "mapped";
 
     /// <summary>Reads a mapped model from its own file alone (the layers above it, if any, are merged by <see cref="LoadMerged"/>).</summary>
-    public static DeclaredModel? Load(string text, string file, string? expectedName, List<Diagnostic> diags, IReadOnlySet<string>? connections = null)
+    public static DeclaredModel? Load(string text, string file, string? expectedName, List<Diagnostic> diags, IReadOnlySet<string>? connections = null, IReplicationMappings? replications = null)
     {
         var before = diags.Count;
         var root = StrictYamlReader.Read(text, file, diags);
@@ -87,7 +87,7 @@ public static class DeclaredModelLoader
         var known = connections ?? TargetNames.All.ToHashSet(StringComparer.Ordinal);
         if (root is not YamlMapping own) { new Reader(file, diags, known).Read(root, expectedName); return null; }
         var merged = YamlMerge.Merge([new YamlLayer(file, own)], ModelDefinitionLoader.LayeredKeys, diags);
-        return diags.Count > before ? null : LoadMerged(merged, file, expectedName, diags, known);
+        return diags.Count > before ? null : LoadMerged(merged, file, expectedName, diags, known, replications: replications);
     }
 
     /// <summary>Reads a mapped model that was merged from the project files above it and its own file (`kind` and `connections` may come from a folder).</summary>

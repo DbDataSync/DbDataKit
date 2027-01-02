@@ -96,10 +96,27 @@ public static class BuildPreflight
     }
 
     /// <summary>
+    /// The findings of every model of <paramref name="reads"/>: <paramref name="bindingOf"/> answers the connection the run's channel binds a slot of a package to (package, slot), or null, and is asked once for this
+    /// package's slot and once for each target slot of the Sync package.
+    /// </summary>
+    public static async Task<IReadOnlyList<PreflightFinding>> ReplicationFindingsAsync(IReadOnlyList<ReplicationRead> reads, string package, Func<string, string, CancellationToken, Task<string?>> bindingOf, CancellationToken ct)
+    {
+        var found = new List<PreflightFinding>();
+        foreach (var read in reads)
+        {
+            var own = await bindingOf(package, read.Slot, ct).ConfigureAwait(false);
+            var targets = new Dictionary<string, string?>(StringComparer.Ordinal);
+            foreach (var slot in read.TargetSlots) targets[slot] = await bindingOf(read.Package, slot, ct).ConfigureAwait(false);
+            found.AddRange(ReplicationFindings(read, package, own, targets));
+        }
+        return found;
+    }
+
+    /// <summary>
     /// What the bindings of one model that reads a mapping's table come to: the model reads the table the mapping writes only when the channel binds this package's slot <see cref="ReplicationRead.Slot"/> and one of the Sync
     /// package's target slots to the same connection. Otherwise it is a warning naming both slots, since the model would read a table the mapping does not write. <paramref name="ownBinding"/> is what this package's slot is
     /// bound to, <paramref name="targetBindings"/> what each target slot of the Sync package is bound to (null: not bound).
-    /// Design: DbDataBuild/DESIGN.md#65-mapped-models
+    /// Design: DbDataBuild/docs/models.md#reading-the-table-a-replication-mapping-writes
     /// </summary>
     public static IReadOnlyList<PreflightFinding> ReplicationFindings(ReplicationRead read, string package, string? ownBinding, IReadOnlyDictionary<string, string?> targetBindings)
     {

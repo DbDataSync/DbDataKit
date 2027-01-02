@@ -19,6 +19,16 @@ public sealed class ConnectionSlotProtocolTests
 
         public Task<IReadOnlyDictionary<string, string>> EnvironmentAsync(IReadOnlyDictionary<string, string> handles, IReadOnlyList<ConnectionSlot> slots, CancellationToken ct) => throw new NotSupportedException();
 
+        public List<TaskRef> BindingsAsked { get; } = [];
+
+        public Dictionary<(string Package, string Slot), string> Bound { get; } = [];
+
+        public string? BindingOf(TaskRef task, string slot)
+        {
+            BindingsAsked.Add(task);
+            return Bound.GetValueOrDefault((task.Package, slot));
+        }
+
         public Task<ConnectionGrant> ResolveAsync(string slot, string connection, string role, CancellationToken ct)
         {
             Asked.Add((slot, connection, role));
@@ -62,6 +72,27 @@ public sealed class ConnectionSlotProtocolTests
         var grant = GrantReader.Last!;
         Assert.Equal(("sales_db", EngineNames.SqlServer, "db.example", 1433, "sales", "svc_run", "pw-default"), (grant.Connection, grant.Engine, grant.Host, grant.Port, grant.Database, grant.User, grant.Password));
         Assert.DoesNotContain("pw-default", grant.ToString(), StringComparison.Ordinal);
+        h.Host.Unregister(token);
+    }
+
+    [Theory]
+    [MemberData(nameof(JobsEngines.Engines), MemberType = typeof(JobsEngines))]
+    public async Task A_job_learns_the_connection_its_channel_binds_a_slot_of_another_package_to_by_name_only(string engine)
+    {
+        using var h = new Harness(engine, remote: true);
+        var resolver = new FakeResolver();
+        resolver.Bound[("erp-sync", "warehouse")] = "dw-prod";
+        resolver.Bound[(Harness.Package, "warehouse")] = "dw-test";
+        var token = Grant(h, resolver, new Dictionary<string, string>(), task: "binding");
+        BindingReader.Last = null;
+
+        var result = await RemoteJobHost.RunAsync<BindingReader>(h.Host.Endpoint, token, CancellationToken.None, new RemoteRunOptions { HeartbeatInterval = TimeSpan.Zero });
+
+        Assert.Equal(TaskEndState.Succeeded, result.End.State);
+        Assert.Equal(("dw-prod", (string?)null, "dw-test"), BindingReader.Last);
+        // the run's own channel, whichever package it asks about: a run never reads another channel's bindings
+        Assert.All(resolver.BindingsAsked, t => Assert.Equal(Harness.Channel, t.Channel));
+        Assert.Empty(resolver.Asked);                                    // no login was resolved
         h.Host.Unregister(token);
     }
 

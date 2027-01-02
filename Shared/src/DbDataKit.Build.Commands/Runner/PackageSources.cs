@@ -37,7 +37,7 @@ internal static class PackageSources
     /// <summary>
     /// The text of <see cref="RecordedReplications.Path"/> for the package: each replication mapping a model of the project refers to, as the loader resolved it (in the Workspace, from the Sync project of the same draft),
     /// so a Runner loads the same models; null when no model refers to one.
-    /// Design: DbDataBuild/DESIGN.md#65-mapped-models
+    /// Design: DbDataBuild/docs/models.md#reading-the-table-a-replication-mapping-writes
     /// </summary>
     public static string? Replications(string root)
     {

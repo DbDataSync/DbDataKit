@@ -45,15 +45,8 @@ public sealed class PreflightJob : RunnerJob<PreflightInput, NoProgress, NoSlots
 
         if (reads.Count == 0) return;
         Status($"{Preflight.TaskName} {BuildPreflight.ReplicationsPart}");
-        var findings = new List<PreflightFinding>();
-        foreach (var read in reads)
-        {
-            var own = await Run.SlotBindingAsync(Run.Package, read.Slot, ct).ConfigureAwait(false);
-            var targets = new Dictionary<string, string?>(StringComparer.Ordinal);
-            foreach (var slot in read.TargetSlots) targets[slot] = await Run.SlotBindingAsync(read.Package, slot, ct).ConfigureAwait(false);
-            findings.AddRange(BuildPreflight.ReplicationFindings(read, Run.Package, own, targets));
-        }
-        var document = Preflight.Document(BuildPreflight.ReplicationsPart, findings);
-        await Step(BuildPreflight.Result, document).Repeatable().RunAsync(_ => Task.FromResult(document), ct).ConfigureAwait(false);
+        var bindings = await BuildPreflight.ReplicationFindingsAsync(reads, Run.Package, Run.SlotBindingAsync, ct).ConfigureAwait(false);
+        var compared = Preflight.Document(BuildPreflight.ReplicationsPart, bindings);
+        await Step(BuildPreflight.Result, compared).Repeatable().RunAsync(_ => Task.FromResult(compared), ct).ConfigureAwait(false);
     }
 }
