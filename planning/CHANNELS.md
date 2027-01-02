@@ -44,11 +44,10 @@ The Runs, Provisioning and Deploy tabs of a Workspace project run the newest dep
 
 ### A stable id for each channel
 
-The channel name is the key in six tables of every group's state database (`definition_serving`, `definition_binding`, `definition_instance_status`,
-`definition_activation_hold`, `definition_staged_hold`, `definition_event`), in an app instance's `channel` field, and in the console's and the servers'
-files (`bindings.yml`, a Runner group's `runner.yaml` and `bindings.yaml`). The channels list is a file (`channels.yaml`), so no foreign key reaches it, and a
-rename leaves everything under the old name. A stable id for each channel in `channels.yaml`, with the name as its label, the tables keyed by the id, and
-the console rewriting its own files in the rename's commit would make a rename change only the label and keep each version's events under the channel's id across renames. When a channel is taken off the list, the Channels page lists what is left under it, and an administrator moves or removes each item there (`docs/publishing.md`). Open: whether the files carry the id or the name, and when it is worth doing.
+Answered by the owner (RELEASES-P13): state tables carry a stable channel id and the files people edit carry the name; if renames cause more
+trouble, channel renames are disabled. The state part is built: the `definitions` module keys what a group serves by deployment, and a channel's
+id is in `definition_channel` with its name as a label (`docs/publishing.md`, "Deployments and the channel id"). What is left, a rename on the
+Channels page reaching every group and rewriting the console's own files in the same commit, is RELEASES-37.
 
 ## Shared areas touched
 
