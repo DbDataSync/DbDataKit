@@ -14,13 +14,13 @@ namespace DbDataKit.Sync.Engine.Runner;
 /// What the set's <c>preview</c> is started with: the replication, its mapping, how many rows (1 to <see cref="MappingPreview.MaxRows"/>, text as every input is), where the definition is, and the text of the mapping's file
 /// as the person's draft has it (<c>mapping_text</c>; empty reads the mapping the version has).
 /// </summary>
-public sealed record PreviewInput(string Replication = "", string Mapping = "", string Rows = "", string RepoDir = "repo", string MappingText = "");
+public sealed record PreviewInput(string Replication = "", string Mapping = "", string Rows = "", string RepoDir = "repo", string MappingText = "", string Source = "");
 
 /// <summary>
 /// What the set's <c>try-strategy</c> is started with: the replication, its mapping, the strategy (an unsaved one as JSON in <c>strategy</c>, or one the replication has in <c>name</c>), the column, where the definition
 /// is, and the text of the mapping's file as the person's draft has it (<c>mapping_text</c>; empty reads the mapping the version has).
 /// </summary>
-public sealed record TryStrategyInput(string Replication = "", string Mapping = "", string Strategy = "", string Name = "", string Column = "", string RepoDir = "repo", string MappingText = "");
+public sealed record TryStrategyInput(string Replication = "", string Mapping = "", string Strategy = "", string Name = "", string Column = "", string RepoDir = "repo", string MappingText = "", string Source = "");
 
 /// <summary>The names and inputs of the set's two tasks a person waits for on a screen.</summary>
 public static class PreviewTasks
@@ -39,7 +39,13 @@ public static class PreviewTasks
         new("rows", DbDataKit.State.ProgressType.Text, Default: MappingPreview.DefaultRows.ToString(CultureInfo.InvariantCulture), Description: $"How many rows to read, 1 to {MappingPreview.MaxRows}"),
         new("repo_dir", DbDataKit.State.ProgressType.Text, Default: repoDir, Description: "Where the definition is in the package"),
         new(MappingTextInput, DbDataKit.State.ProgressType.Text, Default: "", Description: MappingTextDescription),
+        new(SourceInput, DbDataKit.State.ProgressType.Text, Default: "", Description: SourceDescription),
     ];
+
+    /// <summary>The input that names one source of a mapping of several sources; empty is the mapping's first source.</summary>
+    public const string SourceInput = "source";
+
+    private const string SourceDescription = "For a mapping of several sources, the name of the source to read; empty reads the first";
 
     /// <summary>The input that carries the mapping's file as the draft has it, unsaved edits included; the run record keeps it as it keeps every input.</summary>
     public const string MappingTextInput = "mapping_text";
@@ -56,6 +62,7 @@ public static class PreviewTasks
         new("column", DbDataKit.State.ProgressType.Text, Default: "", Description: "The column of the source the strategy's bounds apply to"),
         new("repo_dir", DbDataKit.State.ProgressType.Text, Default: repoDir, Description: "Where the definition is in the package"),
         new(MappingTextInput, DbDataKit.State.ProgressType.Text, Default: "", Description: MappingTextDescription),
+        new(SourceInput, DbDataKit.State.ProgressType.Text, Default: "", Description: SourceDescription),
     ];
 
     /// <summary>
@@ -120,7 +127,7 @@ public sealed class PreviewJob : RunnerJob<PreviewInput, NoProgress, NoSlots>
         var connections = new RunLoginConnections(config, engine.Drivers, engine.Libraries, repoRoot, secrets);
         Status($"{PreviewTasks.Preview} {Input.Replication}/{Input.Mapping}");
         MappingPreviewAnswer answer;
-        try { answer = await new MappingPreview(config, connections).ReadAsync(Input.Replication, Input.Mapping, rows, ct, Input.MappingText).ConfigureAwait(false); }
+        try { answer = await new MappingPreview(config, connections).ReadAsync(Input.Replication, Input.Mapping, rows, ct, Input.MappingText, Input.Source).ConfigureAwait(false); }
         catch (PreviewException ex) { await PreviewTasks.FailAsync(ex, AnswerAsync, ct).ConfigureAwait(false); throw; }
         await AnswerAsync(answer, ct).ConfigureAwait(false);
     }
@@ -145,7 +152,7 @@ public sealed class TryStrategyJob : RunnerJob<TryStrategyInput, NoProgress, NoS
         try
         {
             answer = await new StrategyTrial(config, connections, new CustomSegmentExpansion(new SegmentingStrategyRunner(engine.Scripts)))
-                .TryAsync(Input.Replication, Input.Mapping, Input.Strategy, Input.Name, Input.Column, ct, Input.MappingText).ConfigureAwait(false);
+                .TryAsync(Input.Replication, Input.Mapping, Input.Strategy, Input.Name, Input.Column, ct, Input.MappingText, Input.Source).ConfigureAwait(false);
         }
         catch (PreviewException ex) { await PreviewTasks.FailAsync(ex, AnswerAsync, ct).ConfigureAwait(false); throw; }
         await AnswerAsync(answer, ct).ConfigureAwait(false);

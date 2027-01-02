@@ -197,6 +197,15 @@ export interface SourceTableSpec extends TableSpec {
   query: string | null
   /** Whether the query may be wrapped as a subquery (segmenting, relationships and column transforms need it); absent is yes. */
   allowSubquery?: boolean
+  /** The value the mapping's source column holds for this source's rows; absent is the connection's name. */
+  name?: string | null
+}
+
+/** The target column of a mapping with several sources: it holds each row's source name and leads the target's key. */
+export interface SourceColumnConfig {
+  name: string
+  /** The target's type for the column; absent is a text of 128 characters. */
+  type?: string | null
 }
 
 /** A mapping side with the replication's endpoint applied: what the pickers and the column lists read. */
@@ -243,6 +252,8 @@ export interface TableMappingConfig {
   schemaVersion?: number
   name: string
   sources: SourceTableSpec[]
+  /** The column that tells the sources' rows apart; required with more than one source. */
+  sourceColumn?: SourceColumnConfig | null
   targets: TableSpec[]
   columnMappings: ColumnMapping[]
   relationships: RelationshipConfig[]

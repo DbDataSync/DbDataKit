@@ -93,6 +93,7 @@ tasks:
       - { name: rows, default: "20", description: "How many rows to read, 1 to 100" }
       - { name: repo_dir, default: "repo", description: "Where the definition is in the package" }
       - { name: mapping_text, default: "", description: "The text of the mapping's file as the draft has it; empty reads the mapping of this version" }
+      - { name: source, default: "", description: "For a mapping of several sources, the name of the source to read; empty reads the first" }
     limits: { timeout: 5m, attempts: 1 }
   - name: try-strategy
     allow_overlap: true
@@ -106,6 +107,7 @@ tasks:
       - { name: column, default: "", description: "The column of the source the strategy's bounds apply to" }
       - { name: repo_dir, default: "repo", description: "Where the definition is in the package" }
       - { name: mapping_text, default: "", description: "The text of the mapping's file as the draft has it; empty reads the mapping of this version" }
+      - { name: source, default: "", description: "For a mapping of several sources, the name of the source to read; empty reads the first" }
     limits: { timeout: 5m, attempts: 1 }
   - name: discover
     allow_overlap: true

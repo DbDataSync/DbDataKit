@@ -243,24 +243,29 @@ public sealed class ReplicationPlanner(
         [.. due.Where(mappingName => ResolveHold(task, mappingName) == ReadHold.None)];
 
     /// <summary>Best-effort: anything that stops this from resolving (missing config, an unresolvable
-    /// dialect, more than one source) is not this filter's failure to report — the mapping goes through
+    /// dialect) is not this filter's failure to report — the mapping goes through
     /// unheld, exactly as it always would have before this filter existed, and whatever is actually
-    /// wrong with it surfaces from the pass itself.</summary>
+    /// wrong with it surfaces from the pass itself. A mapping of several sources keeps a hold per source
+    /// and is held only while every source is: a pass goes on for the sources that are not, and a held
+    /// source fails in it on its own.</summary>
     private ReadHold ResolveHold(ReplicationTaskConfig task, string mappingName)
     {
         try
         {
             var mapping = configRepository.LoadTableMapping(task.Name, mappingName);
-            if (mapping.Sources.Count != 1)
-                return ReadHold.None;
+            var holds = new List<ReadHold>();
+            foreach (var spec in mapping.Sources)
+            {
+                var source = EndpointResolution.ResolveSource(task, spec);
+                var connection = configRepository.LoadConnection(source.ConnectionName);
+                if (driverRegistry.Get(connection.DriverType) is not IDialectProvider dialectProvider)
+                    return ReadHold.None;
 
-            var source = EndpointResolution.ResolveSource(task, mapping.Sources[0]);
-            var connection = configRepository.LoadConnection(source.ConnectionName);
-            if (driverRegistry.Get(connection.DriverType) is not IDialectProvider dialectProvider)
-                return ReadHold.None;
+                var watermarkKey = WatermarkKey.Build(source, dialectProvider.Dialect);
+                holds.Add(state.GetReadState(task.Name, mappingName, watermarkKey)?.Hold ?? ReadHold.None);
+            }
 
-            var watermarkKey = WatermarkKey.Build(source, dialectProvider.Dialect);
-            return state.GetReadState(task.Name, mappingName, watermarkKey)?.Hold ?? ReadHold.None;
+            return holds.Count > 0 && holds.All(h => h != ReadHold.None) ? holds[0] : ReadHold.None;
         }
         catch (Exception ex)
         {
