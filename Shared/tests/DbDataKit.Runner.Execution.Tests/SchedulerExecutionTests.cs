@@ -26,7 +26,7 @@ public sealed class SchedulerExecutionTests : IDisposable
         var manifest = new PackageManifest(ExecutorHarness.Package, null, new PackageLaunch(LaunchKind.Assembly, Assembly: "DbDataKit.Runner.TestPackage.dll"), new BuiltAgainst(null, null, null), tasks);
         var (source, files) = await PackageFixture.SampleFiles();
         var versions = new InMemoryVersionSource().Add(ExecutorHarness.Package, "1.0.0", manifest, files);
-        new TaskProjections(h.Database).Replace(ExecutorHarness.Package, ExecutorHarness.Channel, ProjectionDocuments.RowsOf(manifest, "1.0.0"));
+        new TaskProjections(h.Database).Replace(ExecutorHarness.Package, TaskDeployments.KeyOfChannel(h.Database, ExecutorHarness.Channel), ProjectionDocuments.RowsOf(manifest, "1.0.0"));
         return new RunnerScheduler(h.Database, h.Executor, new ArtifactCache(Path.Combine(_root, "cache"), source), versions, new RunnerSchedulerOptions
         {
             Channels = [ExecutorHarness.Channel],
@@ -55,7 +55,7 @@ public sealed class SchedulerExecutionTests : IDisposable
         Assert.Equal(("sample", "1.0.0", "prod", 1), (run.Package, run.PackageVersion, run.Channel, run.Attempt));
         Assert.Contains(h.Log(Guid.Parse(run.Run.RunId)), l => l.Message == "hello from ok");
         Assert.Equal(RunOutcome.Succeeded, scheduler.Status().Tasks.Single().LastRun!.Run.Outcome);
-        Assert.Equal(0, new ModuleJobStateStore(h.Database, "runner").Get("sample/prod", "ok")!.LastExit);
+        Assert.Equal(0, new ModuleJobStateStore(h.Database, "runner").Get(TaskDeployments.SchedulerOwner("sample", TaskDeployments.KeyOfChannel(h.Database, "prod")), "ok")!.LastExit);
     }
 
     [Theory, MemberData(nameof(Engines))]
@@ -111,7 +111,7 @@ public sealed class SchedulerExecutionTests : IDisposable
         Assert.All(runs, r => Assert.Equal(RunOutcome.Failed, r.Run.Outcome));
         Assert.All(runs, r => Assert.Equal("1.0.0", r.PackageVersion));
         Assert.Equal(2, runs.Select(r => r.Id).Distinct().Count());
-        Assert.Empty(new ModuleWorkQueueStore(h.Database, "runner").ListInFlight("sample/prod"));
+        Assert.Empty(new ModuleWorkQueueStore(h.Database, "runner").ListInFlight(TaskDeployments.SchedulerOwner("sample", TaskDeployments.KeyOfChannel(h.Database, "prod"))));
     }
 
     [Theory, MemberData(nameof(Engines))]
@@ -128,7 +128,7 @@ public sealed class SchedulerExecutionTests : IDisposable
         await loop.WaitAsync(TimeSpan.FromSeconds(60));
 
         Assert.Equal(RunOutcome.Stopped, h.Runs.Get(runId)!.Run.Outcome);
-        var item = Assert.Single(new ModuleWorkQueueStore(h.Database, "runner").ListInFlight("sample/prod"));
+        var item = Assert.Single(new ModuleWorkQueueStore(h.Database, "runner").ListInFlight(TaskDeployments.SchedulerOwner("sample", TaskDeployments.KeyOfChannel(h.Database, "prod"))));
         Assert.Equal(WorkItemStatus.Pending, item.Item.Status);
     }
 

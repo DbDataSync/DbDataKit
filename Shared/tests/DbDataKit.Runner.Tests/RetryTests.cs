@@ -100,7 +100,7 @@ public sealed class RetryTests
         scheduler.RunNow(new TaskRef(Package, Channel, "flaky"));
 
         await Tick(scheduler);                                              // attempt 1 fails: the item waits 30 s
-        var waiting = Assert.Single(h.Queue.ListInFlight("pkg/prod"));
+        var waiting = Assert.Single(h.Queue.ListInFlight(h.Owner()));
         Assert.Equal((WorkItemStatus.Pending, started + TimeSpan.FromSeconds(30)), (waiting.Item.Status, waiting.AvailableAt));
         Assert.Equal(started + TimeSpan.FromSeconds(30), scheduler.Status().Tasks.Single().NextAttemptAt);
 
@@ -111,7 +111,7 @@ public sealed class RetryTests
         h.Clock.Advance(TimeSpan.FromSeconds(1));
         await Tick(scheduler);                                              // attempt 2 fails: the wait doubles
         Assert.Equal(2, runner.Requests.Count);
-        Assert.Equal(h.Clock.GetUtcNow() + TimeSpan.FromSeconds(60), Assert.Single(h.Queue.ListInFlight("pkg/prod")).AvailableAt);
+        Assert.Equal(h.Clock.GetUtcNow() + TimeSpan.FromSeconds(60), Assert.Single(h.Queue.ListInFlight(h.Owner())).AvailableAt);
 
         h.Clock.Advance(TimeSpan.FromSeconds(59));
         await Tick(scheduler);
@@ -127,7 +127,7 @@ public sealed class RetryTests
         var runs = h.Runs.Read(new RunQuery(Service, "pkg/prod/flaky")).OrderBy(r => r.Attempt).ToList();
         Assert.Equal([1, 2, 3], runs.Select(r => r.Attempt));
         Assert.Equal([RunOutcome.Failed, RunOutcome.Failed, RunOutcome.Succeeded], runs.Select(r => r.Run.Outcome));
-        Assert.Empty(h.Queue.ListInFlight("pkg/prod"));
+        Assert.Empty(h.Queue.ListInFlight(h.Owner()));
     }
 
     [Theory, MemberData(nameof(Engines))]
@@ -144,7 +144,7 @@ public sealed class RetryTests
         await Tick(scheduler);
 
         Assert.Single(runner.Requests);
-        Assert.Empty(h.Queue.ListInFlight("pkg/prod"));
+        Assert.Empty(h.Queue.ListInFlight(h.Owner()));
     }
 
     [Theory, MemberData(nameof(Engines))]
@@ -162,7 +162,7 @@ public sealed class RetryTests
 
         Assert.Single(runner.Requests);
         Assert.Equal(RunOutcome.Stopped, h.Runs.LastRun("pkg/prod/flaky")!.Run.Outcome);
-        Assert.Empty(h.Queue.ListInFlight("pkg/prod"));
+        Assert.Empty(h.Queue.ListInFlight(h.Owner()));
     }
 
     [Theory, MemberData(nameof(Engines))]

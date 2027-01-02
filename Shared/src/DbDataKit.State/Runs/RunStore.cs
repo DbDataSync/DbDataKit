@@ -84,6 +84,15 @@ public static class RunsModule
             -- The run that started this one (a runner's run that started a task of another package and waited for it), which the run history names; null for a run a schedule, a trigger or a person started.
             ALTER TABLE {table:run} {{addcolumn}} parent_run_id {{uuid}} NULL;
             """,
+            """
+            -- The deployment a runner's run ran in and its task: the key a Runner keeps a task's records under (a named deployment's name, or channel:<channel id> for a channel's
+            -- implicit deployment), so the runs of a task stay together when its channel is renamed and two deployments in one channel keep their own. channel stays the channel's
+            -- name when the run ran, as the run history shows it. Null for a run of a product that has no packages, and for every run written before this migration: those runs
+            -- stay in the service's list and belong to no deployment's history.
+            ALTER TABLE {table:run} {{addcolumn}} deployment {{key}} NULL;
+            ALTER TABLE {table:run} {{addcolumn}} task {{key}} NULL;
+            CREATE INDEX {index:run_by_deployment} ON {table:run}(package, deployment, task, started_at);
+            """,
         ],
         retention:
         [
@@ -97,13 +106,15 @@ public static class RunsModule
 /// <summary>A run as stored: which service ran it, and the run itself.</summary>
 /// <param name="Package">The package a runner ran, or null for a run that had none.</param>
 /// <param name="PackageVersion">The version of the package that ran.</param>
-/// <param name="Channel">The channel it ran on.</param>
+/// <param name="Channel">The name of the channel it ran on, when it ran.</param>
 /// <param name="Attempt">Which attempt of the work item this run was (1 is the first), or null when not recorded.</param>
 /// <param name="Isolation">How a runner ran it (<see cref="RunIsolation"/>), or null when not recorded.</param>
 /// <param name="IsolationNote">Who allowed an unsandboxed run and when, or why it ran unsandboxed.</param>
 /// <param name="ParentRunId">The run that started this one, or null for a run a schedule, a trigger or a person started.</param>
+/// <param name="Deployment">The key of the deployment it ran in (a named deployment's name, or <c>channel:&lt;channel id&gt;</c> for a channel's implicit deployment), or null for a run that had none.</param>
+/// <param name="Task">The task of the package it ran, or null for a run that had none.</param>
 public sealed record StoredRun(Guid Id, string Service, RunRecord Run, string? Package = null, string? PackageVersion = null, string? Channel = null, int? Attempt = null, string? Isolation = null, string? IsolationNote = null,
-    Guid? ParentRunId = null);
+    Guid? ParentRunId = null, string? Deployment = null, string? Task = null);
 
 /// <summary>The values of <c>runs.run.isolation</c>: how a runner ran a run of a package. The console and the audit show them as labels.</summary>
 public static class RunIsolation
@@ -135,7 +146,11 @@ public sealed record RunLogEntry(Guid RunId, DateTimeOffset At, string Level, st
 
 /// <summary>Which runs to read, newest first; every field narrows.</summary>
 /// <param name="StartedBefore">Page by passing the <c>Started</c> of the last run seen.</param>
-public sealed record RunQuery(string? Service = null, string? JobId = null, RunOutcome? Outcome = null, DateTimeOffset? StartedSince = null, DateTimeOffset? StartedBefore = null, int Limit = 100, string? Package = null, string? Channel = null);
+/// <param name="Channel">The channel the runs ran in, by its name when each ran: a channel's implicit deployment and the named deployments in it.</param>
+/// <param name="Deployment">The key of the deployment the runs ran in (<see cref="StoredRun.Deployment"/>).</param>
+/// <param name="Task">The task of the package the runs ran (<see cref="StoredRun.Task"/>).</param>
+public sealed record RunQuery(string? Service = null, string? JobId = null, RunOutcome? Outcome = null, DateTimeOffset? StartedSince = null, DateTimeOffset? StartedBefore = null, int Limit = 100, string? Package = null,
+    string? Channel = null, string? Deployment = null, string? Task = null);
 
 /// <summary>
 /// Writes and reads runs and their logs for one service (<paramref name="service"/> is recorded on every run it starts). A service that records a run in the same transaction as another
@@ -144,23 +159,27 @@ public sealed record RunQuery(string? Service = null, string? JobId = null, RunO
 public sealed class RunStore(StateDatabase database, string service)
 {
     private const string Module = RunsModule.Name;
-    private const string RunColumns = "id, service, job_id, started_at, finished_at, outcome, rows_moved, failed_item, failure_kind, failure_message, package, package_version, channel, attempt, isolation, isolation_note, failure_id, parent_run_id";
+    private const string RunColumns = "id, service, job_id, started_at, finished_at, outcome, rows_moved, failed_item, failure_kind, failure_message, package, package_version, channel, attempt, isolation, isolation_note, failure_id, parent_run_id, deployment, task";
 
     /// <summary>The most failure details one run keeps; a run that fails more often than this (a unit per row of a large file) keeps its first ones, and the later failures carry no id.</summary>
     public const int MaxFailuresPerRun = 50;
 
-    /// <summary>Records that a run began. <paramref name="runId"/> is the queue's run id when the run came from the work queue, so the two records match; a new id otherwise.</summary>
+    /// <summary>
+    /// Records that a run began. <paramref name="runId"/> is the queue's run id when the run came from the work queue, so the two records match; a new id otherwise. A runner's run
+    /// names its <paramref name="deployment"/> (the key its task's records are kept under) and its <paramref name="task"/>, which a task's run history reads, and the
+    /// <paramref name="channel"/>'s name as it was when the run began.
+    /// </summary>
     public Guid Start(string jobId, Guid? runId = null, DateTimeOffset? at = null, DbConnection? connection = null, DbTransaction? transaction = null,
-        string? package = null, string? packageVersion = null, string? channel = null, int? attempt = null, Guid? parentRunId = null)
+        string? package = null, string? packageVersion = null, string? channel = null, int? attempt = null, Guid? parentRunId = null, string? deployment = null, string? task = null)
     {
         var id = runId ?? database.NewId();
         Write(connection, c =>
         {
-            using var cmd = database.Command(Module, c, transaction, "INSERT INTO {table:run} (id, service, job_id, started_at, outcome, package, package_version, channel, attempt, parent_run_id) VALUES ($id, $service, $job, $at, $outcome, $package, $package_version, $channel, $attempt, $parent);");
+            using var cmd = database.Command(Module, c, transaction, "INSERT INTO {table:run} (id, service, job_id, started_at, outcome, package, package_version, channel, attempt, parent_run_id, deployment, task) VALUES ($id, $service, $job, $at, $outcome, $package, $package_version, $channel, $attempt, $parent, $deployment, $task);");
             cmd.Bind(database, "id", id).Bind(database, "service", service).Bind(database, "job", jobId).Bind(database, "at", at ?? database.Time.GetUtcNow()).Bind(database, "outcome", RunOutcome.Running.ToString())
                 .Bind(database, "package", package, System.Data.DbType.String).Bind(database, "package_version", packageVersion, System.Data.DbType.String)
                 .Bind(database, "channel", channel, System.Data.DbType.String).Bind(database, "attempt", attempt, System.Data.DbType.Int32)
-                .Bind(database, "parent", parentRunId);
+                .Bind(database, "parent", parentRunId).Bind(database, "deployment", deployment, System.Data.DbType.String).Bind(database, "task", task, System.Data.DbType.String);
             cmd.ExecuteNonQuery();
         });
         return id;
@@ -258,9 +277,12 @@ public sealed class RunStore(StateDatabase database, string service)
     /// The runs of a job of this service that ended at or after <paramref name="since"/>, oldest end first (up to <paramref name="limit"/>): what a trigger that follows the job reads. Ties on the end time are ordered by id
     /// (the text of the id, so the order is the same on every engine).
     /// </summary>
-    public IReadOnlyList<StoredRun> FinishedSince(string jobId, DateTimeOffset since, int limit = 200)
+    public IReadOnlyList<StoredRun> FinishedSince(string jobId, DateTimeOffset since, int limit = 200) => FinishedSince(new RunQuery(service, jobId), since, limit);
+
+    /// <summary>The runs the query names (a runner's task by its package, deployment and task) that ended at or after <paramref name="since"/>, in the same order.</summary>
+    public IReadOnlyList<StoredRun> FinishedSince(RunQuery query, DateTimeOffset since, int limit = 200)
     {
-        var runs = Read(new RunQuery(service, jobId, Limit: 1000), "finished_at IS NOT NULL AND finished_at >= $finished_since", c => c.Bind(database, "finished_since", since));
+        var runs = Read(query with { Limit = 1000 }, "finished_at IS NOT NULL AND finished_at >= $finished_since", c => c.Bind(database, "finished_since", since));
         return [.. runs.OrderBy(r => r.Run.Finished).ThenBy(r => r.Id.ToString("N"), StringComparer.Ordinal).Take(Math.Clamp(limit, 1, 1000))];
     }
 
@@ -349,6 +371,8 @@ public sealed class RunStore(StateDatabase database, string service)
             if (query.StartedBefore is not null) where.Append(" AND started_at < $before");
             if (query.Package is not null) where.Append(" AND package = $package");
             if (query.Channel is not null) where.Append(" AND channel = $channel");
+            if (query.Deployment is not null) where.Append(" AND deployment = $deployment");
+            if (query.Task is not null) where.Append(" AND task = $task");
 
             using var connection = database.OpenConnection();
             using var cmd = database.Command(Module, connection, $"SELECT {RunColumns} FROM {{table:run}} WHERE {where} ORDER BY started_at DESC, id DESC {database.Limit("limit")};");
@@ -360,6 +384,8 @@ public sealed class RunStore(StateDatabase database, string service)
             if (query.StartedBefore is { } before) cmd.Bind(database, "before", before);
             if (query.Package is { } package) cmd.Bind(database, "package", package);
             if (query.Channel is { } channel) cmd.Bind(database, "channel", channel);
+            if (query.Deployment is { } deployment) cmd.Bind(database, "deployment", deployment);
+            if (query.Task is { } task) cmd.Bind(database, "task", task);
             cmd.Bind(database, "limit", (long)Math.Clamp(query.Limit, 1, 1000));
 
             using var reader = cmd.ExecuteReader();
@@ -371,7 +397,7 @@ public sealed class RunStore(StateDatabase database, string service)
                 var failure = Text(8) is { } kind ? new RunFailure(kind, Text(9) ?? "", Text(16)) : null;
                 runs.Add(new StoredRun(id, reader.GetString(1), new RunRecord(reader.GetString(2), id.ToString("D"), reader.Time(3), reader.NullableTime(4),
                     Enum.Parse<RunOutcome>(reader.GetString(5)), reader.NullableInt64(6), Text(7), failure), Text(10), Text(11), Text(12), reader.NullableInt32(13), Text(14), Text(15),
-                    reader.IsDBNull(17) ? null : reader.Uuid(17)));
+                    reader.IsDBNull(17) ? null : reader.Uuid(17), Text(18), Text(19)));
             }
 
             return (IReadOnlyList<StoredRun>)runs;

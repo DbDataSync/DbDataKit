@@ -7,10 +7,11 @@ namespace DbDataKit.State;
 /// <item><c>instance</c>: one process of a runner, with the heartbeat that is its lease. A runner that stops heartbeating is gone to the others after the lease timeout.</item>
 /// <item><c>instance_label</c>: the labels of each instance, packages are routed by them: <c>admin</c>, the labels the group's <c>runner.yaml</c> gives the instance's machine, copied by the runner at its start and each heartbeat; <c>reported</c>, what the runner says about itself.</item>
 /// <item><c>capability</c>: what a runner reports about its environment (<c>network: outside</c>, <c>memory_limit: enforced|watched</c>); it reports, the suite does not enforce (plan 28 section 5).</item>
-/// <item><c>task_projection</c>: one row per package, channel and task, rebuilt from the active manifest at activation; the scheduler loop reads only this.</item>
+/// <item><c>task_projection</c>: one row per package, deployment and task, rebuilt from the active manifest at activation; the scheduler loop reads only this.</item>
 /// <item><c>trigger_state</c>: when a trigger last fired and its cursor.</item>
 /// <item><c>connection_copy</c>: the definition of a console connection a slot is bound to (plan 27a IX23), with the version the console and the runner both compute; secrets stay references.</item>
 /// <item><c>task_lineage</c>: what a task reported it read and wrote (plan 27a IX12), one row per task, direction and name, for the runner's lineage route.</item>
+/// <item>A task's place in every table is its deployment: a named deployment's name, or <c>channel:&lt;channel id&gt;</c> for a channel's implicit deployment (<see cref="DefinitionDeployments"/>).</item>
 /// </list>
 /// Documents a task or a trigger carries (schedule, triggers, limits) are kept as the text they were written as (<c>{{text}}</c>, not <c>{{json}}</c>): PostgreSQL's jsonb would reformat them.
 /// History: an instance that has not heartbeat for the retention age is removed with its labels and capabilities, and a <c>task_lineage</c> row no run has reported again for the age the run history is kept
@@ -168,9 +169,60 @@ public static class RunnerModule
             DROP TABLE {table:task_owner};
             DROP TABLE {table:task_decision};
             """,
+            // what the runner keeps about a task is kept by deployment (a named deployment's name, or channel:<channel id> for a channel's implicit deployment), so a rename of the
+            // channel keeps it and two deployments in one channel keep their own; the tables keyed by the channel's name are dropped, not converted (the module's notice says what is lost)
+            """
+            DROP TABLE {table:task_projection};
+            DROP TABLE {table:trigger_state};
+            DROP TABLE {table:task_lineage};
+            """,
+            """
+            -- What the scheduler loop reads for a task of a deployment: the active manifest's schedule, triggers and limits as the text they were written as, the labels it requires (a JSON array
+            -- as text) and the hash of its progress declaration. Rebuilt wholesale for a package and deployment at activation.
+            CREATE TABLE {table:task_projection} (
+                package          {{key}} NOT NULL,
+                deployment       {{key}} NOT NULL,
+                task             {{key}} NOT NULL,
+                version          {{key}} NOT NULL,
+                schedule         {{text}} NULL,
+                triggers         {{text}} NULL,
+                limits           {{text}} NULL,
+                required_labels  {{text}} NULL,
+                progress_hash    {{key}} NULL,
+                rebuilt_at       {{time}} NOT NULL,
+                PRIMARY KEY (package, deployment, task)
+            );
+
+            -- When a trigger of a task of a deployment last fired and where it got to (a position in what it watches), as opaque text.
+            CREATE TABLE {table:trigger_state} (
+                package        {{key}} NOT NULL,
+                deployment     {{key}} NOT NULL,
+                task           {{key}} NOT NULL,
+                trigger_id     {{key}} NOT NULL,
+                last_fired_at  {{time}} NULL,
+                cursor_text    {{text}} NULL,
+                PRIMARY KEY (package, deployment, task, trigger_id)
+            );
+
+            -- What a task of a deployment reported it read and wrote: one row per package, deployment, task, direction (reads or writes) and name, with the run that said it last and how
+            -- often. name is a lineage identity for a dataset or external://<kind>/<name> for an outside system; name_hash (SHA-256, lower-case hex) is what the key uses.
+            CREATE TABLE {table:task_lineage} (
+                package       {{key}} NOT NULL,
+                deployment    {{key}} NOT NULL,
+                task          {{key}} NOT NULL,
+                direction     {{key}} NOT NULL,
+                name_hash     {{key}} NOT NULL,
+                name          {{text}} NOT NULL,
+                last_run      {{uuid}} NULL,
+                last_seen_at  {{time}} NOT NULL,
+                seen          {{int}} NOT NULL,
+                PRIMARY KEY (package, deployment, task, direction, name_hash)
+            );
+            """,
         ],
-        // the last migration drops task_owner and task_decision, which the code of the version before reads, so an instance of the previous version does not work with it
+        // the last two migrations drop the tables keyed by channel and make them again keyed by deployment, which the code of the version before cannot read
         compatibleWithPrevious: 0,
+        breaks: [new StateModuleBreak(9, OldLayoutNotice)],
         retention:
         [
             // an instance that went quiet is history; its labels and capabilities go with it
@@ -178,4 +230,13 @@ public static class RunnerModule
             // what a task said it touched lasts as long as the run that last said it: same age, measured from when it was last reported
             new RetentionRule("task_lineage", "last_seen_at", AgesWith: $"{RunsModule.Name}.run"),
         ]);
+
+    /// <summary>
+    /// What a service says when it finds the module at the layout of an earlier release, keyed by channel name: the migration to version 9 drops each task's projection, its triggers'
+    /// cursors and its lineage, and converts none of them.
+    /// </summary>
+    public const string OldLayoutNotice =
+        "Each task's schedule projection, trigger cursors and reported lineage were kept by channel name; this release keeps them by deployment, and does not convert them. " +
+        "No task is scheduled until its package's version is activated again (publish or switch it again in each channel), an after-run, file or store-change trigger starts " +
+        "from what happens after that, and a task's lineage shows what it reports from its next run. Paused tasks run again: pause them again on the Runner's task page.";
 }

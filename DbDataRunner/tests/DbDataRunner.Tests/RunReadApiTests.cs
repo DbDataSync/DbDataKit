@@ -1,4 +1,5 @@
 using System.Net;
+using DbDataKit.Runner;
 using DbDataKit.Runner.Client;
 using DbDataKit.State;
 using DbDataKit.Web.Trust;
@@ -115,7 +116,7 @@ public sealed class RunReadApiTests
         var (_, started) = await h.PostAsync("/api/v1/tasks/sample/dev/ok/run");
         var runId = Guid.Parse(Text(started, "run_id"));
         await h.WaitAsync(async () => (await h.RunsAsync("?package=sample&channel=dev&task=ok")).FirstOrDefault(r => Text(r, "id") == runId.ToString() && r!["finished"] is not null), "the run to end");
-        var steps = new StepStore(h.State, new ProgressKey("sample", "dev", "ok"));
+        var steps = new StepStore(h.State, TaskDeployments.ProgressKeyOf(h.State, new TaskRef("sample", "dev", "ok")));
         steps.Begin("chain-1", "pass-record", "aaaa", 1);
         steps.CompleteValue("chain-1", "pass-record", "aaaa", 1, "{\"mapping\":\"orders\",\"status\":\"Failed\"}");
         var directory = Directory.CreateTempSubdirectory("dbdr-runs-client-").FullName;
@@ -151,7 +152,7 @@ public sealed class RunReadApiTests
         await using var h = new RunnerHarness();
         h.Install(SamplePackage.Task("ok"));
         await h.StartAsync();
-        var steps = new StepStore(h.State, new ProgressKey("sample", "dev", "ok"));
+        var steps = new StepStore(h.State, TaskDeployments.ProgressKeyOf(h.State, new TaskRef("sample", "dev", "ok")));
         foreach (var (chain, key) in new[] { ("chain-1", "k1"), ("chain-1", "k2"), ("chain-2", "k3") })
         {
             steps.Begin(chain, "pass-record", key, 1);
@@ -186,7 +187,7 @@ public sealed class RunReadApiTests
         await using var h = new RunnerHarness();
         h.Install(SamplePackage.Task("ok"));
         await h.StartAsync();
-        var steps = new StepStore(h.State, new ProgressKey("sample", "dev", "ok"));
+        var steps = new StepStore(h.State, TaskDeployments.ProgressKeyOf(h.State, new TaskRef("sample", "dev", "ok")));
         var begin = (StepBegin.Run)steps.Begin("chain-1", "verification-file", "orders/check/1", 1);
         var content = Enumerable.Range(0, 3000).Select(i => (byte)(i % 251)).ToArray();
         Guid payload;

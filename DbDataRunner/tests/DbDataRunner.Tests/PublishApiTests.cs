@@ -107,7 +107,7 @@ public sealed class PublishApiTests
         [.. h.Audit.Read(new AuditQuery(Verb: verb, Limit: 200)).Where(r => outcome is null || r.Entry.Outcome == outcome)];
 
     private static string TaskVersions(RunnerHarness h, string package, string channel = "dev") =>
-        string.Join(",", new TaskProjections(h.State).ListByChannel(channel, package).Select(t => t.Version).Distinct());
+        string.Join(",", new TaskProjections(h.State).ListByDeployment(TaskDeployments.FindKeyOfChannel(h.State, channel), package).Select(t => t.Version).Distinct());
 
     [Fact]
     public async Task A_publisher_uploads_only_a_changed_file_stages_and_the_staged_version_runs_only_after_activation()
@@ -351,7 +351,7 @@ public sealed class PublishApiTests
 
         var projection = new TaskProjections(h.State);
         Assert.Equal("2", TaskVersions(h, "orders"));
-        Assert.Equal(["extra2", "ok"], projection.ListByChannel("dev", "orders").Select(t => t.Task));
+        Assert.Equal(["extra2", "ok"], projection.ListByDeployment(TaskDeployments.FindKeyOfChannel(h.State, "dev"), "orders").Select(t => t.Task));
 
         // a stale expected version is refused; the right one rolls back
         var (stale, _) = await h.PostAsync("/api/v1/definitions/integration/orders/rollback", ServerRole.Admin, new { channel = "dev", expected_version = 1 });
@@ -361,14 +361,14 @@ public sealed class PublishApiTests
         Assert.Equal(HttpStatusCode.OK, rolled);
         Assert.Equal(1, (int)body2!["active"]!);
         Assert.Equal("1", TaskVersions(h, "orders"));
-        Assert.Equal(["extra1", "ok"], projection.ListByChannel("dev", "orders").Select(t => t.Task));
+        Assert.Equal(["extra1", "ok"], projection.ListByDeployment(TaskDeployments.FindKeyOfChannel(h.State, "dev"), "orders").Select(t => t.Task));
 
         // switch forward again, then retire: the schedule is gone and the versions stay
         Assert.Equal(HttpStatusCode.OK, (await h.PostAsync("/api/v1/definitions/integration/orders/switch", ServerRole.Admin, new { channel = "dev", version = 2 })).Status);
         Assert.Equal("2", TaskVersions(h, "orders"));
         var (retired, _) = await h.PostAsync("/api/v1/definitions/integration/orders/retire", ServerRole.Admin, new { channel = "dev", expected_version = 2 });
         Assert.Equal(HttpStatusCode.OK, retired);
-        Assert.Empty(projection.ListByChannel("dev", "orders"));
+        Assert.Empty(projection.ListByDeployment(TaskDeployments.FindKeyOfChannel(h.State, "dev"), "orders"));
         var (_, detail) = await h.GetAsync("/api/v1/definitions/integration/orders");
         Assert.Equal(2, detail!["versions"]!.AsArray().Count);
         Assert.Contains(detail["events"]!.AsArray(), e => Text(e, "action") == "retire");

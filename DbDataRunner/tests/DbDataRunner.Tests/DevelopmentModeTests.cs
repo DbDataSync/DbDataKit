@@ -39,7 +39,7 @@ public sealed class DevelopmentModeTests : IDisposable
         var (status, _) = await h.CallAsync(HttpMethod.Post, Set, ServerRole.Viewer, Body, token: false);
 
         Assert.Equal(HttpStatusCode.OK, status);
-        Assert.Equal(DevelopmentAdministrator.Name, new ProgressStore(h.State, new ProgressKey("sample", "dev", "ok")).GetCheckpoint("watermark", "k1")!.UpdatedBy);
+        Assert.Equal(DevelopmentAdministrator.Name, new ProgressStore(h.State, TaskDeployments.ProgressKeyOf(h.State, new TaskRef("sample", "dev", "ok"))).GetCheckpoint("watermark", "k1")!.UpdatedBy);
         Assert.Contains(h.Log, l => l.Contains("Development mode", StringComparison.Ordinal));
     }
 
@@ -51,7 +51,7 @@ public sealed class DevelopmentModeTests : IDisposable
         await h.StartAsync();
 
         Assert.Equal(HttpStatusCode.Unauthorized, (await h.CallAsync(HttpMethod.Post, Set, ServerRole.Viewer, Body, token: false)).Status);
-        Assert.Null(new ProgressStore(h.State, new ProgressKey("sample", "dev", "ok")).GetCheckpoint("watermark", "k1"));
+        Assert.Null(new ProgressStore(h.State, TaskDeployments.ProgressKeyOf(h.State, new TaskRef("sample", "dev", "ok"))).GetCheckpoint("watermark", "k1"));
     }
 
     [Fact]

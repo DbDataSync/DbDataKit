@@ -66,7 +66,7 @@ internal sealed class RunnerRig : IDisposable
     /// <summary>The runner's queue of the engine's own items (plan 28c E11), and the owner a drain's items are under: the package, the channel and the task.</summary>
     public DbDataKit.Scheduling.ModuleWorkQueueStore Work => new(Database, "runner.work");
 
-    public const string WorkOwner = $"{Package}/{Channel}/drain";
+    public string WorkOwner => DbDataKit.Runner.TaskDeployments.WorkOwner(Database, new DbDataKit.Runner.TaskRef(Package, Channel, "drain"));
 
     /// <summary>
     /// The engines this machine has: SQLite always, the servers when their variable is set. xunit v2 cannot skip a test while it runs, so an
@@ -169,7 +169,7 @@ internal sealed class RunnerRig : IDisposable
     /// <summary>The checkpoint of a mapping (the item of the mapping and its source's watermark key) as the runner's progress store has it now.</summary>
     public (string Position, DateTimeOffset? Time, long Version)? Watermark(string mapping, string key)
     {
-        var checkpoint = new DbDataKit.State.ProgressStore(Database, new DbDataKit.State.ProgressKey(Package, Channel, "drain")).GetCheckpoint("watermark", DbDataKit.Sync.State.WatermarkCheckpoint.ItemKey(mapping, key));
+        var checkpoint = new DbDataKit.State.ProgressStore(Database, DbDataKit.Runner.TaskDeployments.ProgressKeyOf(Database, new DbDataKit.Runner.TaskRef(Package, Channel, "drain"))).GetCheckpoint("watermark", DbDataKit.Sync.State.WatermarkCheckpoint.ItemKey(mapping, key));
         if (checkpoint is null || !checkpoint.Parts.TryGetValue("position", out var position)) return null;
         DateTimeOffset? time = checkpoint.Parts.TryGetValue("position_time", out var at) ? at.AsTime : null;
         return (position.AsText, time, checkpoint.Version);
@@ -178,7 +178,7 @@ internal sealed class RunnerRig : IDisposable
     /// <summary>Stores a position for a mapping, as a publisher or an administrator would before the first drain (the engine cannot start a replication that has none: its initial load is not on the runner yet).</summary>
     public void SeedWatermark(string mapping, string key, string position)
     {
-        var store = new DbDataKit.State.ProgressStore(Database, new DbDataKit.State.ProgressKey(Package, Channel, "drain"));
+        var store = new DbDataKit.State.ProgressStore(Database, DbDataKit.Runner.TaskDeployments.ProgressKeyOf(Database, new DbDataKit.Runner.TaskRef(Package, Channel, "drain")));
         var parts = new Dictionary<string, DbDataKit.State.ProgressValue> { ["position"] = DbDataKit.State.ProgressValue.OfText(position) };
         if (!store.Advance("watermark", parts, expectedVersion: 0, itemKey: DbDataKit.Sync.State.WatermarkCheckpoint.ItemKey(mapping, key), actor: "test"))
             throw new InvalidOperationException($"The checkpoint for '{mapping}' on '{key}' was already there.");
@@ -187,7 +187,7 @@ internal sealed class RunnerRig : IDisposable
     /// <summary>The checkpoints of the drain's progress in <paramref name="channel"/>: every item and its version, to show that a run of another task left them as they were.</summary>
     public IReadOnlyList<(string Item, string Position, long Version)> DrainCheckpoints(string channel = Channel)
     {
-        var store = new DbDataKit.State.ProgressStore(Database, new DbDataKit.State.ProgressKey(Package, channel, "drain"));
+        var store = new DbDataKit.State.ProgressStore(Database, DbDataKit.Runner.TaskDeployments.ProgressKeyOf(Database, new DbDataKit.Runner.TaskRef(Package, channel, "drain")));
         return [.. store.CheckpointNames().SelectMany(name => store.ItemKeys(name).Select(item => store.GetCheckpoint(name, item)!))
             .Select(c => ($"{c.Name}/{c.ItemKey}", string.Join(";", c.Parts.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => $"{p.Key}={Convert.ToString(p.Value.Value, System.Globalization.CultureInfo.InvariantCulture)}")), c.Version))];
     }

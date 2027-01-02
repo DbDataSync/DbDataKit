@@ -53,6 +53,12 @@ class StateTablesTests(unittest.TestCase):
         self.assertEqual(1, len(problems))
         self.assertIn("holds configuration", problems[0])
 
+    def test_a_table_made_again_after_its_drop_needs_its_line(self):
+        again = MODULE.replace('""" ]', '""", """\nDROP TABLE {table:choice};\n""", """\nCREATE TABLE {table:choice} (id {{key}});\n""" ]')
+        problems = check.check(tree({"src/Demo.cs": again}, "src/Demo.cs run history a run\n"))
+        self.assertEqual(1, len(problems))
+        self.assertIn("src/Demo.cs creates the state table 'choice'", problems[0])
+
     def test_a_line_for_a_table_that_is_gone_or_with_an_unknown_kind_fails(self):
         problems = check.check(tree({"src/Demo.cs": MODULE}, "src/Demo.cs run history a run\nsrc/Demo.cs choice setting a choice\nsrc/Demo.cs old history gone\n"))
         self.assertTrue(any("'setting' is not a kind" in p for p in problems))

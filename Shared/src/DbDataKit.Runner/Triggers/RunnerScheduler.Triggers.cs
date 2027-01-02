@@ -12,7 +12,7 @@ public sealed partial class RunnerScheduler : ITriggerHost
     /// <summary>The triggers of this loop's tasks: after-run, webhook, file arrival. A tick runs them; a webhook receiver calls them on arrival.</summary>
     public TriggerEngine Triggers => _triggers;
 
-    IReadOnlyList<TaskProjection> ITriggerHost.ServedRows() => [.. Rows().Where(r => ParseOrProblem(r, out _))];
+    IReadOnlyList<ServedTask> ITriggerHost.ServedRows() => [.. Rows().Select(Parse).OfType<Served>().Select(s => new ServedTask(s.Row, s.Ref))];
 
     bool ITriggerHost.IsPaused(TaskRef task) => _pauses.IsPaused(OwnerOf(task), task.Task);
 

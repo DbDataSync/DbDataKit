@@ -440,7 +440,7 @@ public sealed class ReplicationPairsTests : IAsyncLifetime
             var result = await _rig.Executor.RunAsync(request);
             Assert.True(result.End.State == TaskEndState.Succeeded && result.ExitCode == 0, _rig.LogText(result.RunId));
 
-            var steps = new DbDataKit.State.StepStore(_rig.Database, new DbDataKit.State.ProgressKey(RunnerRig.Package, RunnerRig.Channel, "drain")).List(chain);
+            var steps = new DbDataKit.State.StepStore(_rig.Database, DbDataKit.Runner.TaskDeployments.ProgressKeyOf(_rig.Database, new DbDataKit.Runner.TaskRef(RunnerRig.Package, RunnerRig.Channel, "drain"))).List(chain);
             var recorded = System.Text.Json.JsonSerializer.Deserialize<VerificationResultRecord>(Assert.Single(steps, s => s.Name == "verification-result").ResultJson!, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))!;
             var fileStep = Assert.Single(steps, s => s.Name == "verification-file");
             (recordedPath, groups, differing) = (recorded.ResultPath, recorded.GroupsCompared, recorded.DifferingGroups);

@@ -42,6 +42,9 @@ internal sealed class TriggerHarness : IDisposable
 
     public RunStore Runs => new(Database, ServiceName);
 
+    /// <summary>The owner the scheduler keeps a package's items, schedule state and pauses under in the channel's implicit deployment.</summary>
+    public string Owner(string package = "pkg", string channel = Channel) => TaskDeployments.SchedulerOwner(package, TaskDeployments.KeyOfChannel(Database, channel));
+
     public const string ServiceName = "runner";
 
     public StateDatabase OpenDatabase() => _location.Open([SchedulingModule.Module, RunnerModule.Module, RunsModule.Module, ProgressModule.Module, PayloadStore.Module, DefinitionsModule.Module, QualityModule.Module], StateScope.Standalone, time: Clock);
@@ -52,7 +55,7 @@ internal sealed class TriggerHarness : IDisposable
     public void Activate(PackageManifest manifest, string version = "1", string channel = Channel)
     {
         Versions.Add(manifest.Name, version, manifest);
-        new TaskProjections(Database).Replace(manifest.Name, channel, ProjectionDocuments.RowsOf(manifest, version));
+        new TaskProjections(Database).Replace(manifest.Name, TaskDeployments.KeyOfChannel(Database, channel), ProjectionDocuments.RowsOf(manifest, version));
     }
 
     public RunnerScheduler NewScheduler(ITaskRunner runner, StateDatabase? database = null, TriggerOptions? triggers = null, string[]? channels = null) =>
@@ -276,7 +279,7 @@ public sealed class TriggerTests
         var runs = h.Runs.Read(new RunQuery("runner", "pkg/prod/b", Limit: 500));
         Assert.Equal((6, 6), (h.RunsOf("a"), runs.Count));
         Assert.Equal(6, runs.Select(r => r.Id).Distinct().Count());
-        Assert.Empty(h.Queue.ListInFlight("pkg/prod"));
+        Assert.Empty(h.Queue.ListInFlight(h.Owner()));
     }
 
     [Theory, MemberData(nameof(Engines))]
@@ -376,7 +379,7 @@ public sealed class TriggerTests
             {
                 Behaviour = (request, _) =>
                 {
-                    var progress = new ProgressStore(db, new ProgressKey("pkg", "prod", "hook"));
+                    var progress = new ProgressStore(db, DbDataKit.Runner.TaskDeployments.ProgressKeyOf(db, new DbDataKit.Runner.TaskRef("pkg", "prod", "hook")));
                     while (progress.TakeNext(request.RunId!.Value) is { } item)
                     {
                         taken.Add(item.Id);
@@ -412,9 +415,9 @@ public sealed class TriggerTests
         Assert.Equal(6, taken.Count);
         Assert.Equal(6, taken.Distinct().Count());                              // each webhook went to one run
         Assert.Equal(Enumerable.Range(0, 6).Select(i => $$"""{"order":{{i}}}""").Order(), bodies.Order());
-        Assert.Equal(0, new ProgressStore(h.Database, new ProgressKey("pkg", "prod", "hook")).InboxWaiting());
+        Assert.Equal(0, new ProgressStore(h.Database, DbDataKit.Runner.TaskDeployments.ProgressKeyOf(h.Database, new DbDataKit.Runner.TaskRef("pkg", "prod", "hook"))).InboxWaiting());
         Assert.True(firstRunner.Requests.Count + secondRunner.Requests.Count >= 1);
-        Assert.Empty(h.Queue.ListInFlight("pkg/prod"));
+        Assert.Empty(h.Queue.ListInFlight(h.Owner()));
     }
 
     [Theory, MemberData(nameof(Engines))]
@@ -433,7 +436,7 @@ public sealed class TriggerTests
         var delivery = Assert.Single(receipt.Deliveries);
         Assert.False(delivery.Queued);
         Assert.Empty(runner.Requests);
-        var progress = new ProgressStore(h.Database, new ProgressKey("pkg", "prod", "hook"));
+        var progress = new ProgressStore(h.Database, DbDataKit.Runner.TaskDeployments.ProgressKeyOf(h.Database, new DbDataKit.Runner.TaskRef("pkg", "prod", "hook")));
         var record = Assert.Single(progress.InboxRecords());
         Assert.Equal((false, ProgressStore.RefusedBySignature), (record.SignatureOk, record.TakenBy));
         Assert.NotNull(record.BodyPayload);                                      // the body is kept
@@ -467,7 +470,7 @@ public sealed class TriggerTests
         var receiver = new WebhookReceiver(h.Database, scheduler.Triggers);
 
         Assert.False((await receiver.ReceiveAsync("pkg", "prod", "other-source", true, "x"u8.ToArray())).Subscribed);
-        Assert.Empty(new ProgressStore(h.Database, new ProgressKey("pkg", "prod", "hook")).InboxRecords());
+        Assert.Empty(new ProgressStore(h.Database, DbDataKit.Runner.TaskDeployments.ProgressKeyOf(h.Database, new DbDataKit.Runner.TaskRef("pkg", "prod", "hook"))).InboxRecords());
 
         h.Clock.Advance(TimeSpan.FromSeconds(1));
         Assert.True((await receiver.ReceiveAsync("pkg", "prod", "shop", true, "1"u8.ToArray())).Deliveries[0].Queued);
@@ -498,7 +501,7 @@ public sealed class TriggerTests
         var runner = new FakeRunner(h.Database);
         var scheduler = h.NewScheduler(runner, triggers: new TriggerOptions { FileSources = new LocalFileSources(new Dictionary<string, string> { ["inbox"] = folder }), FileSettle = TimeSpan.Zero });
         var load = new TaskRef("pkg", "prod", "load");
-        var ledger = new ProgressStore(h.Database, new ProgressKey("pkg", "prod", "load"));
+        var ledger = new ProgressStore(h.Database, DbDataKit.Runner.TaskDeployments.ProgressKeyOf(h.Database, new DbDataKit.Runner.TaskRef("pkg", "prod", "load")));
         var csv = (string name) => Path.Combine(folder, "in", name);
 
         await h.Tick(scheduler);
@@ -647,7 +650,7 @@ public sealed class TriggerTests
         for (var i = 0; i < 3; i++) await h.Tick(scheduler);
 
         Assert.Empty(runner.Requests);
-        Assert.Empty(h.Queue.ListInFlight("pkg/prod"));
+        Assert.Empty(h.Queue.ListInFlight(h.Owner()));
         var problem = Assert.Single(scheduler.Status().Problems);
         Assert.Contains("waiting for a change source (not built)", problem.Message, StringComparison.Ordinal);
         var status = Assert.Single(scheduler.Triggers.Statuses());
@@ -754,10 +757,12 @@ public sealed class TriggerTests
         using var h = new TriggerHarness(engine);
         var projections = new TaskProjections(h.Database);
         // pkg2's b follows pkg1's a; publishing pkg1 with an a that follows pkg2's b closes the loop
-        projections.Replace("pkg2", "prod", ProjectionDocuments.RowsOf(SchedulerHarness.Manifest("pkg2", TriggerHarness.Def("b", [new TaskTrigger(TriggerKind.AfterRun, Task: "a", Package: "pkg1")])), "1"));
+        var prod = TaskDeployments.KeyOfChannel(h.Database, "prod");
+        var dev = TaskDeployments.KeyOfChannel(h.Database, "dev");
+        projections.Replace("pkg2", prod, ProjectionDocuments.RowsOf(SchedulerHarness.Manifest("pkg2", TriggerHarness.Def("b", [new TaskTrigger(TriggerKind.AfterRun, Task: "a", Package: "pkg1")])), "1"));
         var looping = ProjectionDocuments.RowsOf(SchedulerHarness.Manifest("pkg1", TriggerHarness.Def("a", [new TaskTrigger(TriggerKind.AfterRun, Task: "b", Package: "pkg2")])), "1");
 
-        var refused = Assert.Throws<TriggerCycleException>(() => ProjectionDocuments.RequireNoCycle(projections.ListByChannel("prod"), "pkg1", "prod", looping));
+        var refused = Assert.Throws<TriggerCycleException>(() => ProjectionDocuments.RequireNoCycle(projections.ListByDeployment(prod), "pkg1", prod, looping, "prod"));
 
         Assert.Contains("pkg1/a", refused.Message, StringComparison.Ordinal);
         Assert.Contains("pkg2/b", refused.Message, StringComparison.Ordinal);
@@ -766,8 +771,8 @@ public sealed class TriggerTests
         Assert.Equal(refused.Cycle.Tasks[0], refused.Cycle.Tasks[^1]);
 
         var fine = ProjectionDocuments.RowsOf(SchedulerHarness.Manifest("pkg1", TriggerHarness.Def("a")), "1");
-        ProjectionDocuments.RequireNoCycle(projections.ListByChannel("prod"), "pkg1", "prod", fine);            // no loop: accepted
-        ProjectionDocuments.RequireNoCycle(projections.ListByChannel("dev"), "pkg1", "dev", looping);           // channels do not trigger each other
+        ProjectionDocuments.RequireNoCycle(projections.ListByDeployment(prod), "pkg1", prod, fine, "prod");            // no loop: accepted
+        ProjectionDocuments.RequireNoCycle(projections.ListByDeployment(dev), "pkg1", dev, looping, "dev");           // channels do not trigger each other
     }
 
     [Theory, MemberData(nameof(Engines))]

@@ -225,61 +225,64 @@ public sealed class RunnerInstances(StateDatabase database)
 /// <summary>What the runner schedules for one task, as written to <c>task_projection</c>: documents are the text they were written as.</summary>
 public sealed record TaskProjectionRow(string Task, string Version, string? Schedule, string? Triggers, string? Limits, IReadOnlyList<string> RequiredLabels, string? ProgressHash);
 
-/// <summary>A projection row as stored. <see cref="Problem"/> is set when a column could not be read (the required labels are not a JSON array); the row is still returned, so a reader can skip it and say why instead of losing the whole list.</summary>
-public sealed record TaskProjection(string Package, string Channel, string Task, string Version, string? Schedule, string? Triggers, string? Limits, IReadOnlyList<string> RequiredLabels, string? ProgressHash, DateTimeOffset RebuiltAt, string? Problem = null);
+/// <summary>
+/// A projection row as stored, under the key of its deployment (a named deployment's name, or <c>channel:&lt;channel id&gt;</c> for a channel's implicit deployment).
+/// <see cref="Problem"/> is set when a column could not be read (the required labels are not a JSON array); the row is still returned, so a reader can skip it and say why instead of losing the whole list.
+/// </summary>
+public sealed record TaskProjection(string Package, string Deployment, string Task, string Version, string? Schedule, string? Triggers, string? Limits, IReadOnlyList<string> RequiredLabels, string? ProgressHash, DateTimeOffset RebuiltAt, string? Problem = null);
 
-/// <summary>The projection of the active manifests (DR11): one row per package, channel and task, replaced wholesale for a package and channel.</summary>
+/// <summary>The projection of the active manifests (DR11): one row per package, deployment and task, replaced wholesale for a package and deployment.</summary>
 public sealed class TaskProjections(StateDatabase database)
 {
     private const string Module = RunnerModule.Name;
-    private const string Columns = "package, channel, task, version, schedule, triggers, limits, required_labels, progress_hash, rebuilt_at";
+    private const string Columns = "package, deployment, task, version, schedule, triggers, limits, required_labels, progress_hash, rebuilt_at";
 
     /// <summary>
-    /// Replaces every row of <paramref name="package"/> on <paramref name="channel"/> with <paramref name="rows"/>, in one transaction: if any row cannot be written (a task twice), the old rows stand.
-    /// An empty list removes the package from the channel.
+    /// Replaces every row of <paramref name="package"/> in <paramref name="deployment"/> (its key) with <paramref name="rows"/>, in one transaction: if any row cannot be written (a task twice), the old rows stand.
+    /// An empty list removes the package from the deployment.
     /// </summary>
-    public void Replace(string package, string channel, IReadOnlyList<TaskProjectionRow> rows)
+    public void Replace(string package, string deployment, IReadOnlyList<TaskProjectionRow> rows)
     {
         database.Retry(() =>
         {
             using var connection = database.OpenConnection();
             using var transaction = database.BeginTransaction(connection, Module);
-            Replace(connection, transaction, package, channel, rows);
+            Replace(connection, transaction, package, deployment, rows);
             transaction.Commit();
         });
     }
 
     /// <summary>As <see cref="Replace(string, string, IReadOnlyList{TaskProjectionRow})"/>, on a transaction the caller owns (the activation of a version rebuilds the projection with the pointer and the progress migration).</summary>
-    public void Replace(DbConnection connection, DbTransaction transaction, string package, string channel, IReadOnlyList<TaskProjectionRow> rows)
+    public void Replace(DbConnection connection, DbTransaction transaction, string package, string deployment, IReadOnlyList<TaskProjectionRow> rows)
     {
         var now = database.Time.GetUtcNow();
-        using (var delete = database.Command(Module, connection, transaction, "DELETE FROM {table:task_projection} WHERE package = $package AND channel = $channel;"))
+        using (var delete = database.Command(Module, connection, transaction, "DELETE FROM {table:task_projection} WHERE package = $package AND deployment = $deployment;"))
         {
-            delete.Bind(database, "package", package).Bind(database, "channel", channel);
+            delete.Bind(database, "package", package).Bind(database, "deployment", deployment);
             delete.ExecuteNonQuery();
         }
 
         foreach (var row in rows)
         {
             using var insert = database.Command(Module, connection, transaction,
-                "INSERT INTO {table:task_projection} (package, channel, task, version, schedule, triggers, limits, required_labels, progress_hash, rebuilt_at) VALUES ($package, $channel, $task, $version, $schedule, $triggers, $limits, $labels, $hash, $at);");
-            insert.Bind(database, "package", package).Bind(database, "channel", channel).Bind(database, "task", row.Task).Bind(database, "version", row.Version)
+                "INSERT INTO {table:task_projection} (package, deployment, task, version, schedule, triggers, limits, required_labels, progress_hash, rebuilt_at) VALUES ($package, $deployment, $task, $version, $schedule, $triggers, $limits, $labels, $hash, $at);");
+            insert.Bind(database, "package", package).Bind(database, "deployment", deployment).Bind(database, "task", row.Task).Bind(database, "version", row.Version)
                 .Bind(database, "schedule", row.Schedule, System.Data.DbType.String).Bind(database, "triggers", row.Triggers, System.Data.DbType.String).Bind(database, "limits", row.Limits, System.Data.DbType.String)
                 .Bind(database, "labels", JsonSerializer.Serialize(row.RequiredLabels)).Bind(database, "hash", row.ProgressHash, System.Data.DbType.String).Bind(database, "at", now);
             insert.ExecuteNonQuery();
         }
     }
 
-    /// <summary>The rows of a channel (of one package when named), by package and task.</summary>
-    public IReadOnlyList<TaskProjection> ListByChannel(string channel, string? package = null) =>
-        Query("channel = $channel" + (package is null ? "" : " AND package = $package"), c =>
+    /// <summary>The rows of a deployment, by its key (of one package when named), by package and task.</summary>
+    public IReadOnlyList<TaskProjection> ListByDeployment(string deployment, string? package = null) =>
+        Query("deployment = $deployment" + (package is null ? "" : " AND package = $package"), c =>
         {
-            c.Bind(database, "channel", channel);
+            c.Bind(database, "deployment", deployment);
             if (package is not null) c.Bind(database, "package", package);
         });
 
-    public TaskProjection? Get(string package, string channel, string task) =>
-        Query("package = $package AND channel = $channel AND task = $task", c => c.Bind(database, "package", package).Bind(database, "channel", channel).Bind(database, "task", task)).FirstOrDefault();
+    public TaskProjection? Get(string package, string deployment, string task) =>
+        Query("package = $package AND deployment = $deployment AND task = $task", c => c.Bind(database, "package", package).Bind(database, "deployment", deployment).Bind(database, "task", task)).FirstOrDefault();
 
     private IReadOnlyList<TaskProjection> Query(string where, Action<DbCommand> bind) =>
         database.Retry(() =>
@@ -306,17 +309,17 @@ public sealed class TaskProjections(StateDatabase database)
 /// <summary>A trigger's memory.</summary>
 public sealed record TriggerState(string TriggerId, DateTimeOffset? LastFiredAt, string? Cursor);
 
-/// <summary>When each trigger of a task last fired and its cursor.</summary>
+/// <summary>When each trigger of a task last fired and its cursor, by the task's package, the key of its deployment and its name.</summary>
 public sealed class TriggerStates(StateDatabase database)
 {
     private const string Module = RunnerModule.Name;
 
-    public TriggerState? Get(string package, string channel, string task, string triggerId) =>
+    public TriggerState? Get(string package, string deployment, string task, string triggerId) =>
         database.Retry(() =>
         {
             using var connection = database.OpenConnection();
-            using var cmd = database.Command(Module, connection, "SELECT trigger_id, last_fired_at, cursor_text FROM {table:trigger_state} WHERE package = $package AND channel = $channel AND task = $task AND trigger_id = $trigger;");
-            cmd.Bind(database, "package", package).Bind(database, "channel", channel).Bind(database, "task", task).Bind(database, "trigger", triggerId);
+            using var cmd = database.Command(Module, connection, "SELECT trigger_id, last_fired_at, cursor_text FROM {table:trigger_state} WHERE package = $package AND deployment = $deployment AND task = $task AND trigger_id = $trigger;");
+            cmd.Bind(database, "package", package).Bind(database, "deployment", deployment).Bind(database, "task", task).Bind(database, "trigger", triggerId);
             using var reader = cmd.ExecuteReader();
             return reader.Read() ? new TriggerState(reader.GetString(0), reader.NullableTime(1), reader.IsDBNull(2) ? null : reader.GetString(2)) : null;
         });
@@ -325,30 +328,30 @@ public sealed class TriggerStates(StateDatabase database)
     /// Moves the trigger's cursor from <paramref name="expectedCursor"/> to <paramref name="newCursor"/> only if it still is the one the caller read (null: the trigger has no cursor yet), and says whether it did. It is how two
     /// runners that both see the same event agree on which one handles it: the one whose move succeeds. <paramref name="firedAt"/> is stored as the time the trigger last fired.
     /// </summary>
-    public bool TryAdvance(string package, string channel, string task, string triggerId, string? expectedCursor, string newCursor, DateTimeOffset? firedAt) =>
+    public bool TryAdvance(string package, string deployment, string task, string triggerId, string? expectedCursor, string newCursor, DateTimeOffset? firedAt) =>
         database.Retry(() =>
         {
             using var connection = database.OpenConnection();
-            return TryAdvance(connection, null, package, channel, task, triggerId, expectedCursor, newCursor, firedAt);
+            return TryAdvance(connection, null, package, deployment, task, triggerId, expectedCursor, newCursor, firedAt);
         });
 
     /// <summary>The same on a connection and transaction the caller owns, so the move stands or falls with other writes (the work item a trigger queues).</summary>
-    public bool TryAdvance(DbConnection connection, DbTransaction? transaction, string package, string channel, string task, string triggerId, string? expectedCursor, string newCursor, DateTimeOffset? firedAt)
+    public bool TryAdvance(DbConnection connection, DbTransaction? transaction, string package, string deployment, string task, string triggerId, string? expectedCursor, string newCursor, DateTimeOffset? firedAt)
     {
         void BindKey(DbCommand cmd) =>
-            cmd.Bind(database, "package", package).Bind(database, "channel", channel).Bind(database, "task", task).Bind(database, "trigger", triggerId);
+            cmd.Bind(database, "package", package).Bind(database, "deployment", deployment).Bind(database, "task", task).Bind(database, "trigger", triggerId);
 
         if (expectedCursor is null)
         {
-            using var insert = database.Command(Module, connection, transaction, database.Dialect.InsertOrIgnore("{table:trigger_state}", "package, channel, task, trigger_id, last_fired_at, cursor_text",
-                "$package, $channel, $task, $trigger, $fired, $cursor", "package, channel, task, trigger_id"));
+            using var insert = database.Command(Module, connection, transaction, database.Dialect.InsertOrIgnore("{table:trigger_state}", "package, deployment, task, trigger_id, last_fired_at, cursor_text",
+                "$package, $deployment, $task, $trigger, $fired, $cursor", "package, deployment, task, trigger_id"));
             BindKey(insert);
             insert.Bind(database, "fired", firedAt, System.Data.DbType.DateTimeOffset).Bind(database, "cursor", newCursor, System.Data.DbType.String);
             if (insert.ExecuteNonQuery() == 1) return true;
         }
 
         using var update = database.Command(Module, connection, transaction,
-            "UPDATE {table:trigger_state} SET last_fired_at = $fired, cursor_text = $cursor WHERE package = $package AND channel = $channel AND task = $task AND trigger_id = $trigger AND "
+            "UPDATE {table:trigger_state} SET last_fired_at = $fired, cursor_text = $cursor WHERE package = $package AND deployment = $deployment AND task = $task AND trigger_id = $trigger AND "
             + (expectedCursor is null ? "cursor_text IS NULL;" : "cursor_text = $expected;"));
         BindKey(update);
         update.Bind(database, "fired", firedAt, System.Data.DbType.DateTimeOffset).Bind(database, "cursor", newCursor, System.Data.DbType.String);
@@ -357,13 +360,13 @@ public sealed class TriggerStates(StateDatabase database)
     }
 
     /// <summary>Sets what the trigger remembers (both values are replaced).</summary>
-    public void Set(string package, string channel, string task, string triggerId, DateTimeOffset? lastFiredAt, string? cursor) =>
+    public void Set(string package, string deployment, string task, string triggerId, DateTimeOffset? lastFiredAt, string? cursor) =>
         database.Retry(() =>
         {
             using var connection = database.OpenConnection();
-            using var cmd = database.Command(Module, connection, database.Dialect.Upsert("{table:trigger_state}", "package, channel, task, trigger_id, last_fired_at, cursor_text", "$package, $channel, $task, $trigger, $fired, $cursor",
-                "package, channel, task, trigger_id", "last_fired_at = EXCLUDED.last_fired_at, cursor_text = EXCLUDED.cursor_text"));
-            cmd.Bind(database, "package", package).Bind(database, "channel", channel).Bind(database, "task", task).Bind(database, "trigger", triggerId)
+            using var cmd = database.Command(Module, connection, database.Dialect.Upsert("{table:trigger_state}", "package, deployment, task, trigger_id, last_fired_at, cursor_text", "$package, $deployment, $task, $trigger, $fired, $cursor",
+                "package, deployment, task, trigger_id", "last_fired_at = EXCLUDED.last_fired_at, cursor_text = EXCLUDED.cursor_text"));
+            cmd.Bind(database, "package", package).Bind(database, "deployment", deployment).Bind(database, "task", task).Bind(database, "trigger", triggerId)
                 .Bind(database, "fired", lastFiredAt, System.Data.DbType.DateTimeOffset).Bind(database, "cursor", cursor, System.Data.DbType.String);
             cmd.ExecuteNonQuery();
         });

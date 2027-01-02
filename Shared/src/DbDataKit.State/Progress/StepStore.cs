@@ -58,13 +58,13 @@ public sealed class StepStore(StateDatabase database, ProgressKey key, StepOptio
     public const int DefaultMaxResultBytes = 64 * 1024;
 
     private const string Module = ProgressModule.Name;
-    private const string Where = "package = $package AND channel = $channel AND task = $task AND chain = $chain AND step_name = $step_name AND step_key = $step_key";
+    private const string Where = "package = $package AND deployment = $deployment AND task = $task AND chain = $chain AND step_name = $step_name AND step_key = $step_key";
     private const string Columns = "id, chain, step_name, step_key, state, attempt, result_json, result_payload, counts, started_at, completed_at, error, row_version";
 
     private readonly StepOptions _options = options ?? new StepOptions();
 
     private DbCommand Bind(DbCommand cmd, string chain, string name, string stepKey) =>
-        cmd.Bind(database, "package", key.Package).Bind(database, "channel", key.Channel).Bind(database, "task", key.Task)
+        cmd.Bind(database, "package", key.Package).Bind(database, "deployment", key.Deployment).Bind(database, "task", key.Task)
             .Bind(database, "chain", chain).Bind(database, "step_name", name).Bind(database, "step_key", stepKey);
 
     /// <summary>
@@ -88,8 +88,8 @@ public sealed class StepStore(StateDatabase database, ProgressKey key, StepOptio
                 {
                     var id = database.NewId();
                     using var insert = database.Command(Module, connection, transaction, database.Dialect.InsertOrIgnore(
-                        "{table:step_result}", "id, package, channel, task, chain, step_name, step_key, state, attempt, started_at, row_version",
-                        "$id, $package, $channel, $task, $chain, $step_name, $step_key, 'started', $attempt, $now, 1", "package, channel, task, chain, step_name, step_key"));
+                        "{table:step_result}", "id, package, deployment, task, chain, step_name, step_key, state, attempt, started_at, row_version",
+                        "$id, $package, $deployment, $task, $chain, $step_name, $step_key, 'started', $attempt, $now, 1", "package, deployment, task, chain, step_name, step_key"));
                     Bind(insert, chain, name, stepKey).Bind(database, "id", id).Bind(database, "attempt", (long)attempt).Bind(database, "now", database.Time.GetUtcNow());
                     if (insert.ExecuteNonQuery() != 1) continue;     // another caller got there first: read what it wrote
                     transaction.Commit();
@@ -269,8 +269,8 @@ public sealed class StepStore(StateDatabase database, ProgressKey key, StepOptio
         {
             using var connection = database.OpenConnection();
             using var cmd = database.Command(Module, connection,
-                $"UPDATE {{table:step_result}} SET state = 'in_doubt', row_version = row_version + 1 WHERE package = $package AND channel = $channel AND task = $task AND chain = $chain AND state = 'started'{(attempt is null ? "" : " AND attempt = $attempt")};");
-            cmd.Bind(database, "package", key.Package).Bind(database, "channel", key.Channel).Bind(database, "task", key.Task).Bind(database, "chain", chain);
+                $"UPDATE {{table:step_result}} SET state = 'in_doubt', row_version = row_version + 1 WHERE package = $package AND deployment = $deployment AND task = $task AND chain = $chain AND state = 'started'{(attempt is null ? "" : " AND attempt = $attempt")};");
+            cmd.Bind(database, "package", key.Package).Bind(database, "deployment", key.Deployment).Bind(database, "task", key.Task).Bind(database, "chain", chain);
             if (attempt is { } a) cmd.Bind(database, "attempt", (long)a);
             cmd.ExecuteNonQuery();
         });
@@ -310,8 +310,8 @@ public sealed class StepStore(StateDatabase database, ProgressKey key, StepOptio
         {
             using var connection = database.OpenConnection();
             using var cmd = database.Command(Module, connection,
-                $"SELECT {Columns} FROM {{table:step_result}} WHERE package = $package AND channel = $channel AND task = $task AND state = 'in_doubt' ORDER BY started_at, id;");
-            cmd.Bind(database, "package", key.Package).Bind(database, "channel", key.Channel).Bind(database, "task", key.Task);
+                $"SELECT {Columns} FROM {{table:step_result}} WHERE package = $package AND deployment = $deployment AND task = $task AND state = 'in_doubt' ORDER BY started_at, id;");
+            cmd.Bind(database, "package", key.Package).Bind(database, "deployment", key.Deployment).Bind(database, "task", key.Task);
             using var reader = cmd.ExecuteReader();
             var steps = new List<StepRecord>();
             while (reader.Read()) steps.Add(Map(reader));
@@ -332,8 +332,8 @@ public sealed class StepStore(StateDatabase database, ProgressKey key, StepOptio
         {
             using var connection = database.OpenConnection();
             using var cmd = database.Command(Module, connection,
-                $"SELECT {Columns} FROM {{table:step_result}} WHERE package = $package AND channel = $channel AND task = $task AND chain = $chain ORDER BY started_at, id;");
-            cmd.Bind(database, "package", key.Package).Bind(database, "channel", key.Channel).Bind(database, "task", key.Task).Bind(database, "chain", chain);
+                $"SELECT {Columns} FROM {{table:step_result}} WHERE package = $package AND deployment = $deployment AND task = $task AND chain = $chain ORDER BY started_at, id;");
+            cmd.Bind(database, "package", key.Package).Bind(database, "deployment", key.Deployment).Bind(database, "task", key.Task).Bind(database, "chain", chain);
             using var reader = cmd.ExecuteReader();
             var steps = new List<StepRecord>();
             while (reader.Read()) steps.Add(Map(reader));
@@ -349,9 +349,9 @@ public sealed class StepStore(StateDatabase database, ProgressKey key, StepOptio
         {
             using var connection = database.OpenConnection();
             using var cmd = database.Command(Module, connection,
-                $"SELECT {Columns} FROM {{table:step_result}} WHERE package = $package AND channel = $channel AND task = $task AND step_name = $step_name AND state = 'completed'" +
+                $"SELECT {Columns} FROM {{table:step_result}} WHERE package = $package AND deployment = $deployment AND task = $task AND step_name = $step_name AND state = 'completed'" +
                 (stepKey is null ? "" : " AND step_key = $step_key") + (startedBefore is null ? "" : " AND started_at < $before") + $" ORDER BY started_at DESC, id DESC {database.Limit("limit")};");
-            cmd.Bind(database, "package", key.Package).Bind(database, "channel", key.Channel).Bind(database, "task", key.Task).Bind(database, "step_name", name);
+            cmd.Bind(database, "package", key.Package).Bind(database, "deployment", key.Deployment).Bind(database, "task", key.Task).Bind(database, "step_name", name);
             if (stepKey is not null) cmd.Bind(database, "step_key", stepKey);
             if (startedBefore is { } before) cmd.Bind(database, "before", before);
             cmd.Bind(database, "limit", (long)Math.Clamp(limit, 1, 1000));
@@ -370,8 +370,8 @@ public sealed class StepStore(StateDatabase database, ProgressKey key, StepOptio
         {
             using var connection = database.OpenConnection();
             using var cmd = database.Command(Module, connection,
-                "SELECT COUNT(*) FROM {table:step_result} WHERE package = $package AND channel = $channel AND task = $task AND step_name = $step_name AND state = 'completed' AND result_payload = $payload;");
-            cmd.Bind(database, "package", key.Package).Bind(database, "channel", key.Channel).Bind(database, "task", key.Task).Bind(database, "step_name", name).Bind(database, "payload", payloadId, System.Data.DbType.Guid);
+                "SELECT COUNT(*) FROM {table:step_result} WHERE package = $package AND deployment = $deployment AND task = $task AND step_name = $step_name AND state = 'completed' AND result_payload = $payload;");
+            cmd.Bind(database, "package", key.Package).Bind(database, "deployment", key.Deployment).Bind(database, "task", key.Task).Bind(database, "step_name", name).Bind(database, "payload", payloadId, System.Data.DbType.Guid);
             return Convert.ToInt64(cmd.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture) > 0;
         });
 

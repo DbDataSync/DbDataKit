@@ -73,6 +73,12 @@ public sealed class TriggerEngine : IDisposable
     /// <summary>What the last pass did.</summary>
     public TriggerTickReport? LastTick { get; private set; }
 
+    /// <summary>The key of each served task's deployment as of the pass (its projection row's).</summary>
+    private IReadOnlyDictionary<TaskRef, string> _keys = new Dictionary<TaskRef, string>();
+
+    /// <summary>The key <paramref name="task"/>'s trigger cursors, progress and queued runs are kept under.</summary>
+    private string Key(TaskRef task) => _keys.TryGetValue(task, out var key) ? key : TaskDeployments.KeyOf(_database, task);
+
     // ---- one pass
 
     /// <summary>One pass over the triggers of the served tasks: queues what the events call for. A trigger that fails is reported and does not stop the others.</summary>
@@ -82,17 +88,18 @@ public sealed class TriggerEngine : IDisposable
         try
         {
             var now = _time.GetUtcNow();
-            var rows = _host.ServedRows();
+            var served = _host.ServedRows();
+            var rows = served.Select(s => s.Row).ToList();
             var pass = new Pass(now);
+            _keys = served.GroupBy(s => s.Task).ToDictionary(g => g.Key, g => g.First().Row.Deployment);
 
-            foreach (var channel in rows.Select(r => r.Channel).Distinct(StringComparer.Ordinal))
-                if (ProjectionDocuments.FindCycle(rows, "", channel, null) is { } cycle)
-                    pass.Problems.Add(new SchedulerProblem($"channel {channel}", $"The triggers form a loop: {cycle}. The chain depth guard ({_options.MaxChainDepth}) stops it from running for ever; publish a package without the loop.", now));
+            foreach (var place in served.GroupBy(s => s.Row.Deployment, StringComparer.Ordinal))
+                if (ProjectionDocuments.FindCycle(rows, "", place.Key, null, place.First().Task.Channel) is { } cycle)
+                    pass.Problems.Add(new SchedulerProblem($"channel {place.First().Task.Channel}", $"The triggers form a loop: {cycle}. The chain depth guard ({_options.MaxChainDepth}) stops it from running for ever; publish a package without the loop.", now));
 
-            foreach (var row in rows)
+            foreach (var (row, task) in served)
             {
                 ct.ThrowIfCancellationRequested();
-                var task = new TaskRef(row.Package, row.Channel, row.Task);
                 IReadOnlyList<TaskTrigger> triggers;
                 try { triggers = ProjectionDocuments.ParseTriggers(row.Triggers); }
                 catch (FormatException ex)
@@ -191,13 +198,13 @@ public sealed class TriggerEngine : IDisposable
         }
 
         var model = trigger.Model!;
-        var state = _states.Get(task.Package, task.Channel, task.Task, id);
+        var state = _states.Get(task.Package, Key(task), task.Task, id);
         var cursorText = state?.Cursor;
         if (cursorText is null)
         {
             // first sight of the trigger: it follows the changes made from now on, not the history
             var latest = (await source.LatestAsync(model, ct).ConfigureAwait(false)).ToString(CultureInfo.InvariantCulture);
-            if (!_states.TryAdvance(task.Package, task.Channel, task.Task, id, null, latest, null))
+            if (!_states.TryAdvance(task.Package, Key(task), task.Task, id, null, latest, null))
             {
                 pass.Status(task, "store_change", id, $"following the changes of {model}", state?.LastFiredAt);
                 return;     // another runner set it first; the next pass reads it
@@ -210,7 +217,7 @@ public sealed class TriggerEngine : IDisposable
         {
             var latest = (await source.LatestAsync(model, ct).ConfigureAwait(false)).ToString(CultureInfo.InvariantCulture);
             pass.Problem(task, $"The cursor of the trigger '{id}' is not readable ('{cursorText}'); it is reset to the newest change.");
-            _states.Set(task.Package, task.Channel, task.Task, id, state?.LastFiredAt, latest);
+            _states.Set(task.Package, Key(task), task.Task, id, state?.LastFiredAt, latest);
             return;
         }
 
@@ -222,14 +229,14 @@ public sealed class TriggerEngine : IDisposable
         var lastFired = state?.LastFiredAt;
         if (wanted.Count == 0 && !page.Missed)
         {
-            if (next != cursorText) _states.TryAdvance(task.Package, task.Channel, task.Task, id, cursorText, next, lastFired);
+            if (next != cursorText) _states.TryAdvance(task.Package, Key(task), task.Task, id, cursorText, next, lastFired);
             pass.Status(task, "store_change", id, $"following the changes of {model}", lastFired);
             return;
         }
 
         if (_host.IsPaused(task))
         {
-            _states.TryAdvance(task.Package, task.Channel, task.Task, id, cursorText, next, lastFired);
+            _states.TryAdvance(task.Package, Key(task), task.Task, id, cursorText, next, lastFired);
             pass.Skipped += Math.Max(1, wanted.Count);
             _log?.LogInformation("{Task} is paused: {Count} change(s) of {Model} do not start it.", task, wanted.Count, model);
             pass.Status(task, "store_change", id, $"following the changes of {model} (paused)", lastFired);
@@ -242,7 +249,7 @@ public sealed class TriggerEngine : IDisposable
         var start = new TriggerStart("store_change", $"store:{next}", 0, said,
             AlsoWrite: (connection, transaction, _) =>
             {
-                if (!_states.TryAdvance(connection, transaction, task.Package, task.Channel, task.Task, id, expected, next, pass.Now)) throw new TriggerClaimLostException();
+                if (!_states.TryAdvance(connection, transaction, task.Package, Key(task), task.Task, id, expected, next, pass.Now)) throw new TriggerClaimLostException();
             });
         TriggerEnqueueResult result;
         try { result = _host.Enqueue(task, start); }
@@ -276,10 +283,10 @@ public sealed class TriggerEngine : IDisposable
 
     private void AfterRun(Pass pass, IReadOnlyList<TaskProjection> rows, TaskRef task, TaskTrigger trigger)
     {
-        var source = new TaskRef(trigger.Package ?? task.Package, task.Channel, trigger.Task!);
+        var source = new TaskRef(trigger.Package ?? task.Package, task.Channel, trigger.Task!) { Deployment = task.Deployment };
         var id = $"after:{source.Package}/{source.Task}";
-        var state = _states.Get(task.Package, task.Channel, task.Task, id);
-        if (!rows.Any(r => r.Package == source.Package && r.Channel == source.Channel && r.Task == source.Task))
+        var state = _states.Get(task.Package, Key(task), task.Task, id);
+        if (!rows.Any(r => r.Package == source.Package && r.Deployment == Key(source) && r.Task == source.Task))
             pass.Problem(task, $"The after trigger follows {source.Package}/{source.Task}, which is not in the projection of channel '{task.Channel}' on this runner; it fires when that task's runs are recorded.");
 
         var cursorText = state?.Cursor;
@@ -287,7 +294,7 @@ public sealed class TriggerEngine : IDisposable
         {
             // first sight of the trigger: it follows runs that end from now on, not the history
             var initial = new AfterCursor(pass.Now.UtcTicks, "").ToString();
-            if (!_states.TryAdvance(task.Package, task.Channel, task.Task, id, null, initial, null))
+            if (!_states.TryAdvance(task.Package, Key(task), task.Task, id, null, initial, null))
             {
                 pass.Status(task, "after", id, $"following {source.Package}/{source.Task}", state?.LastFiredAt);
                 return;     // another runner set it first; the next pass reads it
@@ -299,20 +306,20 @@ public sealed class TriggerEngine : IDisposable
         if (!AfterCursor.TryParse(cursorText, out var cursor))
         {
             pass.Problem(task, $"The cursor of the trigger '{id}' is not readable ('{cursorText}'); it is reset to now.");
-            _states.Set(task.Package, task.Channel, task.Task, id, state?.LastFiredAt, new AfterCursor(pass.Now.UtcTicks, "").ToString());
+            _states.Set(task.Package, Key(task), task.Task, id, state?.LastFiredAt, new AfterCursor(pass.Now.UtcTicks, "").ToString());
             return;
         }
 
         var lastFired = state?.LastFiredAt;
         var held = false;
-        foreach (var run in _runs.FinishedSince(source.ToString(), new DateTimeOffset(cursor.Ticks, TimeSpan.Zero)).Where(cursor.IsLaterRun))
+        foreach (var run in _runs.FinishedSince(TaskDeployments.RunsOf(_database, source, _service), new DateTimeOffset(cursor.Ticks, TimeSpan.Zero)).Where(cursor.IsLaterRun))
         {
             var expected = cursorText;
             var next = AfterCursor.Of(run).ToString();
 
             if (!trigger.Outcomes.Contains(run.Run.Outcome))
             {
-                if (!_states.TryAdvance(task.Package, task.Channel, task.Task, id, expected, next, lastFired)) { held = true; break; }
+                if (!_states.TryAdvance(task.Package, Key(task), task.Task, id, expected, next, lastFired)) { held = true; break; }
                 cursorText = next;
                 continue;
             }
@@ -320,7 +327,7 @@ public sealed class TriggerEngine : IDisposable
             if (IsDryRun(run))
             {
                 // a dry run changed nothing and does not start what follows a real run (plan 27a IX16)
-                if (!_states.TryAdvance(task.Package, task.Channel, task.Task, id, expected, next, lastFired)) { held = true; break; }
+                if (!_states.TryAdvance(task.Package, Key(task), task.Task, id, expected, next, lastFired)) { held = true; break; }
                 cursorText = next;
                 continue;
             }
@@ -330,7 +337,7 @@ public sealed class TriggerEngine : IDisposable
             if (end == RunEnd.Superseded || _host.IsPaused(task))
             {
                 // a run that a retry replaced is not an end; a paused task is not started (a schedule's times are dropped the same way)
-                if (!_states.TryAdvance(task.Package, task.Channel, task.Task, id, expected, next, lastFired)) { held = true; break; }
+                if (!_states.TryAdvance(task.Package, Key(task), task.Task, id, expected, next, lastFired)) { held = true; break; }
                 cursorText = next;
                 if (end != RunEnd.Superseded)
                 {
@@ -344,7 +351,7 @@ public sealed class TriggerEngine : IDisposable
             var depth = DepthOf(run) + 1;
             if (depth > _options.MaxChainDepth)
             {
-                if (!_states.TryAdvance(task.Package, task.Channel, task.Task, id, expected, next, lastFired)) { held = true; break; }
+                if (!_states.TryAdvance(task.Package, Key(task), task.Task, id, expected, next, lastFired)) { held = true; break; }
                 cursorText = next;
                 pass.Skipped++;
                 _host.Report(task.ToString(), $"The end of run {run.Id:D} of {source} would start {task} at depth {depth} of a chain of triggered runs, deeper than the limit of {_options.MaxChainDepth}: not started. Is there a trigger loop?");
@@ -354,7 +361,7 @@ public sealed class TriggerEngine : IDisposable
             var start = new TriggerStart(AfterRunTrigger, "after:" + run.Id.ToString("N"), depth, $"run {run.Id:D} of {source} ({RunOutcomeNames.Of(run.Run.Outcome)})",
                 AlsoWrite: (connection, transaction, _) =>
                 {
-                    if (!_states.TryAdvance(connection, transaction, task.Package, task.Channel, task.Task, id, expected, next, pass.Now)) throw new TriggerClaimLostException();
+                    if (!_states.TryAdvance(connection, transaction, task.Package, Key(task), task.Task, id, expected, next, pass.Now)) throw new TriggerClaimLostException();
                 });
             TriggerEnqueueResult result;
             try { result = _host.Enqueue(task, start); }
@@ -396,9 +403,9 @@ public sealed class TriggerEngine : IDisposable
         static bool Open(WorkItem item) => item.Status is WorkItemStatus.Pending or WorkItemStatus.Claimed or WorkItemStatus.Running;
         if (run.Run.Outcome is RunOutcome.Succeeded or RunOutcome.CompletedWithFailures) return _queue.FindByRun(run.Id) is { } done && Open(done) ? RunEnd.Hold : RunEnd.End;
         var attempt = run.Attempt ?? 1;
-        if (_runs.Read(new RunQuery(_service, task.ToString(), StartedSince: run.Run.Finished, Limit: 50)).Any(r => r.Id != run.Id && r.Attempt == attempt + 1)) return RunEnd.Superseded;
+        if (_runs.Read(TaskDeployments.RunsOf(_database, task, _service, limit: 50) with { StartedSince = run.Run.Finished }).Any(r => r.Id != run.Id && r.Attempt == attempt + 1)) return RunEnd.Superseded;
         if (_queue.FindByRun(run.Id) is { } item) return Open(item) ? RunEnd.Hold : RunEnd.End;
-        foreach (var waiting in _queue.ListInFlight($"{task.Package}/{task.Channel}"))
+        foreach (var waiting in _queue.ListInFlight(TaskDeployments.SchedulerOwner(task.Package, Key(task))))
             if (waiting.Item.Kind == RunnerScheduler.Kind && waiting.Item.Subject == task.Task && WorkPayload.TryParse(waiting.Item.PayloadJson, out _) is { } payload && payload.Attempt > attempt) return RunEnd.Hold;
         return RunEnd.End;
     }
@@ -417,8 +424,8 @@ public sealed class TriggerEngine : IDisposable
     {
         var queued = SweepWebhooks(task, pass.Now);
         if (queued) pass.Queued.Add(task);
-        var waiting = new ProgressStore(_database, new ProgressKey(task.Package, task.Channel, task.Task)).InboxWaiting();
-        var state = _states.Get(task.Package, task.Channel, task.Task, WebhookStateId);
+        var waiting = new ProgressStore(_database, new ProgressKey(task.Package, Key(task), task.Task)).InboxWaiting();
+        var state = _states.Get(task.Package, Key(task), task.Task, WebhookStateId);
         pass.Status(task, "webhook", WebhookStateId, waiting == 0 ? "no webhook waiting" : $"{waiting} webhook(s) waiting for a run", state?.LastFiredAt);
     }
 
@@ -428,9 +435,9 @@ public sealed class TriggerEngine : IDisposable
     /// </summary>
     private bool SweepWebhooks(TaskRef task, DateTimeOffset now)
     {
-        var progress = new ProgressStore(_database, new ProgressKey(task.Package, task.Channel, task.Task));
+        var progress = new ProgressStore(_database, new ProgressKey(task.Package, Key(task), task.Task));
         if (progress.NewestWaiting() is not { } newest) return false;
-        var state = _states.Get(task.Package, task.Channel, task.Task, WebhookStateId);
+        var state = _states.Get(task.Package, Key(task), task.Task, WebhookStateId);
         if (state?.Cursor is { } known && long.TryParse(known, NumberStyles.None, CultureInfo.InvariantCulture, out var ticks) && ticks >= newest.UtcTicks) return false;
         if (_host.IsPaused(task)) return false;     // the items wait for it
 
@@ -439,7 +446,7 @@ public sealed class TriggerEngine : IDisposable
         var start = new TriggerStart(WebhookTrigger, null, 0, "webhook",
             AlsoWrite: (connection, transaction, _) =>
             {
-                if (!_states.TryAdvance(connection, transaction, task.Package, task.Channel, task.Task, WebhookStateId, expected, next, now)) throw new TriggerClaimLostException();
+                if (!_states.TryAdvance(connection, transaction, task.Package, Key(task), task.Task, WebhookStateId, expected, next, now)) throw new TriggerClaimLostException();
             });
         try { return _host.Enqueue(task, start).Outcome == TriggerEnqueueOutcome.Queued; }
         catch (TriggerClaimLostException) { return false; }
@@ -452,7 +459,7 @@ public sealed class TriggerEngine : IDisposable
     public bool TriggerWebhook(TaskRef task)
     {
         ArgumentNullException.ThrowIfNull(task);
-        if (!_host.ServedRows().Any(r => r.Package == task.Package && r.Channel == task.Channel && r.Task == task.Task)) return false;
+        if (!_host.ServedRows().Any(s => s.Task == task)) return false;
         _gate.Wait();
         try { return SweepWebhooks(task, _time.GetUtcNow()); }
         finally { _gate.Release(); }
@@ -464,7 +471,7 @@ public sealed class TriggerEngine : IDisposable
     {
         var connection = trigger.Connection!;
         var id = $"file:{connection}:{trigger.Path}";
-        var state = _states.Get(task.Package, task.Channel, task.Task, id);
+        var state = _states.Get(task.Package, Key(task), task.Task, id);
         var poll = trigger.Poll ?? _options.FilePoll;
         var describe = $"watching {connection} for {trigger.Path} every {ProjectionDocuments.DurationText(poll)}";
         if (state?.Cursor is { } last && long.TryParse(last, NumberStyles.None, CultureInfo.InvariantCulture, out var lastTicks) && pass.Now - new DateTimeOffset(lastTicks, TimeSpan.Zero) < poll)
@@ -499,8 +506,8 @@ public sealed class TriggerEngine : IDisposable
         var pattern = path[(slash + 1)..];
 
         var lastFired = state?.LastFiredAt;
-        _states.Set(task.Package, task.Channel, task.Task, id, lastFired, pass.Now.UtcTicks.ToString(CultureInfo.InvariantCulture));    // the look is counted when it starts, so a slow folder is not looked at every tick
-        var progress = new ProgressStore(_database, new ProgressKey(task.Package, task.Channel, task.Task));
+        _states.Set(task.Package, Key(task), task.Task, id, lastFired, pass.Now.UtcTicks.ToString(CultureInfo.InvariantCulture));    // the look is counted when it starts, so a slow folder is not looked at every tick
+        var progress = new ProgressStore(_database, new ProgressKey(task.Package, Key(task), task.Task));
         var queued = 0;
         try
         {
@@ -554,7 +561,7 @@ public sealed class TriggerEngine : IDisposable
             if (source is IAsyncDisposable disposable) await disposable.DisposeAsync().ConfigureAwait(false);
         }
 
-        if (queued > 0) _states.Set(task.Package, task.Channel, task.Task, id, lastFired, pass.Now.UtcTicks.ToString(CultureInfo.InvariantCulture));
+        if (queued > 0) _states.Set(task.Package, Key(task), task.Task, id, lastFired, pass.Now.UtcTicks.ToString(CultureInfo.InvariantCulture));
         pass.Status(task, "file", id, describe, lastFired);
     }
 

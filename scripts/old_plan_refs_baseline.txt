@@ -1409,7 +1409,7 @@ Shared/src/DbDataKit.State/Definitions/DefinitionPromoter.cs: 3
 Shared/src/DbDataKit.State/Definitions/DefinitionPrune.cs: 2
 Shared/src/DbDataKit.State/Definitions/DefinitionPublisher.cs: 10
 Shared/src/DbDataKit.State/Definitions/DefinitionSignatures.cs: 3
-Shared/src/DbDataKit.State/Definitions/DefinitionsModule.cs: 9
+Shared/src/DbDataKit.State/Definitions/DefinitionsModule.cs: 8
 Shared/src/DbDataKit.State/Definitions/InstanceStatusStore.cs: 2
 Shared/src/DbDataKit.State/Definitions/PublishArtifacts.cs: 1
 Shared/src/DbDataKit.State/Delivery/DeliveryModule.cs: 12

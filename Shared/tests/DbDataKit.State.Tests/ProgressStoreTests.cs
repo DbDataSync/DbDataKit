@@ -130,7 +130,7 @@ public sealed class ProgressStoreTests : IDisposable
     {
         var database = Open(engine);
         var production = new ProgressStore(database, Key);
-        var preview = new ProgressStore(database, Key with { Channel = "preview" });
+        var preview = new ProgressStore(database, Key with { Deployment = "preview" });
         var other = new ProgressStore(database, Key with { Task = "another" });
 
         production.Advance("orders", Parts(("at", ProgressValue.OfInt(100))), 0);
@@ -221,7 +221,7 @@ public sealed class ProgressStoreTests : IDisposable
         Assert.True(store.RecordDeadLetterAttempt(letter, "400 Bad Request: invalid phone (again)"));
         var open = Assert.Single(store.DeadLetters());
         Assert.Equal((2, "open", body), (open.Attempts, open.Status, open.BodyPayload!.Value));
-        Assert.Empty(new ProgressStore(database, Key with { Channel = "preview" }).DeadLetters());
+        Assert.Empty(new ProgressStore(database, Key with { Deployment = "preview" }).DeadLetters());
 
         Assert.True(store.MarkDeadLetterReplayed(letter));
         Assert.False(store.DiscardDeadLetter(letter));                 // settled: only open ones change

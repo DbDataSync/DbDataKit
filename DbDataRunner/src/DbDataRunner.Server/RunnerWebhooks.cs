@@ -165,7 +165,7 @@ public static partial class RunnerWebhooks
         foreach (var task in subscribers)
         {
             string? secret = null;
-            if (projections.Get(task.Package, task.Channel, task.Task) is { } row)
+            if (projections.Get(task.Package, TaskDeployments.FindKeyOf(state, task), task.Task) is { } row)
                 secret = DbDataKit.Runner.Scheduler.ProjectionDocuments.ParseTriggers(row.Triggers).FirstOrDefault(t => t.Kind == TriggerKind.Webhook && t.Source == source && t.Secret is not null)?.Secret;
             declared[task] = secret;
         }

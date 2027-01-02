@@ -146,7 +146,7 @@ public static class RunnerDeploymentLineage
         }
 
         var problems = new List<string>();
-        var taskLineage = Current(new TaskLineageStore(state).Read(), problems);
+        var taskLineage = Current(new TaskLineageStore(state).Read(), problems, key => TaskDeployments.Describe(state, key));
         var graph = OutsideSystems(new LineageGraph(nodes.Values, edges), taskLineage, groupInstance, kind, packages, problems);
         var (designed, definitions) = PackageDesigns(graph, state, publisher, groupInstance, kind, packages, connectionOf, problems);
         return (designed, problems, DesignRuns(designed, state, taskLineage, packages), definitions);
@@ -261,15 +261,15 @@ public static class RunnerDeploymentLineage
     }
 
     /// <summary>
-    /// The kept task lineage without the records that name an id of the retired scheme <c>suite://</c>: each is refused, named in <paramref name="problems"/> by its package, channel, task and direction, and laid nowhere.
+    /// The kept task lineage without the records that name an id of the retired scheme <c>suite://</c>: each is refused, named in <paramref name="problems"/> by its package, task, the deployment (as <paramref name="describe"/> names it) and direction, and laid nowhere.
     /// </summary>
-    public static IReadOnlyList<TaskLineageRow> Current(IReadOnlyList<TaskLineageRow> rows, List<string> problems)
+    public static IReadOnlyList<TaskLineageRow> Current(IReadOnlyList<TaskLineageRow> rows, List<string> problems, Func<string, string> describe)
     {
         var kept = new List<TaskLineageRow>(rows.Count);
         foreach (var row in rows)
         {
             if (DbDataKit.Dialect.LineageSchemes.IsRetired(row.Name))
-                problems.Add(DbDataKit.Dialect.LineageSchemes.RetiredRefusal($"The task lineage record of task '{row.Package}/{row.Task}' on channel '{row.Channel}' ({row.Direction})", row.Name) + " It is left out.");
+                problems.Add(DbDataKit.Dialect.LineageSchemes.RetiredRefusal($"The task lineage record of task '{row.Package}/{row.Task}' in {describe(row.Deployment)} ({row.Direction})", row.Name) + " It is left out.");
             else kept.Add(row);
         }
         return kept;

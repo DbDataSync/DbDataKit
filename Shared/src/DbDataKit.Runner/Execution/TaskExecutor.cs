@@ -66,7 +66,7 @@ public sealed partial class TaskExecutor : ITaskRunner
         var runId = request.RunId ?? _database.NewId();
         var runs = new RunStore(_database, _options.Service);
         var clock = Stopwatch.StartNew();
-        runs.Start(request.Task.ToString(), runId, package: request.Task.Package, packageVersion: request.PackageVersion, channel: request.Task.Channel, attempt: request.Attempt, parentRunId: request.ParentRunId);
+        runs.StartRun(_database, request.Task, runId, request.PackageVersion, request.Attempt, request.ParentRunId);
 
         // plan 22a GP28: a task start is counted by the task's name, and the run is one span with its count, duration and outcome (never the failure's text or a task's output)
         HostTelemetry.TaskStarted(RunnerProduct, request.Task.Task);
@@ -107,7 +107,7 @@ public sealed partial class TaskExecutor : ITaskRunner
         if (result?.Lineage is not { Count: > 0 } lines) return;
         try
         {
-            new TaskLineageStore(_database).Record(request.Task.Package, request.Task.Channel, request.Task.Task, runId, lines.SelectMany(l => l.Reads), lines.SelectMany(l => l.Writes));
+            new TaskLineageStore(_database).Record(request.Task.Package, TaskDeployments.KeyOf(_database, request.Task), request.Task.Task, runId, lines.SelectMany(l => l.Reads), lines.SelectMany(l => l.Writes));
         }
         catch (Exception ex) when (ex is System.Data.Common.DbException or IOException or InvalidOperationException)
         {

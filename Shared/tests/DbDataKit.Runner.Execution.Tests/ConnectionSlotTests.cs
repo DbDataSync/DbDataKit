@@ -261,7 +261,7 @@ public sealed class ConnectionSlotTests : IDisposable
         var manifest = new PackageManifest(Package, null, new PackageLaunch(LaunchKind.Executable, Command: "sh", Args: ["{package}/slots.sh"]), new BuiltAgainst(null, null, null), [task]);
         var (source, files) = await PackageFixture.ScriptFiles();
         var versions = new InMemoryVersionSource().Add(Package, "1.0.0", manifest, files);
-        foreach (var channel in channels) new TaskProjections(h.Database).Replace(Package, channel, ProjectionDocuments.RowsOf(manifest, "1.0.0"));
+        foreach (var channel in channels) new TaskProjections(h.Database).Replace(Package, TaskDeployments.KeyOfChannel(h.Database, channel), ProjectionDocuments.RowsOf(manifest, "1.0.0"));
         return new RunnerScheduler(h.Database, h.Executor, new ArtifactCache(Path.Combine(_root, "cache"), source), versions, new RunnerSchedulerOptions
         {
             Channels = channels,
