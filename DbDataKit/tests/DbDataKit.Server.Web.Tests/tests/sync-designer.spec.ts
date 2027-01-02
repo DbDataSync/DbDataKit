@@ -774,7 +774,7 @@ test('Build and publish… on a replication opens the draft\'s Builds tab, a bui
 
 test('the rest of a replication: error counts in the navigation, Unpublished changes in the rail, a script bound, the plan applied on the Runner, a quality check in Files', async ({ page, context, baseURL }) => {
   await signInNewAdmin(page, context, baseURL!, 'Sync Replication Rest', `sync-replication-rest-${Date.now()}@example.com`)
-  const task = (name: string, reader: string) => `schemaVersion: 2\nname: ${name}\nscheduling: {mode: Continuous, frequencySeconds: 60}\nchangeProcessing:\n  reader: {kind: ${reader}, options: {}}\n  cache: {kind: StagingTable, options: {}}\n  writer: {kind: DeleteInsert, options: {}}\nendpoints:\n  source: {connectionName: source-db, database: App}\n  target: {connectionName: target-db}\n`
+  const task = (name: string, reader: string) => `schemaVersion: 2\nname: ${name}\nscheduling: {mode: Continuous, frequencySeconds: 60}\nchangeProcessing:\n  reader: {kind: ${reader}, options: {}}\n  cache: {kind: StagingTable, options: {}}\n  writer: {kind: DeleteInsert, options: {}}\nendpoints:\n  source: {connectionName: source-db}\n  target: {connectionName: target-db}\n`
   const workspace = await mockWorkspace(page, { syncFiles: {
     'catalog-cache.yaml': CACHE,
     'config/replications/customers/task.yaml': task('customers', 'BatchReload'),
