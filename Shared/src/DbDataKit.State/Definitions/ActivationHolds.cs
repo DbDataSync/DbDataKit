@@ -20,7 +20,7 @@ public sealed class ActivationHolds(StateDatabase database)
             using var connection = database.OpenConnection();
             using var transaction = connection.BeginTransaction();
             var place = DefinitionPublisher.ForWrite(database, connection, transaction, channel, now);
-            using var cmd = database.Command(Module, connection, transaction, database.Dialect.Upsert("{table:definition_activation_hold}", "deployment, kind, name, held_by, held_at, expires_at", "$deployment, $kind, $name, $by, $now, $expires",
+            using var cmd = database.Command(Module, connection, transaction, database.Dialect.Upsert("{table:deployment_activation_hold}", "deployment, kind, name, held_by, held_at, expires_at", "$deployment, $kind, $name, $by, $now, $expires",
                 "deployment, kind, name", "held_by = EXCLUDED.held_by, held_at = EXCLUDED.held_at, expires_at = EXCLUDED.expires_at"));
             cmd.Bind(database, "kind", kind).Bind(database, "name", name).Bind(database, "deployment", place.Key).Bind(database, "by", by).Bind(database, "now", now).Bind(database, "expires", now + lease);
             cmd.ExecuteNonQuery();
@@ -34,7 +34,7 @@ public sealed class ActivationHolds(StateDatabase database)
         {
             using var connection = database.OpenConnection();
             if (DefinitionPublisher.ForRead(database, connection, null, channel) is not { } place) return false;
-            using var cmd = database.Command(Module, connection, "DELETE FROM {table:definition_activation_hold} WHERE deployment = $deployment AND kind = $kind AND name = $name AND held_by = $by;");
+            using var cmd = database.Command(Module, connection, "DELETE FROM {table:deployment_activation_hold} WHERE deployment = $deployment AND kind = $kind AND name = $name AND held_by = $by;");
             cmd.Bind(database, "kind", kind).Bind(database, "name", name).Bind(database, "deployment", place.Key).Bind(database, "by", by);
             return cmd.ExecuteNonQuery() == 1;
         });
@@ -50,7 +50,7 @@ public sealed class ActivationHolds(StateDatabase database)
         {
             using var connection = database.OpenConnection();
             var labels = DefinitionPublisher.Labels(database, connection, null);
-            using var cmd = database.Command(Module, connection, "SELECT kind, name, deployment, held_by, held_at, expires_at FROM {table:definition_activation_hold} WHERE kind = $kind AND expires_at > $now;");
+            using var cmd = database.Command(Module, connection, "SELECT kind, name, deployment, held_by, held_at, expires_at FROM {table:deployment_activation_hold} WHERE kind = $kind AND expires_at > $now;");
             cmd.Bind(database, "kind", kind).Bind(database, "now", now);
             using var reader = cmd.ExecuteReader();
             var found = new List<ActivationHold>();

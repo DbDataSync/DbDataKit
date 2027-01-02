@@ -28,7 +28,7 @@ public sealed partial class DefinitionPublisher
         {
             using var connection = _database.OpenConnection();
             var channelOf = ChannelLabels(_database, connection, null);
-            using var command = _database.Command(Module, connection, "SELECT deployment, version, previous_version, staged_version FROM {table:definition_serving} WHERE kind = $kind AND name = $name;");
+            using var command = _database.Command(Module, connection, "SELECT deployment, version, previous_version, staged_version FROM {table:deployment_serving} WHERE kind = $kind AND name = $name;");
             command.Bind(_database, "kind", kind).Bind(_database, "name", name);
             using var reader = command.ExecuteReader();
             var found = new List<DefinitionHead>();
@@ -44,7 +44,7 @@ public sealed partial class DefinitionPublisher
         {
             using var connection = _database.OpenConnection();
             var channelOf = ChannelLabels(_database, connection, null);
-            using var command = _database.Command(Module, connection, "SELECT kind, name, deployment, version, previous_version, staged_version FROM {table:definition_serving};");
+            using var command = _database.Command(Module, connection, "SELECT kind, name, deployment, version, previous_version, staged_version FROM {table:deployment_serving};");
             using var reader = command.ExecuteReader();
             var found = new List<DefinitionHead>();
             while (reader.Read())
@@ -59,7 +59,7 @@ public sealed partial class DefinitionPublisher
         {
             using var connection = _database.OpenConnection();
             var labels = Labels(_database, connection, null);
-            using var command = _database.Command(Module, connection, "SELECT id, action, deployment, version, actor_id, happened_at, note FROM {table:definition_event} WHERE kind = $kind AND name = $name ORDER BY id DESC;");
+            using var command = _database.Command(Module, connection, "SELECT id, action, deployment, version, actor_id, happened_at, note FROM {table:deployment_event} WHERE kind = $kind AND name = $name ORDER BY id DESC;");
             command.Bind(_database, "kind", kind).Bind(_database, "name", name);
             using var reader = command.ExecuteReader();
             var found = new List<DefinitionEventRow>();

@@ -65,6 +65,8 @@ export interface ChannelOrphan {
   /** A Gateway's or Runner's instance id, or `console` for the console's bindings.yml. */
   server: string
   server_name: string
+  /** The lifecycle the channel is of (an install has one, `default`). */
+  lifecycle?: string
   channel: string
   /** version, binding, app-instance, runner-channel or console-binding. */
   what: string
@@ -79,6 +81,9 @@ export interface ChannelOrphans {
   items: ChannelOrphan[]
   not_read: { server: string; server_name: string; problem: string }[]
 }
+
+/** The channel an item is kept under, named by its lifecycle and its name (`default / test`). */
+export const orphanChannel = (item: ChannelOrphan): string => (item.lifecycle ? `${item.lifecycle} / ${item.channel}` : item.channel)
 
 /** The words the list shows for what an item is. */
 export function orphanLabel(item: ChannelOrphan): string {

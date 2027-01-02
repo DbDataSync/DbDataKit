@@ -37,12 +37,12 @@ describe('the Channels page', () => {
     expect(html).toContain('channels-confirm-leaving')
     expect(html).toContain('The list leaves out &#x27;test&#x27;')
   })
-  it('lists what is left under a channel off the list with its server, offers each channel of the list to move it to, and names a server that did not answer', () => {
+  it('lists what is left under a channel off the list with its server and its lifecycle and channel, offers each channel of the list to move it to, and names a server that did not answer', () => {
     const html = renderToStaticMarkup(
       <OrphansView
         orphans={{
           items: [
-            { server: 'r1', server_name: 'Plant', channel: 'test', what: 'version', kind: 'integration', name: 'crm-sync', slot: null, detail: 'version 3 served' },
+            { server: 'r1', server_name: 'Plant', lifecycle: 'default', channel: 'test', what: 'version', kind: 'integration', name: 'crm-sync', slot: null, detail: 'version 3 served' },
             { server: 'g1', server_name: 'Edge gateway', channel: 'test', what: 'app-instance', kind: null, name: 'notes-test', slot: null, detail: 'runs the app notes' },
           ],
           not_read: [{ server: 'r2', server_name: 'Plant 2', problem: 'Plant 2 did not answer.' }],
@@ -52,6 +52,7 @@ describe('the Channels page', () => {
     )
     expect(html).toContain('data-what="version" data-server="Plant"')
     expect(html).toContain('integration crm-sync')
+    expect(html).toContain('default / test')
     expect(html).toContain('app instance notes-test')
     expect(html).toContain('<option value="qa">qa</option>')
     expect(html).toContain('channels-orphan-move')

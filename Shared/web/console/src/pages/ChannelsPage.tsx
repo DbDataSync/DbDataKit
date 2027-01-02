@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Fragment, useState } from 'react'
 import { CHANNEL_KINDS, channelsApi, ErrorBanner, releaseChannelsKey, useIsAdmin, useReleaseChannels, type ReleaseChannels } from '@dbdatakit/shell'
 import { ConsoleShell } from '../ConsoleShell'
-import { channelOrphansApi, channelOrphansKey, channelRows, channelsBody, channelsProblem, leavingWarning, removeChannel, renameChannel, orphanDoneText, orphanLabel, orphanProductionWarning, preflightRefusal, evaluationWarning, productionNames, type ChannelOrphan, type ChannelOrphans, type ChannelRow } from '../channels'
+import { channelOrphansApi, channelOrphansKey, channelRows, channelsBody, channelsProblem, leavingWarning, removeChannel, renameChannel, orphanChannel, orphanDoneText, orphanLabel, orphanProductionWarning, preflightRefusal, evaluationWarning, productionNames, type ChannelOrphan, type ChannelOrphans, type ChannelRow } from '../channels'
 
 export interface ChannelsViewProps {
   list: ReleaseChannels | undefined
@@ -120,7 +120,7 @@ export function OrphansView(p: OrphansViewProps) {
       {p.orphans.items.length === 0 && p.orphans.not_read.length === 0 && <div className="hint" data-testid="channels-orphans-none">Nothing is left under a channel the list does not hold.</div>}
       {p.orphans.items.length > 0 && (
         <div className="card flush" role="table" aria-label="Left under channels off the list">
-          <div className="grid-head" role="row" style={grid}><span>Server</span><span>Channel</span><span>What</span><span>Holds</span><span /></div>
+          <div className="grid-head" role="row" style={grid}><span>Server</span><span>Lifecycle / channel</span><span>What</span><span>Holds</span><span /></div>
           {p.orphans.items.map((item, i) => {
             const target = to[i] ?? p.channels[0] ?? ''
             const warning = target === '' ? null : orphanProductionWarning(item, target, p.production ?? [])
@@ -128,7 +128,7 @@ export function OrphansView(p: OrphansViewProps) {
               <Fragment key={i}>
               <div role="row" className="grid-row" style={grid} data-testid="channels-orphan" data-what={item.what} data-server={item.server_name}>
                 <span>{item.server_name}</span>
-                <span className="mono">{item.channel}</span>
+                <span className="mono">{orphanChannel(item)}</span>
                 <span>{orphanLabel(item)}</span>
                 <span className="hint">{item.detail}</span>
                 <span className="row" style={{ gap: 6 }}>

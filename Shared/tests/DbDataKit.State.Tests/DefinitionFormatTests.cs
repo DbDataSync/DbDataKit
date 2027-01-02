@@ -69,7 +69,7 @@ public sealed class DefinitionFormatTests : IDisposable
     public void A_database_migrated_from_before_the_column_keeps_its_versions_as_format_1(string engine)
     {
         var location = _engines.Create(engine);
-        var before = new StateModule("definitions", StateScopeKind.Group, DefinitionsModule.Module.Migrations.Take(3).ToList(), retention: DefinitionsModule.Module.Retention);
+        var before = new StateModule("definitions", StateScopeKind.Group, DefinitionsModule.Module.Migrations.Take(3).ToList());
         var old = location.Open([before], new StateScope(Group: "main"), time: _clock);
         using (var connection = old.OpenConnection())
         {

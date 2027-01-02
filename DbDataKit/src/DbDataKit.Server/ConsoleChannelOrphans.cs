@@ -43,7 +43,12 @@ public sealed record ChannelOrphan(
     [property: Description("The definition's kind (integration, app, semantic-model, ...) for a version or a binding; the section (delivery or models) for a console binding; null otherwise.")] string? Kind,
     [property: Description("The definition, the app instance, the console binding's slot, or for a runner channel the channel itself.")] string Name,
     [property: Description("The slot, for a binding of a definition's slot.")] string? Slot,
-    [property: Description("What it holds, in words: the versions served and staged, what a slot is bound to, the app an instance runs.")] string Detail);
+    [property: Description("What it holds, in words: the versions served and staged, what a slot is bound to, the app an instance runs.")] string Detail)
+{
+    /// <summary>The lifecycle the channel was in: the install's one lifecycle, whose channels list does not hold the channel now.</summary>
+    [Description("The lifecycle the channel is of (an install has one, 'default'); the channel is named by its lifecycle and its name.")]
+    public string Lifecycle { get; init; } = ReleaseChannelList.DefaultLifecycle;
+}
 
 /// <summary>A server the list could not ask.</summary>
 public sealed record ChannelOrphanServer(
@@ -146,7 +151,7 @@ public sealed class ConsoleChannelOrphans(ConsoleChannels channels, ConsoleInsta
                 if ((string?)app["channel"] is { } channel && !list.Contains(channel))
                     items.Add(new(server.InstanceId, server.Name, channel, ChannelOrphanKinds.AppInstance, null, (string?)app["name"] ?? "", null, $"runs the app {(string?)app["app"]}"));
         }
-        return new([.. items.OrderBy(i => i.ServerName, StringComparer.Ordinal).ThenBy(i => i.Channel, StringComparer.Ordinal)
+        return new([.. items.Select(i => i with { Lifecycle = list.Lifecycle }).OrderBy(i => i.ServerName, StringComparer.Ordinal).ThenBy(i => i.Channel, StringComparer.Ordinal)
             .ThenBy(i => Order(i.What)).ThenBy(i => i.Kind, StringComparer.Ordinal).ThenBy(i => i.Name, StringComparer.Ordinal).ThenBy(i => i.Slot, StringComparer.Ordinal)], notRead);
     }
 

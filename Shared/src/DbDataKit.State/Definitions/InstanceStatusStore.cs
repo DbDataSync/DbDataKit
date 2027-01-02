@@ -62,12 +62,12 @@ public sealed class InstanceStatusStore(StateDatabase database)
             using var transaction = connection.BeginTransaction();
             var place = DefinitionPublisher.ForWrite(database, connection, transaction, channel, now);
             using var update = database.Command(Module, connection, transaction,
-                $"UPDATE {{table:definition_instance_status}} SET version = $version, state = $state, error_text = {(text is null ? "NULL" : "$error")}, note_text = {(note is null ? "NULL" : "$note")}, has_losses = $losses, reported_at = $now, gone_at = NULL WHERE instance = $instance AND deployment = $deployment AND kind = $kind AND name = $name;");
+                $"UPDATE {{table:deployment_instance_status}} SET version = $version, state = $state, error_text = {(text is null ? "NULL" : "$error")}, note_text = {(note is null ? "NULL" : "$note")}, has_losses = $losses, reported_at = $now, gone_at = NULL WHERE instance = $instance AND deployment = $deployment AND kind = $kind AND name = $name;");
             Bind(update, instance, kind, name, place.Key, version, state, text, note, hasLosses, now);
             if (update.ExecuteNonQuery() == 0)
             {
                 using var insert = database.Command(Module, connection, transaction,
-                    $"INSERT INTO {{table:definition_instance_status}} (instance, deployment, kind, name, version, state, error_text, note_text, has_losses, reported_at, gone_at) VALUES ($instance, $deployment, $kind, $name, $version, $state, {(text is null ? "NULL" : "$error")}, {(note is null ? "NULL" : "$note")}, $losses, $now, NULL);");
+                    $"INSERT INTO {{table:deployment_instance_status}} (instance, deployment, kind, name, version, state, error_text, note_text, has_losses, reported_at, gone_at) VALUES ($instance, $deployment, $kind, $name, $version, $state, {(text is null ? "NULL" : "$error")}, {(note is null ? "NULL" : "$note")}, $losses, $now, NULL);");
                 Bind(insert, instance, kind, name, place.Key, version, state, text, note, hasLosses, now);
                 insert.ExecuteNonQuery();
             }
@@ -99,7 +99,7 @@ public sealed class InstanceStatusStore(StateDatabase database)
         {
             using var connection = database.OpenConnection();
             var labels = DefinitionPublisher.ChannelLabels(database, connection, null);
-            using var command = database.Command(Module, connection, "SELECT instance, kind, name, deployment, version, state, error_text, reported_at, gone_at, note_text, has_losses FROM {table:definition_instance_status} WHERE instance = $instance ORDER BY kind, name, deployment;");
+            using var command = database.Command(Module, connection, "SELECT instance, kind, name, deployment, version, state, error_text, reported_at, gone_at, note_text, has_losses FROM {table:deployment_instance_status} WHERE instance = $instance ORDER BY kind, name, deployment;");
             command.Bind(database, "instance", instance);
             // a named deployment's rows are not a channel's
             return (IReadOnlyList<InstanceStatus>)[.. Read(command, labels).OrderBy(s => s.Gone).ThenBy(s => s.Kind, StringComparer.Ordinal).ThenBy(s => s.Name, StringComparer.Ordinal).ThenBy(s => s.Channel, StringComparer.Ordinal)];
@@ -107,7 +107,7 @@ public sealed class InstanceStatusStore(StateDatabase database)
 
     private List<InstanceStatus> RowsOf(DbConnection connection, DbTransaction? transaction, string kind, string name, DefinitionPublisher.Place place)
     {
-        using var command = database.Command(Module, connection, transaction, "SELECT instance, kind, name, deployment, version, state, error_text, reported_at, gone_at, note_text, has_losses FROM {table:definition_instance_status} WHERE deployment = $deployment AND kind = $kind AND name = $name;");
+        using var command = database.Command(Module, connection, transaction, "SELECT instance, kind, name, deployment, version, state, error_text, reported_at, gone_at, note_text, has_losses FROM {table:deployment_instance_status} WHERE deployment = $deployment AND kind = $kind AND name = $name;");
         command.Bind(database, "deployment", place.Key).Bind(database, "kind", kind).Bind(database, "name", name);
         return [.. Read(command, _ => place.Channel).Select(s => s with { Deployment = place.Deployment }).OrderBy(s => s.Gone).ThenBy(s => s.Instance, StringComparer.Ordinal)];
     }
@@ -130,7 +130,7 @@ public sealed class InstanceStatusStore(StateDatabase database)
         return database.Retry(() =>
         {
             using var connection = database.OpenConnection();
-            using var command = database.Command(Module, connection, "UPDATE {table:definition_instance_status} SET gone_at = $now WHERE instance = $instance AND gone_at IS NULL;");
+            using var command = database.Command(Module, connection, "UPDATE {table:deployment_instance_status} SET gone_at = $now WHERE instance = $instance AND gone_at IS NULL;");
             command.Bind(database, "now", now).Bind(database, "instance", instance);
             return command.ExecuteNonQuery();
         });
@@ -142,7 +142,7 @@ public sealed class InstanceStatusStore(StateDatabase database)
         var known = database.Retry(() =>
         {
             using var connection = database.OpenConnection();
-            using var command = database.Command(Module, connection, "SELECT DISTINCT instance FROM {table:definition_instance_status} WHERE gone_at IS NULL;");
+            using var command = database.Command(Module, connection, "SELECT DISTINCT instance FROM {table:deployment_instance_status} WHERE gone_at IS NULL;");
             using var reader = command.ExecuteReader();
             var found = new List<string>();
             while (reader.Read()) found.Add(reader.GetString(0));
@@ -173,7 +173,7 @@ public sealed class InstanceStatusStore(StateDatabase database)
     internal StageProgress Progress(DbConnection connection, DbTransaction? transaction, string kind, string name, DefinitionPublisher.Place place, IReadOnlyCollection<string> live)
     {
         int? staged;
-        using (var command = database.Command(Module, connection, transaction, "SELECT staged_version FROM {table:definition_serving} WHERE kind = $kind AND name = $name AND deployment = $deployment;"))
+        using (var command = database.Command(Module, connection, transaction, "SELECT staged_version FROM {table:deployment_serving} WHERE kind = $kind AND name = $name AND deployment = $deployment;"))
         {
             command.Bind(database, "kind", kind).Bind(database, "name", name).Bind(database, "deployment", place.Key);
             staged = command.ExecuteScalar() is { } value and not DBNull ? Convert.ToInt32(value, System.Globalization.CultureInfo.InvariantCulture) : null;

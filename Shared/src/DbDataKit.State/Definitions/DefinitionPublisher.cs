@@ -387,7 +387,7 @@ public sealed partial class DefinitionPublisher
         foreach (var registered in _kinds!.All)
         {
             var names = new List<(string Name, int Version)>();
-            using (var command = _database.Command(Module, c.Connection, c.Transaction, "SELECT name, version FROM {table:definition_serving} WHERE kind = $kind AND deployment = $deployment ORDER BY name;"))
+            using (var command = _database.Command(Module, c.Connection, c.Transaction, "SELECT name, version FROM {table:deployment_serving} WHERE kind = $kind AND deployment = $deployment ORDER BY name;"))
             {
                 command.Bind(_database, "kind", registered.Name).Bind(_database, "deployment", place.Key);
                 using var reader = command.ExecuteReader();
@@ -415,7 +415,7 @@ public sealed partial class DefinitionPublisher
             if (found is not { } place) return false;
             if (ReadHead(connection, transaction, kind, name, place) is not { } head) return false;
             CheckExpected(kind, name, expectedVersion, head);
-            using var delete = _database.Command(Module, connection, transaction, "DELETE FROM {table:definition_serving} WHERE kind = $kind AND name = $name AND deployment = $deployment;");
+            using var delete = _database.Command(Module, connection, transaction, "DELETE FROM {table:deployment_serving} WHERE kind = $kind AND name = $name AND deployment = $deployment;");
             delete.Bind(_database, "kind", kind).Bind(_database, "name", name).Bind(_database, "deployment", place.Key).ExecuteNonQuery();
             Log(connection, transaction, "retire", kind, name, place, head.Active, by, now);
             transaction.Commit();
@@ -581,7 +581,7 @@ public sealed partial class DefinitionPublisher
 
     private IReadOnlyList<DefinitionHead> HeadsIn(DbConnection connection, string kind, Place place)
     {
-        using var command = _database.Command(Module, connection, "SELECT name, version, previous_version, staged_version FROM {table:definition_serving} WHERE kind = $kind AND deployment = $deployment ORDER BY name;");
+        using var command = _database.Command(Module, connection, "SELECT name, version, previous_version, staged_version FROM {table:deployment_serving} WHERE kind = $kind AND deployment = $deployment ORDER BY name;");
         command.Bind(_database, "kind", kind).Bind(_database, "deployment", place.Key);
         using var reader = command.ExecuteReader();
         var found = new List<DefinitionHead>();
@@ -903,11 +903,11 @@ public sealed partial class DefinitionPublisher
         var unbound = Resolve(connection, transaction, kind, name, place.Channel, slots).Where(r => r.Source == SlotSource.Missing).ToList();
         if (unbound.Count == 0) return;
         var names = string.Join(", ", unbound.Select(r => $"'{r.Slot}'"));
-        var message = $"The {kind} '{name}' version {version.Version} needs {(unbound.Count == 1 ? "the slot" : "the slots")} {names} bound in place '{place.Channel}', and {(unbound.Count == 1 ? "it has" : "they have")} no binding there.";
+        var message = $"The {kind} '{name}' version {version.Version} needs {(unbound.Count == 1 ? "the slot" : "the slots")} {names} bound in channel '{place.Channel}', and {(unbound.Count == 1 ? "it has" : "they have")} no binding there.";
         if (_kinds.Require(kind).HowToBind is { } how) throw new PublishRefusedException(PublishRefusal.UnboundSlot, message + " " + how(name, place.Channel, [.. unbound.Select(r => r.Slot)]));
         // a write slot (and a slot that does not say it is only read) is never inherited from production
         if (!ReleaseChannels().IsProduction(place.Channel) && unbound.Where(r => r.Access == SlotAccess.Write).Select(r => $"'{r.Slot}'").ToList() is { Count: > 0 } writes)
-            message += $" No write binding in this place: {string.Join(", ", writes)} {(writes.Count == 1 ? "is" : "are")} not declared `access: read`, and a write is never inherited from production.";
+            message += $" No write binding in this channel: {string.Join(", ", writes)} {(writes.Count == 1 ? "is" : "are")} not declared `access: read`, and a write is never inherited from production.";
         throw new PublishRefusedException(PublishRefusal.UnboundSlot, message);
     }
 
@@ -998,7 +998,7 @@ public sealed partial class DefinitionPublisher
 
     private Pointer? ReadHead(DbConnection connection, DbTransaction? transaction, string kind, string name, Place place)
     {
-        using var command = _database.Command(Module, connection, transaction, "SELECT version, previous_version, staged_version, staged_at, staged_by FROM {table:definition_serving} WHERE kind = $kind AND name = $name AND deployment = $deployment;");
+        using var command = _database.Command(Module, connection, transaction, "SELECT version, previous_version, staged_version, staged_at, staged_by FROM {table:deployment_serving} WHERE kind = $kind AND name = $name AND deployment = $deployment;");
         command.Bind(_database, "kind", kind).Bind(_database, "name", name).Bind(_database, "deployment", place.Key);
         using var reader = command.ExecuteReader();
         return reader.Read() ? new Pointer(reader.Int32(0), reader.NullableInt32(1), reader.NullableInt32(2), reader.NullableTime(3), reader.IsDBNull(4) ? null : reader.GetString(4)) : null;
@@ -1018,8 +1018,8 @@ public sealed partial class DefinitionPublisher
         var stagedAt = Value("staged_at", head.Staged is not null && head.StagedAt is not null);
         var stagedBy = Value("staged_by", head.Staged is not null && head.StagedBy is not null);
         var sql = exists
-            ? $"UPDATE {{table:definition_serving}} SET version = $version, previous_version = {previous}, staged_version = {staged}, staged_at = {stagedAt}, staged_by = {stagedBy}{(activeChanged ? ", switched_at = $now, switched_by = $by" : "")} WHERE kind = $kind AND name = $name AND deployment = $deployment{(guard is null ? "" : " AND version = $guard_version")}{(guard is { CheckStaged: true } ? " AND staged_version = $guard_staged" : "")};"
-            : $"INSERT INTO {{table:definition_serving}} (deployment, kind, name, version, previous_version, staged_version, staged_at, staged_by, switched_at, switched_by) VALUES ($deployment, $kind, $name, $version, {previous}, {staged}, {stagedAt}, {stagedBy}, $now, $by);";
+            ? $"UPDATE {{table:deployment_serving}} SET version = $version, previous_version = {previous}, staged_version = {staged}, staged_at = {stagedAt}, staged_by = {stagedBy}{(activeChanged ? ", switched_at = $now, switched_by = $by" : "")} WHERE kind = $kind AND name = $name AND deployment = $deployment{(guard is null ? "" : " AND version = $guard_version")}{(guard is { CheckStaged: true } ? " AND staged_version = $guard_staged" : "")};"
+            : $"INSERT INTO {{table:deployment_serving}} (deployment, kind, name, version, previous_version, staged_version, staged_at, staged_by, switched_at, switched_by) VALUES ($deployment, $kind, $name, $version, {previous}, {staged}, {stagedAt}, {stagedBy}, $now, $by);";
         using var command = _database.Command(Module, connection, transaction, sql);
         command.Bind(_database, "kind", kind).Bind(_database, "name", name).Bind(_database, "deployment", place.Key).Bind(_database, "version", (long)head.Active);
         if (activeChanged || !exists) command.Bind(_database, "now", now).Bind(_database, "by", by);
@@ -1038,7 +1038,7 @@ public sealed partial class DefinitionPublisher
 
     private StagedHold? ReadHold(DbConnection connection, DbTransaction? transaction, string kind, string name, Place place)
     {
-        using var command = _database.Command(Module, connection, transaction, "SELECT version, reason, held_by, held_at FROM {table:definition_staged_hold} WHERE kind = $kind AND name = $name AND deployment = $deployment;");
+        using var command = _database.Command(Module, connection, transaction, "SELECT version, reason, held_by, held_at FROM {table:deployment_staged_hold} WHERE kind = $kind AND name = $name AND deployment = $deployment;");
         command.Bind(_database, "kind", kind).Bind(_database, "name", name).Bind(_database, "deployment", place.Key);
         using var reader = command.ExecuteReader();
         return reader.Read() ? new StagedHold(kind, name, place.Channel, reader.Int32(0), reader.GetString(1), reader.GetString(2), reader.Time(3)) { Deployment = place.Deployment } : null;
@@ -1046,7 +1046,7 @@ public sealed partial class DefinitionPublisher
 
     private void PutHold(DbConnection connection, DbTransaction transaction, string kind, string name, Place place, int version, string reason, string by, DateTimeOffset now)
     {
-        using var command = _database.Command(Module, connection, transaction, _database.Dialect.Upsert("{table:definition_staged_hold}", "deployment, kind, name, version, reason, held_by, held_at", "$deployment, $kind, $name, $version, $reason, $by, $now",
+        using var command = _database.Command(Module, connection, transaction, _database.Dialect.Upsert("{table:deployment_staged_hold}", "deployment, kind, name, version, reason, held_by, held_at", "$deployment, $kind, $name, $version, $reason, $by, $now",
             "deployment, kind, name", "version = EXCLUDED.version, reason = EXCLUDED.reason, held_by = EXCLUDED.held_by, held_at = EXCLUDED.held_at"));
         command.Bind(_database, "kind", kind).Bind(_database, "name", name).Bind(_database, "deployment", place.Key).Bind(_database, "version", (long)version).Bind(_database, "reason", reason).Bind(_database, "by", by).Bind(_database, "now", now);
         command.ExecuteNonQuery();
@@ -1054,7 +1054,7 @@ public sealed partial class DefinitionPublisher
 
     private void RemoveHold(DbConnection connection, DbTransaction transaction, string kind, string name, Place place)
     {
-        using var command = _database.Command(Module, connection, transaction, "DELETE FROM {table:definition_staged_hold} WHERE kind = $kind AND name = $name AND deployment = $deployment;");
+        using var command = _database.Command(Module, connection, transaction, "DELETE FROM {table:deployment_staged_hold} WHERE kind = $kind AND name = $name AND deployment = $deployment;");
         command.Bind(_database, "kind", kind).Bind(_database, "name", name).Bind(_database, "deployment", place.Key);
         command.ExecuteNonQuery();
     }
@@ -1062,7 +1062,7 @@ public sealed partial class DefinitionPublisher
     private void Log(DbConnection connection, DbTransaction transaction, string action, string kind, string name, Place place, int version, string by, DateTimeOffset now, string? note = null)
     {
         using var command = _database.Command(Module, connection, transaction,
-            $"INSERT INTO {{table:definition_event}} (action, deployment, kind, name, version, actor_id, happened_at, note) VALUES ($action, $deployment, $kind, $name, $version, $by, $now, {(note is null ? "NULL" : "$note")});");
+            $"INSERT INTO {{table:deployment_event}} (action, deployment, kind, name, version, actor_id, happened_at, note) VALUES ($action, $deployment, $kind, $name, $version, $by, $now, {(note is null ? "NULL" : "$note")});");
         command.Bind(_database, "action", action).Bind(_database, "kind", kind).Bind(_database, "name", name).Bind(_database, "deployment", place.Key).Bind(_database, "version", (long)version).Bind(_database, "by", by).Bind(_database, "now", now);
         if (note is not null) command.Bind(_database, "note", note);
         command.ExecuteNonQuery();

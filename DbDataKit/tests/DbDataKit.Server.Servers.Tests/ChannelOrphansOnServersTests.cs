@@ -211,7 +211,7 @@ public sealed class ChannelOrphansOnServersTests : IAsyncLifetime
         var binding = Item(left!, "Plant", "binding", "sample");
         Assert.Equal(("test", "integration", "source", "bound to erp"), ((string?)binding["channel"], (string?)binding["kind"], (string?)binding["slot"], (string?)binding["detail"]));
         var version = Item(left!, "Plant", "version", "sample");
-        Assert.Equal(("test", "integration", "version 1 served"), ((string?)version["channel"], (string?)version["kind"], (string?)version["detail"]));
+        Assert.Equal(("default", "test", "integration", "version 1 served"), ((string?)version["lifecycle"], (string?)version["channel"], (string?)version["kind"], (string?)version["detail"]));
         var instance = Item(left!, "Edge gateway", "app-instance", "notes-test");
         Assert.Equal("test", (string?)instance["channel"]);
         var appVersion = Item(left!, "Edge gateway", "version", "notes");
@@ -222,6 +222,7 @@ public sealed class ChannelOrphansOnServersTests : IAsyncLifetime
             var asked = item.DeepClone().AsObject();
             asked.Remove("server_name");
             asked.Remove("detail");
+            asked.Remove("lifecycle");
             if (to is not null) asked["to"] = to;
             return asked;
         }

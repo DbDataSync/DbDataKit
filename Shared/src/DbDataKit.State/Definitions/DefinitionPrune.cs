@@ -50,7 +50,7 @@ public sealed partial class DefinitionPublisher
 
             var reasons = new Dictionary<int, string>();
             var labels = Labels(_database, connection, transaction);
-            using (var command = _database.Command(Module, connection, transaction, "SELECT deployment, version, previous_version, staged_version FROM {table:definition_serving} WHERE kind = $kind AND name = $name;"))
+            using (var command = _database.Command(Module, connection, transaction, "SELECT deployment, version, previous_version, staged_version FROM {table:deployment_serving} WHERE kind = $kind AND name = $name;"))
             {
                 command.Bind(_database, "kind", kind).Bind(_database, "name", name);
                 using var reader = command.ExecuteReader();

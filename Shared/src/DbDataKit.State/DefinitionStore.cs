@@ -72,7 +72,7 @@ public sealed partial class DefinitionStore(StateDatabase database) : IDefinitio
         database.Retry(() =>
         {
             using var connection = database.OpenConnection();
-            using var command = database.Command(Module, connection, "SELECT MAX(id) FROM {table:definition_event};");
+            using var command = database.Command(Module, connection, "SELECT MAX(id) FROM {table:deployment_event};");
             return command.ExecuteScalar() is { } id and not DBNull ? Convert.ToInt64(id, System.Globalization.CultureInfo.InvariantCulture) : 0L;
         });
 
@@ -90,7 +90,7 @@ public sealed partial class DefinitionStore(StateDatabase database) : IDefinitio
             if (DefinitionPublisher.ForRead(database, connection, null, channel) is not { } place) return [];
             using var command = database.Command(Module, connection, """
                 SELECT v.kind, v.name, v.version, v.hash, v.content, v.depends_on, v.published_by, v.published_at, v.note, v.format, v.signature, v.signer, v.build_record
-                FROM {table:definition_serving} s JOIN {table:definition_version} v ON v.kind = s.kind AND v.name = s.name AND v.version = s.version
+                FROM {table:deployment_serving} s JOIN {table:definition_version} v ON v.kind = s.kind AND v.name = s.name AND v.version = s.version
                 WHERE s.kind = $kind AND s.deployment = $deployment ORDER BY v.name;
                 """);
             command.Bind(database, "kind", kind).Bind(database, "deployment", place.Key);
@@ -106,7 +106,7 @@ public sealed partial class DefinitionStore(StateDatabase database) : IDefinitio
         {
             using var connection = database.OpenConnection();
             var channelOf = DefinitionPublisher.ChannelLabels(database, connection, null);
-            using var command = database.Command(Module, connection, "SELECT DISTINCT deployment FROM {table:definition_serving} WHERE kind = $kind;");
+            using var command = database.Command(Module, connection, "SELECT DISTINCT deployment FROM {table:deployment_serving} WHERE kind = $kind;");
             command.Bind(database, "kind", kind);
             using var reader = command.ExecuteReader();
             var found = new List<string>();
@@ -134,7 +134,7 @@ public sealed partial class DefinitionStore(StateDatabase database) : IDefinitio
         {
             using var connection = database.OpenConnection();
             var labels = DefinitionPublisher.Labels(database, connection, null);
-            using var command = database.Command(Module, connection, "SELECT id, action, kind, name, deployment, version, actor_id, happened_at FROM {table:definition_event} WHERE id > $since ORDER BY id;");
+            using var command = database.Command(Module, connection, "SELECT id, action, kind, name, deployment, version, actor_id, happened_at FROM {table:deployment_event} WHERE id > $since ORDER BY id;");
             command.Bind(database, "since", sinceId);
             using var reader = command.ExecuteReader();
             var found = new List<DefinitionEvent>();
@@ -148,7 +148,7 @@ public sealed partial class DefinitionStore(StateDatabase database) : IDefinitio
 
     private (int Version, int? Previous)? Serving(DbConnection connection, DbTransaction? transaction, string kind, string name, string deployment)
     {
-        using var command = database.Command(Module, connection, transaction, "SELECT version, previous_version FROM {table:definition_serving} WHERE kind = $kind AND name = $name AND deployment = $deployment;");
+        using var command = database.Command(Module, connection, transaction, "SELECT version, previous_version FROM {table:deployment_serving} WHERE kind = $kind AND name = $name AND deployment = $deployment;");
         command.Bind(database, "kind", kind).Bind(database, "name", name).Bind(database, "deployment", deployment);
         using var reader = command.ExecuteReader();
         return reader.Read() ? (reader.Int32(0), reader.NullableInt32(1)) : null;
