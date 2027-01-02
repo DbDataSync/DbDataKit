@@ -400,7 +400,7 @@ public sealed class VaultServiceSignInDockerTests(ServiceHostDockerTests.Engine 
         var clock = new Later();
         var links = new DbDataKit.Monitoring.LinkBook();
         var chosen = new VaultAuditSettings(7, $"tcp://127.0.0.1:{((IPEndPoint)listener.LocalEndpoint).Port}");
-        await using (var audit = new HostVaultAudit(platform, Path.Combine(root, "vault-audit.json"), _ => Task.FromResult(chosen), links, clock))
+        await using (var audit = new HostVaultAudit(platform, Path.Combine(root, "vault-audit.json"), _ => Task.FromResult(chosen), links, clock, trustDomain: () => DbDataKit.Trust.LocalSuiteIssuer.TestDomain))
         {
             await audit.LookNowAsync(Placed, container, Cancel);
             await audit.Copying;
