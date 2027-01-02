@@ -67,6 +67,10 @@ BACKUPRESTORE, OPENBAO and TRUST. Items already found that the review must cover
 - (Second review.) The Raft snapshots are files only root can read, opened by the seal key: a snapshot and the seal key together give every secret of the zone
   (`docs/vaults.md`, "Snapshots of the cluster").
 - The signer signs any trust policy file that is valid. A compromised console could have a policy it wrote signed, and the signer only reports that the policy was widened (`SuiteSigner.cs`).
+- SECURITYREVIEW-1's run of 2027-01-02 found three faults that are now task rows in TRUST (owner, 2027-01-02): the signer's server join issues a
+  `host` certificate for a machine's token (TRUST-10); the flag that says a host is on the console's machine is the console's word, and it yields
+  the default zone's vault and reconciler certificates (TRUST-11); `read_secrets` and `read_source` rules take any caller kind, the console included
+  (TRUST-12). Its other findings are not placed yet.
 
 ## Tasks
 
