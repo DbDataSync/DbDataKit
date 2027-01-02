@@ -41,7 +41,7 @@ public static class SignerProtocol
     public const string Renew = "renew";
 
     /// <summary>
-    /// A vault node's certificate (<c>dbdatakit:vault:&lt;zone&gt;:&lt;machine&gt;</c>), asked by the host of the node's machine with its own certificate
+    /// A vault node's certificate (<c>spiffe://&lt;trust domain&gt;/vault/&lt;zone&gt;/&lt;machine&gt;</c>), asked by the host of the node's machine with its own certificate
     /// and signed with its key, for a node the policy the signer signed last places on that machine.
     /// </summary>
     public const string Vault = "vault";
@@ -112,7 +112,7 @@ public sealed record SignerRequest(string? Schema, string? Call)
     /// <summary><see cref="SignerProtocol.HostJoin"/>: the host's join request as it sent it.</summary>
     public HostJoinRequest? MachineJoin { get; init; }
 
-    /// <summary>The name the console expects the certificate to carry (<c>dbdatakit:runner:eu:runner-1</c>); the signer refuses a join whose token gives another.</summary>
+    /// <summary>The name the console expects the certificate to carry (<c>spiffe://suite.example.com/runner/eu/runner-1</c>); the signer refuses a join whose token gives another.</summary>
     public string? Name { get; init; }
 
     /// <summary><see cref="SignerProtocol.Console"/>, <see cref="SignerProtocol.Renew"/>, <see cref="SignerProtocol.Vault"/>: the certificate request, base64 DER;
@@ -152,7 +152,7 @@ public sealed record SignerRequest(string? Schema, string? Call)
     /// </summary>
     public JoinedProxy[]? Proxies { get; init; }
 
-    /// <summary><see cref="SignerProtocol.Publish"/>: the parts of the policy to sign beside the whole (<see cref="DbDataKit.Trust.PolicyParts.KeyOf"/>).</summary>
+    /// <summary><see cref="SignerProtocol.Publish"/>: the parts of the policy to sign beside the whole (<see cref="DbDataKit.Trust.PolicyParts.KeyOf(DbDataKit.Trust.SuiteName)"/>).</summary>
     public string[]? Parts { get; init; }
 }
 

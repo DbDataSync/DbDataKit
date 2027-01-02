@@ -242,7 +242,7 @@ public sealed class ConsoleIdentityHomeTests : IAsyncLifetime
         var client = Home.Record!.ClientId;
 
         // the second instance joins as a join records it: the group's instance id, from an address of its own
-        var second = new JoinedServer(first.Server.Id, "Gateway main", "gateway", new Uri("https://127.0.0.1:1"), "", [], ServerRole.Admin, "main", "jt-2", "test", DateTimeOffset.UtcNow);
+        var second = new JoinedServer(first.Server.Id, "Gateway main", "gateway", new Uri("https://127.0.0.1:1"), "", [], ServerRole.Admin, "main", "jt-2", "test", DateTimeOffset.UtcNow) { TrustDomain = DbDataKit.Trust.LocalSuiteIssuer.TestDomain };
         await console.Services.GetRequiredService<ConsoleJoins>().RecordAsync(second, ct);
         await PassAsync();
 

@@ -1,0 +1,32 @@
+{
+  "schema": "build-replications/1",
+  "references": [
+    {
+      "reference": "erp-sync/erp/orders",
+      "project": "erp-sync",
+      "package": "erp-sync",
+      "replication": "erp",
+      "mapping": "orders",
+      "target_slots": [
+        "warehouse"
+      ],
+      "schema_name": "dbo",
+      "table": "orders",
+      "columns": [
+        {
+          "name": "order_id",
+          "type": "BIGINT",
+          "nullable": false
+        },
+        {
+          "name": "amount",
+          "type": "DECIMAL(18, 2)",
+          "nullable": true
+        }
+      ],
+      "key": [
+        "order_id"
+      ]
+    }
+  ]
+}

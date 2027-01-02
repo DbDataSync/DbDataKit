@@ -37,6 +37,13 @@ public sealed class HostSigner(HostSettings settings, IServiceContainers platfor
     /// <summary>The signer's program in the host's image.</summary>
     public static readonly IReadOnlyList<string> Command = [HostContainerSpec.ProgramPath, "signer", "serve"];
 
+    /// <summary>The option of <see cref="Command"/> that names the trust domain the signer writes into the root it makes at its first start.</summary>
+    public const string TrustDomainOption = "--trust-domain";
+
+    /// <summary>The signer's command under <paramref name="settings"/>: <see cref="Command"/>, with the trust domain <c>signer.trust_domain</c> names.</summary>
+    public static IReadOnlyList<string> CommandOf(HostSettings settings) =>
+        settings.Signer?.TrustDomain is { } domain ? [.. Command, TrustDomainOption, domain] : Command;
+
     private readonly ILogger log = log ?? NullLogger.Instance;
 
     /// <summary>Whether a host with <paramref name="settings"/> runs the signer: it runs on the machine whose host runs the console.</summary>
@@ -65,7 +72,7 @@ public sealed class HostSigner(HostSettings settings, IServiceContainers platfor
         new(Service, ContainerName, image, $"{RunsAs.Uid}:{RunsAs.Gid}", FolderOf(settings), null, [], [], settings.Prefix)
         {
             RelayFolder = endpoints?.RelayFolder,
-            Entrypoint = Command,
+            Entrypoint = CommandOf(settings),
         };
 
     /// <summary>

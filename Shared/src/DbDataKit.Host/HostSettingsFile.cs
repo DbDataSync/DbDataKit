@@ -92,7 +92,10 @@ public static partial class HostSettingsFile
 
     /// <summary>The section of the signer's copies: <c>signer: { backup_directory: /backup/signer }</c>.</summary>
     public const string SignerKey = "signer";
-    private static readonly string[] SignerKeys = [BackupDirectoryKey];
+    private static readonly string[] SignerKeys = [BackupDirectoryKey, TrustDomainKey];
+
+    /// <summary>The key of the signer's section that names the suite's trust domain: <c>signer: { trust_domain: suite.example.com }</c>.</summary>
+    public const string TrustDomainKey = "trust_domain";
 
     // the keys of a connection string that name a login or its password, in the spellings SqlClient and Npgsql take
     private static readonly string[] LoginKeys = ["user id", "userid", "uid", "user", "username", "user name"];
@@ -479,16 +482,26 @@ public static partial class HostSettingsFile
     }
 
     // the commits whose releases the machine trusts from any ref: a list of full commit ids
-    // the signer: section: the folder the host keeps a sealed copy of the signer's records in each day, an absolute folder of the machine
+    // the signer: section: the folder the host keeps a sealed copy of the signer's records in each day, an absolute folder of the machine, and the
+    // suite's trust domain, which the signer writes into the root it makes at its first start
     private static HostSignerSettings? Signer(YamlMapping root, string source)
     {
         if (root.Get(SignerKey) is not { } node) return null;
         if (node is not YamlMapping signer)
             throw new HostSettingsException($"{source}: `signer` (line {node.Line}) must be a mapping, like `signer: {{ backup_directory: /backup/signer }}`.");
         Known(signer, SignerKeys, source, "signer.");
-        if (signer.Get(BackupDirectoryKey) is not { } folderNode)
-            throw new HostSettingsException($"{source}: `signer.{BackupDirectoryKey}` is missing (line {node.Line}); it is the folder the host keeps the copies of the signer's records in.");
-        return new HostSignerSettings(BackupFolder(folderNode, source, $"signer.{BackupDirectoryKey}", "/backup/signer"));
+        var folderNode = signer.Get(BackupDirectoryKey);
+        var domainNode = signer.Get(TrustDomainKey);
+        if (folderNode is null && domainNode is null)
+            throw new HostSettingsException($"{source}: `signer` (line {node.Line}) names neither `{BackupDirectoryKey}`, the folder the host keeps the copies of the signer's records in, nor `{TrustDomainKey}`, the suite's trust domain.");
+        string? domain = null;
+        if (domainNode is not null)
+        {
+            domain = Text(domainNode, source, $"signer.{TrustDomainKey}");
+            if (DbDataKit.Trust.SuiteTrustDomain.Problem(domain) is { } problem)
+                throw new HostSettingsException($"{source}: `signer.{TrustDomainKey}` (line {domainNode.Line}): {problem}.");
+        }
+        return new HostSignerSettings(folderNode is null ? null : BackupFolder(folderNode, source, $"signer.{BackupDirectoryKey}", "/backup/signer"), domain);
     }
 
     // an absolute folder of the machine, as a Linux path whichever system reads the file: the host that copies runs on Linux

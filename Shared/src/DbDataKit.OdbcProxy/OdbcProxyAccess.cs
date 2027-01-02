@@ -48,7 +48,7 @@ public sealed class OdbcProxyAccess(SuiteTrustFolder folder, TimeProvider? clock
 }
 
 /// <summary>A caller the proxy knows by its suite certificate, and the source it asked for.</summary>
-/// <param name="Peer">Its suite name (<c>dbdatakit:runner:eu:runner-4f2a</c>), recorded with every read.</param>
+/// <param name="Peer">Its suite name (<c>spiffe://suite.example.com/runner/eu/runner-4f2a</c>), recorded with every read.</param>
 public sealed record OdbcProxyCaller(string Peer, string Kind, string? Group, string Instance, string Source);
 
 /// <summary>What <see cref="OdbcProxyAccess.Decide"/> answered: the caller, and when refused the rule and why (the message the caller is told).</summary>

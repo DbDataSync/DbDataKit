@@ -31,6 +31,12 @@ public sealed record BuildColumnType(string Name, string? Type, bool Nullable, s
 /// </summary>
 public interface IBuildEngine
 {
+    /// <summary>
+    /// Runs <paramref name="call"/>, a call on a copy of a project made outside its workspace (compile and import run on one), with the replication mappings the project's models refer to resolved in the Sync projects of the
+    /// workspace at <paramref name="workspaceRoot"/>, as a call on the project in place resolves them in its own workspace. An engine that resolves no references runs the call as it is.
+    /// </summary>
+    BuildAnswer InWorkspace(string workspaceRoot, Func<BuildAnswer> call) => call();
+
     /// <summary>Writes the files of the template <paramref name="template"/> (<c>starter</c>) into <paramref name="folder"/>.</summary>
     BuildAnswer Create(string template, string folder, CancellationToken cancellationToken);
 

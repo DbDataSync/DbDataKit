@@ -36,6 +36,20 @@ public interface ISlotResolver
         readLoginOnly.Count == 0 || !slots.Any(s => s.Env is not null && readLoginOnly.Contains(s.Name)) ? EnvironmentAsync(handles, slots, ct)
             : throw new SlotResolutionException($"The slots {string.Join(", ", readLoginOnly.Select(s => $"'{s}'"))} are to get their read login only, and this runner's resolver cannot limit a login put in the environment.");
 
+    /// <summary>
+    /// The name of the connection the channel of <paramref name="task"/> binds <paramref name="slot"/> of the task's package to, or null when it binds none: a name only, never an address or a login, for a run that
+    /// compares its own binding with another package's (<c>SlotBinding</c>). A binding the run could not be given (a production connection not confirmed for the channel) is still the binding, and is answered.
+    /// </summary>
+    string? BindingOf(TaskRef task, string slot)
+    {
+        try { return Handles(task, [new ConnectionSlot(slot, "database")]).GetValueOrDefault(slot); }
+        catch (SlotResolutionException)
+        {
+            // recovery: the slot has no binding the run could be given in the channel, which the caller is told as no binding
+            return null;
+        }
+    }
+
     /// <summary>The connection and login for one slot of a started run; <paramref name="role"/> is <c>default</c>, <c>read</c> or <c>write</c>.</summary>
     Task<ConnectionGrant> ResolveAsync(string slot, string connection, string role, CancellationToken ct);
 

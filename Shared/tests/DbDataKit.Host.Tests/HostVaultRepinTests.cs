@@ -40,6 +40,9 @@ public sealed class HostVaultRepinTests : IDisposable
         master.Ensure();
         var secrets = new HostVaultSecrets(keys, master);
         if (recovery) secrets.StoreRecovery(Zone, RandomNumberGenerator.GetBytes(32), configured: true, reported: true);
+        // the node's own certificate, whose name gives the trust domain the roles are written in
+        using var held = suite.Peer(suite.Name(SuiteKinds.Vault, Zone, First.Node), First.Node);
+        secrets.StoreCertificate(held.Certificate.ExportCertificatePem() + "\n" + held.Issuing.ExportCertificatePem() + "\n", held.KeyPem(), suite.RootPem);
         return secrets;
     }
 
@@ -113,7 +116,7 @@ public sealed class HostVaultRepinTests : IDisposable
     {
         if (OperatingSystem.IsWindows()) Assert.Skip("the host service runs on Linux");
         var secrets = Secrets();
-        using (var credential = suite.Peer(SuiteName.Of(SuiteKinds.Reconciler, Zone, First.Node), First.Node))
+        using (var credential = suite.Peer(SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Reconciler, Zone, First.Node), First.Node))
             secrets.StoreCertificate(credential.Certificate.ExportCertificatePem() + "\n" + credential.Issuing.ExportCertificatePem() + "\n", credential.KeyPem(), suite.RootPem, SuiteKinds.Reconciler);
         string serial, name;
         using (var held = secrets.ReconcilerCredential()!) (serial, name) = (held.Certificate.SerialNumber, held.Name.ToString());

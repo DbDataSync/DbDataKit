@@ -47,7 +47,7 @@ public sealed class ConsoleJoinGroupsTests : IDisposable
 
     private static JoinedServer Joined(ServerJoinRequest request, string? group) =>
         new(request.InstanceId!, request.InstanceId!, request.Product!, new Uri(request.Address!), request.CertificateFingerprint!, [], ServerRole.Admin, group, "jt-1", "user-7", DateTimeOffset.UtcNow)
-        { Listeners = request.Listeners };
+        { Listeners = request.Listeners, TrustDomain = DbDataKit.Trust.LocalSuiteIssuer.TestDomain };
 
     private async Task<JoinGroupHandover> JoinAsync(ServerJoinRequest request, string? group)
     {

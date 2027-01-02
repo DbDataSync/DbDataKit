@@ -197,23 +197,60 @@ What brings the signer back depends on what was lost:
 
 ## A trusted suite peer's certificate
 
-A trusted suite peer's certificate is valid 30 days. It names the peer as a URI, `dbdatakit:<kind>:<group>:<instance>`:
+A trusted suite peer's certificate is valid 30 days. It names the peer by its SPIFFE ID, a URI of the form
+`spiffe://<trust domain>/<kind>/<group>/<instance>`; a kind that has no group has no group segment:
 
-- `dbdatakit:runner:eu:runner-1`: the Runner `runner-1` of the group `eu`.
-- `dbdatakit:console::console-1`: a console, which has no group.
-- `dbdatakit:host::m-4f2c`: the host service of a machine.
+- `spiffe://suite.example.com/runner/eu/runner-1`: the Runner `runner-1` of the group `eu`.
+- `spiffe://suite.example.com/console/console-1`: a console, which has no group.
+- `spiffe://suite.example.com/host/m-4f2c`: the host service of a machine.
 
-The kinds are `console`, `gateway`, `runner`, `workspace`, `proxy`, `host` and `vault` (an OpenBao node,
-whose group is its DbDataKit security zone, and which also copies secrets to the zones its zone may copy to) and `reconciler` (the program on the host of a
-machine that holds a zone's node, which writes the zone's OpenBao rules from the policy; its group is the zone and its instance the machine,
-[vaults.md](vaults.md#the-zones-rules)). Group and instance names use letters, digits, `.`, `_` and `-`; a group has at most 64 of them, an instance at most 253, the length of a DNS
-name, since a vault node's instance is its machine's name.
+The kinds with a group are `gateway`, `runner`, `proxy`, `vault` (an OpenBao node, whose group is its DbDataKit security zone, and which also
+copies secrets to the zones its zone may copy to) and `reconciler` (the program on the host of a machine that holds a zone's node, which writes the
+zone's OpenBao rules from the policy; its group is the zone and its instance the machine, [vaults.md](vaults.md#the-zones-rules)). The kinds
+without one are `console`, `workspace` and `host`. A Runner or a Gateway whose join token and settings name no group is in the group `main`, the
+group a server's settings default to, and an ODBC proxy in the group `windows`. Group and instance names use letters, digits, `.`, `_` and `-`; a
+group has at most 64 of them, an instance at most 253, the length of a DNS name, since a vault node's instance is its machine's name. A segment
+that is empty, `.` or `..` is refused.
+
+Each kind has a fixed number of path segments, so a name reads back one way only. A peer refuses a certificate whose name has another number of
+segments than its kind has, whose trust domain is not the suite's, or that names a peer the way an earlier release did. The reason for the last
+reads:
+
+```
+its certificate names no peer of the suite: 'dbdatakit:runner:eu:runner-1' is a suite name of an earlier release; names are
+spiffe://<trust domain>/<kind>/... now, so set the install up again and join each server and machine again
+```
+
+OpenBao's certificate roles match names with a glob in which `*` also matches `/`. The role for the Runners of the group `eu` takes
+`spiffe://suite.example.com/runner/eu/*`, and no certificate of another kind or group matches it: each kind has its own segment count, and no
+certificate with more segments than its kind has is ever issued. A role always names the trust domain, so a certificate of another suite never
+matches it, even at a vault that once trusted that suite's root.
+
+The certificate carries its name written byte for byte as `SuiteName` prints it, and every check compares the name as a string.
+
+### The trust domain
+
+The trust domain is the first part of every name. The administrator gives it when the install is set up, in the `signer` section of `host.yaml`
+on the console's machine:
+
+```yaml
+signer:
+  trust_domain: suite.example.com
+  backup_directory: /backup/signer
+```
+
+Without it, the signer makes one at its first start, such as `dbdatakit-7f3a9c21e0b4`. A trust domain is lowercase letters, digits, `.`, `-` and
+`_`, at most 255 of them. The signer writes it into the root's certificate as its one URI, `spiffe://suite.example.com`, so every peer reads it
+from the root it already pins. It never changes: `replace-keys` and `restore` keep the root, and a signer that already holds its keys keeps their
+trust domain whatever `host.yaml` says later. A signer in the console's process makes its own trust domain.
 
 The certificate also carries:
 
 - the trusted suite peer's DNS names and addresses, so its listeners can serve it;
 - client and server use, so the trusted suite peer presents the same certificate when it calls and when it is called;
-- the role ceiling of the join token it joined with, as a second URI: `dbdatakit-ceiling:admin,operator`.
+- the role ceiling of the join token it joined with, as a second URI: `dbdatakit-ceiling:admin,operator`. A certificate carries exactly one
+  name and at most one ceiling; a certificate with any other URI, of any scheme, is refused. SPIFFE's own rule is one URI in all, so the suite's
+  certificates are not strict X.509 SVIDs while the ceiling is carried this way.
 
 Every fact the certificate carries is a standard field: the policy key's certificate is marked by the URI `dbdatakit-policy:key`, not by a key use of
 its own. A private object id under the UUID arc has a number wider than 32 bits, which Windows cannot read, and a certificate holding one cannot be
@@ -242,7 +279,9 @@ address to `setup invite` as `--peers-url https://console.example.com:9443`; it 
 
 The joining trusted suite peer makes its own key, which never leaves it, and sends a certificate request with the join. The console hands the join to
 the signer, which issues the certificate, and answers the join with it. A renewed console certificate never breaks a join, because the command pins
-the root. The console lists the server as soon as the signer issues the certificate, and the server serves it once the answer reaches it, a moment later. For a minute after a server joins, the console asks it again for
+the root. A server's join gets a certificate only as a Gateway, a Runner, a Workspace or an ODBC proxy: the signer refuses a server's join whose
+token is for a machine, and names the kind, because a host's certificate names the machine a zone's vault node may run on and is issued only by the
+machine's join ([A machine's name](#a-machines-name)). The console lists the server as soon as the signer issues the certificate, and the server serves it once the answer reaches it, a moment later. For a minute after a server joins, the console asks it again for
 up to 10 seconds when it still serves the certificate it had before, so a call made right after the join waits instead of failing.
 
 Before it spends the token, the console calls the server back at the address the join names and checks that the server presents the certificate the
@@ -270,7 +309,8 @@ A machine's token names the machine it joins: the name or address the console ca
 person who makes the token names it (the Add a server screen's "The machine", `setup invite host --machine`, the agent tool `join_token_create`
 with `machine`), the console records it with the signer, and the command the console prints passes it to `dbdatakit join --machine`.
 
-The signer writes the token's name into the host's certificate, not the name the joining host states. The name matters beyond the host itself: the
+A machine's token joins only by the machine's join (`dbdatakit join`); a server's join with it is refused and leaves the token unspent. The signer
+writes the token's name into the host's certificate, not the name the joining host states. The name matters beyond the host itself: the
 signer issues a zone's vault node and reconciler certificates to the host whose certificate names a machine the policy places a node on, and a host
 of the zone's cluster hands the zone's seal key only to such a host. So a token made for `runner-1.example.com` gets a certificate for
 `runner-1.example.com` and nothing more. The host's certificate names that machine, spelled as the token spells it; a host that joins under another
@@ -281,7 +321,7 @@ name is refused.
   the console printed it (with --machine runner-1.example.com), or make a new command for runner-2.example.com on the console.` A name that differs
   only in letter case is the same machine; the certificate carries the token's spelling.
 - **A machine that holds a host's certificate** that has not ended and is not revoked gets no second one, even with a token made for it:
-  `the machine runner-1.example.com holds a host's certificate already (dbdatakit:host::h-4f2c, serial ..., until ...): forget the machine first
+  `the machine runner-1.example.com holds a host's certificate already (spiffe://suite.example.com/host/h-4f2c, serial ..., until ...): forget the machine first
   (sudo dbdatakit host forget runner-1.example.com on the console's machine), which revokes it`. The console spends the token before the signer
   refuses, so the console adds `The token is spent: forget the machine, then make a new command and run it.` Forgetting the machine revokes its
   certificates, its vault node's and its reconciler's, and a new token then joins it under a new host id. This holds for the console's own
@@ -457,7 +497,7 @@ SHA-256 fingerprint as well as its serial, kind and group, and a peer and the co
 issuing key, outside the signer, shows on every peer as a refusal, even when it copies the serial, kind and group of a certificate on the list:
 
 ```
-the certificate of dbdatakit:runner:eu:runner-1 (serial 5F1C..., sha256:9b2e...) is not on the console's published list of issued certificates
+the certificate of spiffe://suite.example.com/runner/eu/runner-1 (serial 5F1C..., sha256:9b2e...) is not on the console's published list of issued certificates
 ```
 
 A peer refuses a published policy whose list names a certificate with no fingerprint, naming where the policy came from, and fetches a new one
@@ -510,7 +550,7 @@ a proof signed with the peer's current key over:
 - the request: the new key's certificate request for a renewal;
 - a random value and the time.
 
-So a proof made for one call or one name is refused by every other: a host's proof for the certificate of `dbdatakit:vault:work:m2.example.com`
+So a proof made for one call or one name is refused by every other: a host's proof for the certificate of `spiffe://suite.example.com/vault/work/m2.example.com`
 does not get it the reconciler's certificate, and a proof for the seal key does not renew a certificate. The signer takes each random value once,
 and only within the clock tolerance of its own time, and keeps the values it took in its records for twice the tolerance, so a recorded proof
 cannot be replayed, also after the signer restarts. The console checks the proofs of `seal-waiting` and `seal-given` itself, for their call,
@@ -586,7 +626,7 @@ certificate (its secret store was lost, or set up again) cannot renew it, and th
 
 ```
 $ sudo dbdatakit signer revoke-console
-The signer revoked dbdatakit:console::console-7f3a. Restart the console: it is issued a new certificate, and the next policy lists the old one as revoked.
+The signer revoked spiffe://suite.example.com/console/console-7f3a. Restart the console: it is issued a new certificate, and the next policy lists the old one as revoked.
 ```
 
 The command revokes only the console's certificates. The servers keep theirs, and they take the console's new certificate because the signer

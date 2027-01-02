@@ -63,6 +63,9 @@ service RunnerApi {
 
   // ---- connections (plan 28c E02)
   rpc ResolveConnection(ResolveConnectionRequest) returns (ResolveConnectionReply);
+  // the name of the connection the run's channel binds a slot of another package to, with no address and no login (additive): a package that reads a table another package writes
+  // compares the two bindings before it runs (Build's preflight, for a model that reads the table a replication mapping writes)
+  rpc SlotBinding(SlotBindingRequest) returns (SlotBindingReply);
 
   // ---- engine work (plan 28c E11): the durable queue of an engine's own items, bound to the run's own owner (the run's package, channel and task)
   rpc EnqueueWork(EnqueueWorkRequest) returns (EnqueueWorkReply);
@@ -522,6 +525,16 @@ message CancelNotice {
 
 // A task asks for the connection a slot of its manifest is bound to in its own channel, with the login of one role ("default", "read" or "write").
 // Only a slot the run was started with can be asked for; the answer is held in the task's memory for the run and never written by the runner to a log.
+message SlotBindingRequest {
+  string package = 1;
+  string slot = 2;
+}
+
+message SlotBindingReply {
+  bool bound = 1;          // false when the channel binds no connection to the slot (or the package has no such slot in it)
+  string connection = 2;   // the connection's name; empty when not bound
+}
+
 message ResolveConnectionRequest {
   string slot = 1;
   string role = 2;

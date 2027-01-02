@@ -9,6 +9,9 @@ using Microsoft.Extensions.Logging;
 
 namespace DbDataKit.Server;
 
+/// <summary>A person as a server sees them through the console's relay: the account and the name. What they hold on a server is decided when the call is made (the identity home's assignments, or admin for the console's own accounts).</summary>
+public sealed record RelayPerson(string Id, string? Name);
+
 /// <summary>
 /// The console's relay (plan 13, D16 and U08): a module of the web app talks to a server it manages by sending its usual <c>/api/...</c> call to <c>/relay/{server}/api/...</c> on the console, which forwards it over the pin to
 /// that server with a short-lived signed token naming the signed-in person, and answers with what the server answered. The browser never holds a credential for a server and never reaches one directly; the server decides
@@ -20,7 +23,7 @@ namespace DbDataKit.Server;
 /// </para>
 /// </summary>
 public sealed class ConsoleRelay(ConsoleInstances instances, IConsoleKeys keys, CurrentUser current, ILogger<ConsoleRelay> log, DbDataKit.Identity.FederatedUsers? federated = null, RelayTimeouts? timeouts = null,
-    IHostRoles? people = null, DbDataKit.Failures.IFailureDetails? failures = null) : IBuildRelay
+    IHostRoles? people = null, DbDataKit.Failures.IFailureDetails? failures = null)
 {
     /// <summary>
     /// The edge of a relayed call: a server that did not answer goes through the one failure path, so the console's log holds the whole exception and the person is told
@@ -284,13 +287,6 @@ public sealed class ConsoleRelay(ConsoleInstances instances, IConsoleKeys keys, 
     private static HttpResponseMessage Failure(int status, string error) =>
         new((System.Net.HttpStatusCode)status) { Content = System.Net.Http.Json.JsonContent.Create(new { error }) };
 
-    /// <inheritdoc />
-    Task<(int Status, System.Text.Json.Nodes.JsonNode? Body)> IBuildRelay.CallAsync(string server, RelayPerson person, HttpMethod method, string path, object? body, CancellationToken ct) =>
-        // no server of the suite takes an agent's build calls, so nothing is sent
-        Task.FromResult<(int, System.Text.Json.Nodes.JsonNode?)>(instances.Registry.Find(server) is not { } instance
-            ? (404, new System.Text.Json.Nodes.JsonObject { ["error"] = $"No server '{server}' is registered." })
-            : (409, new System.Text.Json.Nodes.JsonObject { ["error"] = $"'{instance.Name}' is not a Build server." }));
-
     [DbDataKit.Failures.FailureEdge("a request relayed to a managed server")]
     public async Task RelayAsync(HttpContext context, string server, string path)
     {
@@ -472,7 +468,7 @@ public sealed class ConsoleRelay(ConsoleInstances instances, IConsoleKeys keys, 
     /// </summary>
     private async Task<HttpClient> ClientForAsync(RegisteredInstance instance, RelayCall kind = RelayCall.Call, CancellationToken ct = default)
     {
-        var key = $"{kind}:{instance.Peer}";
+        var key = $"{kind}:{instance.Describe()}";
         if (_clients.TryGetValue(key, out var held) && DateTimeOffset.UtcNow - held.Made < ClientAge) return held.Client;
         HttpMessageHandler handler;
         try { handler = await instances.HandlerAsync(instance, ct: ct); }

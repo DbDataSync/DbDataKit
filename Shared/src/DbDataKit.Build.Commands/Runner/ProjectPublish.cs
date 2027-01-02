@@ -18,7 +18,11 @@ internal sealed record PublishedPlan(string Connection, string Plan, string Task
 
 /// <summary>A project made into a `package/1` definition package: the manifest (text and model), the files and what each plan became.</summary>
 /// <param name="Lineage">The design lineage the package carries (plan 18 G18, <see cref="DbDataKit.Lineage.PackageLineage"/>: the models and their column edges, the tables named by their slot), or null when it could not be made (<paramref name="LineageProblem"/> says why).</param>
-internal sealed record BuiltPackage(string Name, PackageManifest Manifest, string ManifestText, IReadOnlyList<PackageFile> Files, IReadOnlyList<PublishedPlan> Plans, string? Lineage = null, string? LineageProblem = null);
+internal sealed record BuiltPackage(string Name, PackageManifest Manifest, string ManifestText, IReadOnlyList<PackageFile> Files, IReadOnlyList<PublishedPlan> Plans, string? Lineage = null, string? LineageProblem = null)
+{
+    /// <summary>The text of the package's <see cref="RecordedReplications.Path"/> (<see cref="PackageSources.Replications"/>), or null when no model refers to a replication mapping.</summary>
+    public string? Replications { get; init; }
+}
 
 /// <summary>
 /// Makes the committed files of a project into a definition package for a runner (plan 28c E07, section 4.3). It compiles nothing: it reads what `project compile` wrote (`rendered/`), checks that the committed files agree with each
@@ -200,7 +204,7 @@ internal static class RunnerProject
         }
 
         var (lineage, lineageProblem) = DesignLineage(root, package, config, reportsOf);
-        return new BuiltPackage(package, manifest, text, PackageSources.Files(root, extra), plans, lineage, lineageProblem);
+        return new BuiltPackage(package, manifest, text, PackageSources.Files(root, extra), plans, lineage, lineageProblem) { Replications = PackageSources.Replications(root) };
     }
 
     /// <summary>
@@ -264,6 +268,13 @@ internal static class RunnerProject
                 if (current != text) bytes = new UTF8Encoding(false).GetBytes(current);
             }
             File.WriteAllBytes(target, bytes);
+        }
+
+        if (package.Replications is { } replications)
+        {
+            var target = Path.Combine(directory, "files", RecordedReplications.Path.Replace('/', Path.DirectorySeparatorChar));
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            File.WriteAllBytes(target, RecordedReplications.Bytes(replications));
         }
 
         if (package.Lineage is { } lineage)

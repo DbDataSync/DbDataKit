@@ -86,7 +86,7 @@ public sealed record VaultAuditSetInput(
 
 /// <summary>The input of <c>vault-audit search</c>.</summary>
 public sealed record VaultAuditSearchInput(
-    [property: Description("Part of the certificate's suite name (dbdatakit:runner:eu:rn1) or common name (runner rn1), in any letter case; empty for every request.")] string? Certificate = null,
+    [property: Description("Part of the certificate's suite name (spiffe://suite.example.com/runner/eu/rn1) or common name (runner rn1), in any letter case; empty for every request.")] string? Certificate = null,
     [property: Description("The earliest time, such as 2026-12-29T08:00:00Z; empty for a day before 'to'.")] string? From = null,
     [property: Description("The latest time; empty for now.")] string? To = null,
     [property: Description("The most entries, the newest first; at most 500.")] int Limit = VaultAuditQuery.DefaultEntries);

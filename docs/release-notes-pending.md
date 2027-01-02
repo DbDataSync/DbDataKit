@@ -2714,6 +2714,21 @@ Each item below used to get a message of its own naming what replaced it. It now
 
 - **New: a Sync table mapping may list several sources and declare a `sourceColumn`.** Each source is a connection with its own schema and table, and an optional `name` (the connection's name when left out). Every row gets its source's name in the source column, which leads the target's key; a pass of one source replaces only that source's rows, and each source keeps its own position. The sync project's mapping page has a Sources card to add and name them, and the Runner's `preview` and `try-strategy` tasks take a `source` input. A source with no position loads in the pass itself, with the mapping's Bulk Load reader, from a position captured before it is read; no Bulk Load batch is queued for it. A mapping of several sources with no `sourceColumn`, or with `defaultSegmenting`, is refused when it is saved, naming the mapping. What to do: nothing for a mapping of one source (`DbDataSync/docs/replication-concepts.md`, "Many sources into one table").
 
+## Peers are named in SPIFFE's form
+
+- **Changed, a clean break: a trusted suite peer's certificate names it `spiffe://<trust domain>/<kind>/<group>/<instance>`**, such as
+  `spiffe://suite.example.com/runner/eu/runner-1`, in place of `dbdatakit:runner:eu:runner-1`; a console, a host and a Workspace have no group
+  segment (`spiffe://suite.example.com/console/console-1`). The names change everywhere they appear: the signer's protocol and records, the
+  published policy's issued and revocation lists, the console's `instances.yaml` (`peer:`), the host API's `config` answer, link books, OpenBao's
+  certificate roles (`allowed_uri_sans: spiffe://suite.example.com/runner/eu/*`) and the vault's audit search. A certificate, a signer's records or
+  an `instances.yaml` entry with a name of the earlier form is refused, with a message that names it. What to do: set the install up again and join
+  each server and each machine again. This release also brings the key list ("Replaced keys are refused" above), so it is done once.
+- **New: the trust domain.** The administrator names it in `host.yaml` on the console's machine (`signer: { trust_domain: suite.example.com }`)
+  before the signer's first start; without it the signer makes one (`dbdatakit-7f3a9c21e0b4`). The signer writes it into the suite's root, and it
+  never changes. What to do: add `signer.trust_domain` before setting the install up again if you want a name of your own.
+- **Changed: a Runner or a Gateway that joins with no group is in the group `main`**, the group its settings already default to, and the console
+  lists it there. What to do: nothing.
+
 ## A change to a served model that breaks what people saved is held until it is confirmed
 
 - **New: a Gateway holds a publish, activation, switch, rollback or retirement of a semantic or entity model that drops or retypes a member something uses.** It answers 409, code `compatibility`, with the published definitions that use it (`findings`) and the saved dashboards, reports and queries counted per member (`saved_readers`). The same call with `confirm_compatibility: true` goes ahead. What to do: a script that publishes or removes a model sends the confirmation when it means to break its readers.
@@ -2730,6 +2745,19 @@ Each item below used to get a message of its own naming what replaced it. It now
 - **Changed: Build's `apply_plan` on a Runner and a Store model's contract are held with a warning naming every node that reads a column they take away, and go ahead once each is confirmed.** The readers are the nodes of every kind the Runner's group and the Gateway groups linked with it serve, in every channel: Build models, replications, entity models, semantic models, apps and pages (a page or an app through the model it reads). The console answers 409 with code `compatibility`, `findings`, `not_checked` and `confirm` in place of `consumers_refused`; `consumers` stays, one entry per reader or server. What to do: confirm each reader in `allow_consumers` (Build) or `allowConsumer` (the contract) by its node id, `<name>@<channel>` or its name; a server that did not answer is confirmed as `server:<name>`, which replaces `gateway:<name>`.
 - **Changed: `dbdatabuild connection deploy --allow-consumer` takes a node id, `<name>@<channel>`, a name, or `server:<name>`** (it took `gateway:<name>`). DDB-444 names each reader and the model a page reads it through; the apply's document records the confirmations in `consumers_allowed`. What to do: replace `gateway:<name>` with `server:<name>` in scripts.
 - **Fixed: a page's `store` query depends on the entity model it reads** (`entity-model:<name>` in its `depends_on`), not on a semantic model of that name, so the page can be published when the entity model is active in the channel.
+
+## The console no longer offers Build's commands to an agent
+
+- **Removed: the Agents screen's "The build helper" card and the choice of a Build server, project and draft in a chat, with the routes `GET /api/agents/build-targets` and `POST /api/agents/build-helper/install`; `POST /api/agents/conversations` takes `agent` and `title` only.** They called a Build server, which no longer exists, so none of them worked. An agent made from one before (`agents/build-helper/`) names tools that do not exist and is reported by `agent check`. What to do: delete `agents/build-helper/`, `skills/dbdatabuild/` and `build-surface.json` from the console's directory if they are there, or edit the agent to name the Workspace's operations.
+
+## An approved agent step runs with the roles held when it is approved
+
+- **Changed: a step of the console's built-in agent that waited for approval is checked against the person's roles again once they answer.** It ran with the roles held when the step was asked, so a role taken away, or an account switched off, while the step waited had no effect on it. What to do: nothing.
+
+## A Build model that reads the table a replication mapping writes
+
+- **New: a mapped Build model may name the replication mapping of a Sync project in the same workspace that writes its table** (`replication: <sync project>/<replication>/<mapping>`, with `connections:` naming the Build connection it reads through). Its name, columns and grain come from the mapping's column cache; the Workspace's check resolves it through `workspace.yaml` and reports a reference to a missing project, replication or mapping, or to a mapping with no cached columns, at the model file. The format `build-model/2` changed in place. What to do: nothing for existing models. In a Workspace model's form, **Replication mapping** offers the mappings of the workspace's Sync projects.
+- **New: a Build package carries `rendered/replications.json` (format `build-replications/1`) when a model names a mapping, and Build's `preflight` warns, naming both slots, when the channel binds the Build connection's slot and the Sync package's target slot to different connections.** A Runner task can ask which connection its channel binds a slot of another package to (the protocol call `SlotBinding`, a name only). What to do: publish the Build project again from the Workspace after adding such a model; a package published from the command line outside a workspace cannot resolve the reference.
 
 ## A run of a Sync replication can be limited to named mappings
 

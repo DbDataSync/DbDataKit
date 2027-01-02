@@ -65,6 +65,13 @@ public static class ProjectCommands
         return [.. columns.Select(c => (c.Name, ImportedTypes.From(engine, CachedImportCatalog.Shape(engine, new CacheColumn(c.Name, c.Type, c.Nullable, Key: false)), dialect), c.Nullable))];
     }
 
+    /// <summary>
+    /// The logical type of each column of a table on an <paramref name="engine"/> (<c>sqlserver</c>, <c>postgres</c>), its types as that engine writes them: the types a model declares for the table, as
+    /// <c>project import</c> writes them (<see cref="ImportedTypes"/>). A type with no logical type answers null, with the reason. No project is read: the table is described by what writes it (a replication mapping).
+    /// </summary>
+    public static IReadOnlyList<(string Name, ImportedType Type, bool Nullable)> LogicalTypes(string engine, IReadOnlyList<(string Name, string Type, bool Nullable)> columns) =>
+        [.. columns.Select(c => (c.Name, ImportedTypes.From(engine, CachedImportCatalog.Shape(engine, new CacheColumn(c.Name, c.Type, c.Nullable, Key: false))), c.Nullable))];
+
     /// <summary>The support matrix (<see cref="ReferencePages.MatrixFor"/>) for the engines of the project's connections, and the connections whose engine Build builds nothing for.</summary>
     public static (SupportRows Matrix, IReadOnlyList<(string Name, string Engine)> Others) SupportFor(string root)
     {
