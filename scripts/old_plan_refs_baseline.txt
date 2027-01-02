@@ -667,18 +667,15 @@ Shared/src/DbDataKit.Sync.Drivers.Descriptor/DriverScriptHost.cs: 1
 Shared/src/DbDataKit.Sync.Drivers.DuckDb/DbDataKit.Sync.Drivers.DuckDb.csproj: 1
 Shared/src/DbDataKit.Sync.Drivers.MsSql/DbDataKit.Sync.Drivers.MsSql.csproj: 2
 Shared/src/DbDataKit.Sync.Drivers.MsSql/MsSqlDeleteInsertWriter.cs: 1
-Shared/src/DbDataKit.Sync.Drivers.MsSql/MsSqlDriver.cs: 1
 Shared/src/DbDataKit.Sync.Drivers.MsSql/MsSqlMergeWriter.cs: 1
 Shared/src/DbDataKit.Sync.Drivers.MsSql/MsSqlSchemaQueries.cs: 1
 Shared/src/DbDataKit.Sync.Drivers.MySql/DbDataKit.Sync.Drivers.MySql.csproj: 1
 Shared/src/DbDataKit.Sync.Drivers.MySql/MySqlCatalog.cs: 1
-Shared/src/DbDataKit.Sync.Drivers.MySql/MySqlDriver.cs: 1
 Shared/src/DbDataKit.Sync.Drivers.Oracle/DbDataKit.Sync.Drivers.Oracle.csproj: 1
 Shared/src/DbDataKit.Sync.Drivers.Oracle/OracleCatalog.cs: 2
 Shared/src/DbDataKit.Sync.Drivers.Oracle/OracleDriver.cs: 1
 Shared/src/DbDataKit.Sync.Drivers.Postgres/DbDataKit.Sync.Drivers.Postgres.csproj: 2
 Shared/src/DbDataKit.Sync.Drivers.Postgres/PostgresCatalog.cs: 1
-Shared/src/DbDataKit.Sync.Drivers.Postgres/PostgresDriver.cs: 1
 Shared/src/DbDataKit.Sync.Planning/ChangePollingGate.cs: 1
 Shared/src/DbDataKit.Sync.Planning/DbDataKit.Sync.Planning.csproj: 2
 Shared/src/DbDataKit.Sync.Planning/IPlannerState.cs: 1
@@ -1508,7 +1505,6 @@ Shared/src/DbDataKit.Sync.Core/Config/TrackingConfig.cs: 4
 Shared/src/DbDataKit.Sync.Core/Lineage/SyncLineage.cs: 3
 Shared/src/DbDataKit.Sync.Core/Secrets/SecretRefs.cs: 1
 Shared/src/DbDataKit.Sync.Core/Secrets/SecretStore.cs: 3
-Shared/src/DbDataKit.Sync.Core/Sql/SharedConnection.cs: 1
 Shared/src/DbDataKit.Sync.Drivers.Abstractions/IChangeReader.cs: 1
 Shared/src/DbDataKit.Sync.Drivers.Abstractions/IChangeWriter.cs: 1
 Shared/src/DbDataKit.Sync.Drivers.Abstractions/PositionLogScope.cs: 1
