@@ -84,6 +84,27 @@ public sealed class HostVaultRulesTests : IDisposable
     }
 
     [Fact]
+    public void A_read_rule_of_a_caller_that_is_not_a_server_gets_no_role()
+    {
+        // the policy reader refuses such a rule, so the policy is built by hand, as a part signed before that check would carry it
+        var policy = new TrustPolicy([
+            new TrustRule(new PeerSelector(SuiteKinds.Console, null), ReadSecrets: ["*"]),
+            new TrustRule(new PeerSelector(SuiteKinds.Host, null), ReadSecrets: ["db/*"]),
+            new TrustRule(new PeerSelector(SuiteKinds.Runner, "eu"), ReadSecrets: ["db/orders"]),
+        ]);
+        var key = $"{SuiteKinds.Reconciler}/{TrustPolicy.DefaultZone}";
+        var part = PolicyParts.For(key, policy, [], [], []);
+        var now = DateTimeOffset.UtcNow;
+        var signed = PublishedPolicy.Verify(PublishedPolicy.Sign(suite.Authority, 1, now, part.Policy, part.Revoked, [], part.Certificates, part.Proxies, key), suite.Authority.Root, "the test", now);
+        var rules = HostVaultRules.From(signed, DbDataKit.Trust.LocalSuiteIssuer.TestDomain, TrustPolicy.DefaultZone, "secret", out var skipped);
+        Assert.Equal(["dbdatakit-read-runner-eu"], rules.Policies.Keys);
+        Assert.Equal(["dbdatakit-read-runner-eu"], rules.Roles.Keys);
+        Assert.Equal(2, skipped.Count);
+        Assert.Contains(skipped, s => s.StartsWith("the rule of console: a console reads no secrets", StringComparison.Ordinal));
+        Assert.Contains(skipped, s => s.StartsWith("the rule of host: a host reads no secrets", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void The_revoked_serials_of_the_zone_s_part_become_the_sign_in_s_revocation_list()
     {
         var until = DateTimeOffset.UtcNow.AddDays(10);
