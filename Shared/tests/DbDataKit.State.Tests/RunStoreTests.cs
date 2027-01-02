@@ -55,6 +55,20 @@ public sealed class RunStoreTests : IDisposable
 
     [Theory]
     [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
+    public void A_run_another_run_started_names_it_and_one_nobody_started_names_none(string engine)
+    {
+        var runs = new RunStore(Open(engine), "runner");
+        var caller = runs.Start("sales-dw/prod/refresh", package: "sales-dw", channel: "prod");
+
+        var started = runs.Start("erp-sync/prod/erp", package: "erp-sync", channel: "prod", parentRunId: caller);
+
+        Assert.Equal(caller, runs.Get(started)!.ParentRunId);
+        Assert.Null(runs.Get(caller)!.ParentRunId);
+        Assert.Equal(caller, runs.Read(new RunQuery("runner", Package: "erp-sync")).Single().ParentRunId);
+    }
+
+    [Theory]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void A_build_run_and_a_sync_run_read_back_through_one_query_and_each_service_can_narrow_it(string engine)
     {
         var database = Open(engine);
