@@ -18,7 +18,7 @@ public sealed record BackupSetShowInput;
 
 /// <summary>The input of <c>backup-set set</c>.</summary>
 public sealed record BackupSetSetInput(
-    [property: Description("The set's folder for servers run as programs, an absolute path such as /srv/dbdatakit-backups; each server writes into its own subfolder of it. Empty: only the servers under the host service write, each machine into /etc/dbdatakit/backups.")] string? Directory,
+    [property: Description("The set's folder for servers run as programs, an absolute path; each server writes into its own subfolder of it. Empty: only the servers under the host service write, each into the backups folder of its machine's host folders.")] string? Directory,
     [property: Description("How often each server writes a snapshot, in hours (above zero; 24 when left out).")] double? EveryHours = null,
     [property: Description("How many snapshots each server keeps: the newest (at least 1; 7 when left out).")] int? Keep = null);
 

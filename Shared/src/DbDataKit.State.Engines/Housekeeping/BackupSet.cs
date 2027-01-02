@@ -70,7 +70,7 @@ public sealed record BackupSet(string? Directory, TimeSpan Every, int Keep)
         if (Scalar(map, "directory", source) is { Length: > 0 } directory)
         {
             if (!Path.IsPathFullyQualified(directory) && !directory.StartsWith('/'))
-                throw new BackupSetException($"{source}: `directory` is '{directory}'; write an absolute folder, such as /srv/dbdatakit-backups, so every server finds the same one.");
+                throw new BackupSetException($"{source}: `directory` is '{directory}'; write an absolute folder, so every server finds the same one.");
             set = set with { Directory = directory };
         }
         if (Scalar(map, "every_hours", source) is { } hoursText)

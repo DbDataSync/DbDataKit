@@ -1,7 +1,7 @@
 {
   "about": "The tools of the development MCP forwarder (scripts/dev-mcp.py), made by `python3 -I scripts/dev-mcp.py --write-tools` from a running development instance; scripts/check_dev_mcp_tools.py fails when a golden of MCP tools changed since.",
   "goldens": {
-    "DbDataKit/tests/DbDataKit.Server.Tests/golden/mcp-tools.txt": "9b7cdcfe758f50ba275cf94c6182fd152180730fe88d1f6f1718ef931246b825",
+    "DbDataKit/tests/DbDataKit.Server.Tests/golden/mcp-tools.txt": "1c95c366dc970e97a2c94aa121ea1bafe5c696e6b681c45d76f862a677967a04",
     "DbDataGateway/tests/DbDataGateway.Tests/Hosting/Golden/mcp-tools.txt": "1e76703af81d29340599e90fee97d88230f7a20ed14a13b7ae99deca9201f9d1",
     "Shared/tests/DbDataKit.Identity.Tests/golden/mcp-tools.txt": "7f12da2737760719350738c1f972dee7ee4f2c9139d12bbeb99342890b8c63b5",
     "DbDataRunner/tests/DbDataRunner.Tests/golden/mcp-tools.txt": "552897ae196c9c850377cfaf837b51257adbb996e1209b4c0e565808cc7d76cb",
@@ -1932,6 +1932,149 @@
             "writes-definitions",
             "writes-data",
             "deletes"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "remote": "backup_set_show",
+      "tool": {
+        "name": "backup_set_show",
+        "description": "Shows the suite's backup set: the folder servers run as programs write their snapshots into, how often each server writes one and how many it keeps [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "directory": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The set's folder for servers run as programs; null when none is named."
+            },
+            "every_hours": {
+              "type": "number",
+              "description": "How often each server writes a snapshot, in hours."
+            },
+            "keep": {
+              "type": "integer",
+              "description": "How many snapshots each server keeps."
+            },
+            "host_folder": {
+              "type": "string",
+              "description": "Under the host service, the folder of the machine each server's part of the set is in, whatever the directory says."
+            },
+            "problem": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Why backup.yml does not read, naming the file; null when it reads. While it does not read, the servers keep the copy they hold."
+            }
+          },
+          "required": [
+            "directory",
+            "every_hours",
+            "keep",
+            "host_folder",
+            "problem"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "remote": "backup_set_set",
+      "tool": {
+        "name": "backup_set_set",
+        "description": "Stores the suite's backup set (backup.yml) and sends it to every Gateway, Runner and Workspace: the folder servers run as programs write into (an absolute path), how often each server writes a snapshot and how many it keeps; a relative folder, an interval of zero or a keep below 1 is refused [Repo files only (no target connection)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "directory": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The set's folder for servers run as programs, an absolute path; each server writes into its own subfolder of it. Empty: only the servers under the host service write, each into the backups folder of its machine's host folders."
+            },
+            "every_hours": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "default": null,
+              "description": "How often each server writes a snapshot, in hours (above zero; 24 when left out)."
+            },
+            "keep": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "default": null,
+              "description": "How many snapshots each server keeps: the newest (at least 1; 7 when left out)."
+            }
+          },
+          "required": [
+            "directory"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "directory": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The set's folder for servers run as programs; null when none is named."
+            },
+            "every_hours": {
+              "type": "number",
+              "description": "How often each server writes a snapshot, in hours."
+            },
+            "keep": {
+              "type": "integer",
+              "description": "How many snapshots each server keeps."
+            },
+            "host_folder": {
+              "type": "string",
+              "description": "Under the host service, the folder of the machine each server's part of the set is in, whatever the directory says."
+            },
+            "problem": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Why backup.yml does not read, naming the file; null when it reads. While it does not read, the servers keep the copy they hold."
+            }
+          },
+          "required": [
+            "directory",
+            "every_hours",
+            "keep",
+            "host_folder",
+            "problem"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-definitions",
+            "writes-definitions"
           ]
         }
       }

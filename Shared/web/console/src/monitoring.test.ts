@@ -204,7 +204,7 @@ describe('a group with no partner', () => {
 describe('the age of each server\'s snapshot in the backup set', () => {
   const now = new Date('2027-01-02T12:00:00Z')
   const runner = (backup: Partial<RecoveryServer['report'] & object> | null, last: string | null, outcome: string | null = 'succeeded', directory: string | null = '/backup') => ({
-    id: 'r1', name: 'runner-1', product: 'dbdatakit-runner', reachable: true, stale: false, problem: null,
+    id: 'r1', name: 'runner-1', product: PRODUCT.runner, reachable: true, stale: false, problem: null,
     report: backup === null ? null : { state: { backup: { directory, machine_path: null, every_hours: 24, keep: 7, last, last_outcome: outcome } } },
   }) as unknown as RecoveryServer
 
