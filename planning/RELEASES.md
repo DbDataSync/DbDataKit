@@ -1122,23 +1122,4 @@ started these foundational tasks of phases 1 and 2, and phase 3's tasks (the key
 
 ## Proposed decisions
 
-### RELEASES-P2: A node published to a Gateway names what it reads there by kind and name (awaiting the owner)
-
-The app `orders` of the app project `orders-app` lists `semantic: [sales]` in its manifest. The model `sales` was published by the Build project
-`sales-dw`, but the app's manifest and build do not know that project. The nodes of the Runner's packages name another node as
-`<project>/<kind>:<name>`, so the app's build cannot write the project of `sales`. A Gateway group holds one semantic model called `sales`,
-whichever project published it. The same holds for a page, whose widgets name a model by its name only, and for an entity model an app lists.
-
-- Option A (recommended, built): the app's and the page's node name what they read of their Gateway by the definition's kind and name,
-  `semantic-model:sales` or `entity-model:territories`, as the Gateway's registry names a dependency (`depends_on`). The Gateway names each such
-  read by the node it serves: the semantic model's node of that name in the same channel
-  (`dbdatakit://gateway-1a2b~prod/semantic-model/sales-dw/sales`), or the node of the entity model's package in production. This adds a third
-  form of id to the `nodes` section of `package-lineage/1` (open, changed in place). One consequence does not fit either option: the Gateway's
-  graph keeps its serving node of the model, `dbdatakit://gateway-1a2b/semantic-model/sales`, which has no project and no channel, so the node
-  and the graph's serving node are two ids for one model. A page in a channel where no version of the model carries a node reads that serving
-  node.
-- Option B: each build looks up the project of what it reads, such as the Workspace project whose `semantic/` defines `sales`, and writes
-  `sales-dw/semantic-model:sales`. This needs the Workspace to search other projects at build time, and fails for a model published from
-  another workspace or by hand.
-- Option C: the Gateway records the project of each semantic model it serves and names its graph's serving node with it, so both ids agree.
-  This changes the ids of the Gateway's graph that the console joins on, and the reads would still need option A or B to be written.
+None.
