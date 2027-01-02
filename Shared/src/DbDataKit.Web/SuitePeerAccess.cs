@@ -147,8 +147,8 @@ public sealed class SuiteAccess(SuiteTrustFolder folder, Func<HttpContext, PeerA
 /// <summary>
 /// The console a server takes tokens from: a token's key is the management key its header carries, which the policy key of the server's key list
 /// signed for an hour and which names the token's issuer (<see cref="ManagementKey"/>), and the most the console may grant here is the role ceiling of
-/// the join token this server joined with, which its own suite certificate carries. A server that holds no root, no key list or no certificate takes
-/// no token.
+/// the join token this server joined with, which the signed policy names by this server's own name (<see cref="PublishedPolicy.Ceilings"/>). A server
+/// that holds no root, no key list, no certificate or no policy takes no token.
 /// Design: docs/suite-trust.md#the-consoles-management-key
 /// </summary>
 public sealed class PolicyConsoles(SuiteTrustFolder folder, TimeProvider? clock = null) : ITrustedTokenIssuers
@@ -187,9 +187,16 @@ public sealed class PolicyConsoles(SuiteTrustFolder folder, TimeProvider? clock 
         return new TrustedTokenIssuer(clientId, Name, key.PublicKey, ceiling);
     }
 
+    // the ceiling the policy names for this server's own name; a policy that names none for it gives the console no role here
     private ServerRole? Ceiling()
     {
         using var own = folder.Certificate();
-        return own is not null && ServerRoles.TryParse(SuiteCertificates.CeilingOf(own), out var ceiling) ? ceiling : null;
+        if (own is null || SuiteCertificates.NameOf(own) is not { } self) return null;
+        PublishedPolicy? policy;
+        try { policy = folder.Policy(); }
+        // recovery: a policy that does not read names no ceiling, so the token is refused as one of an unknown issuer; the policy link says why
+        catch (PublishedPolicyException) { return null; }
+        if (policy is null) return null;
+        return ServerRoles.TryParse(policy.CeilingOf(self) ?? [], out var ceiling) ? ceiling : null;
     }
 }

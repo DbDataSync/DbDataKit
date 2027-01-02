@@ -55,7 +55,8 @@ public sealed class PublishedPolicyException(string message, Exception? inner = 
 
 /// <summary>
 /// The policy as the console publishes it to every peer (<c>published-policy/1</c>): the rules and zones of <c>trust-policy.yaml</c>, a sequence number,
-/// the time it was made and the time of the next one, the revocation list, the list of every certificate the console issued, the publisher keys the
+/// the time it was made and the time of the next one, the revocation list, the list of every certificate the console issued, the role ceilings of the
+/// peers by name (<see cref="Ceilings"/>), the publisher keys the
 /// groups take (<see cref="Publishers"/>), the issuing keys' certificates and the ODBC proxies that joined it (<see cref="Proxies"/>), signed with the
 /// policy key, with the root's key list beside it (<see cref="SuiteKeyList"/>). A peer keeps the newest it was given in <c>trust/policy.json</c> and
 /// decides by it while the console is down. It takes one only when the policy key that signed it is the one the key list names, under the root it holds,
@@ -76,6 +77,17 @@ public sealed record PublishedPolicy(long Sequence, DateTimeOffset Issued, strin
 {
     /// <summary>The ODBC proxies joined to the console: where a caller that names a proxy by its name finds it, also while the console is down.</summary>
     public IReadOnlyList<JoinedProxy> Proxies { get; init; } = [];
+
+    /// <summary>
+    /// The role ceilings of the peers the policy lists, by their name (<c>spiffe://suite.example.com/runner/eu/runner-1</c>): the most the console may
+    /// grant its users on each, the ceiling of the join token the peer joined with. The signer lists them from its own records, never from the console's
+    /// word, so a renewed certificate has its ceiling at once and a taken-over console cannot raise one. A peer reads its own (<see cref="CeilingOf"/>).
+    /// Design: docs/suite-trust.md#the-policy
+    /// </summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<string>> Ceilings { get; init; } = new Dictionary<string, IReadOnlyList<string>>();
+
+    /// <summary>The role names of <paramref name="peer"/>'s ceiling; null when the policy names none for it.</summary>
+    public IReadOnlyList<string>? CeilingOf(SuiteName peer) => Ceilings.TryGetValue(peer.ToString(), out var roles) ? roles : null;
 
     /// <summary>
     /// The key list the policy was checked by: the one it carries, or a higher one the peer held. Its policy key signed the policy, its issuing key is
@@ -106,7 +118,7 @@ public sealed record PublishedPolicy(long Sequence, DateTimeOffset Issued, strin
 
     private sealed record Body(string? Schema, long Sequence, DateTimeOffset Issued, DateTimeOffset NextUpdate, string? Authority, int StaleDays, TrustZone[]? Zones, TrustRule[]? Rules,
         RevokedCertificate[]? Revoked, IssuedCertificate[]? Certificates, PolicyPublisher[]? Publishers, string[]? Issuing, JoinedProxy[]? Proxies = null,
-        Dictionary<string, int>? GroupStaleDays = null, string? For = null);
+        Dictionary<string, int>? GroupStaleDays = null, string? For = null, Dictionary<string, string[]>? Ceilings = null);
 
     private sealed record Signed(string? Policy, string? Signature, string? Signer, string? Keys = null);
 
@@ -125,15 +137,18 @@ public sealed record PublishedPolicy(long Sequence, DateTimeOffset Issued, strin
 
     /// <summary>
     /// The policy signed by <paramref name="authority"/>'s policy key, with the authority's key list beside it, as the console sends it and a peer keeps
-    /// it. <paramref name="part"/> names the peers a part is for (<see cref="PolicyParts"/>); null for the whole policy. Throws
+    /// it. <paramref name="part"/> names the peers a part is for (<see cref="PolicyParts"/>); null for the whole policy. <paramref name="ceilings"/> are
+    /// the role ceilings of the peers it lists, by name (<see cref="Ceilings"/>). Throws
     /// <see cref="InvalidOperationException"/> for an authority that holds no key list, whose policy no peer takes.
     /// </summary>
     public static string Sign(SuiteAuthority authority, long sequence, DateTimeOffset issued, TrustPolicy policy, IReadOnlyList<RevokedCertificate> revoked,
-        IReadOnlyList<PolicyPublisher>? publishers, IReadOnlyList<IssuedCertificate>? certificates = null, IReadOnlyList<JoinedProxy>? proxies = null, string? part = null)
+        IReadOnlyList<PolicyPublisher>? publishers, IReadOnlyList<IssuedCertificate>? certificates = null, IReadOnlyList<JoinedProxy>? proxies = null, string? part = null,
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? ceilings = null)
     {
         var body = JsonSerializer.SerializeToUtf8Bytes(new Body(Schema, sequence, issued, issued + UpdateEvery, authority.Fingerprint, policy.StaleDays, [.. policy.Zones], [.. policy.Rules],
             [.. revoked], [.. certificates ?? []], [.. publishers ?? []], [Convert.ToBase64String(authority.Issuing.RawData)], [.. proxies ?? []],
-            policy.GroupStaleDays.Count > 0 ? new Dictionary<string, int>(policy.GroupStaleDays) : null, part), Json);
+            policy.GroupStaleDays.Count > 0 ? new Dictionary<string, int>(policy.GroupStaleDays) : null, part,
+            ceilings is { Count: > 0 } ? ceilings.ToDictionary(c => c.Key, c => c.Value.ToArray(), StringComparer.Ordinal) : null), Json);
         var keys = authority.KeyList ?? throw new InvalidOperationException("The suite's keys have no key list signed by the root, so no peer would take a policy they sign.");
         return JsonSerializer.Serialize(new Signed(Convert.ToBase64String(body), Convert.ToBase64String(authority.SignPolicy(body)), Convert.ToBase64String(authority.Policy.RawData), keys), Json);
     }
@@ -190,6 +205,10 @@ public sealed record PublishedPolicy(long Sequence, DateTimeOffset Issued, strin
             if (keys.ListsIssuing(certificate)) issuing.Add(certificate);
             else certificate.Dispose();
         }
+        // a ceiling keyed by a name of an earlier release, or of no peer, is refused with the policy, naming where it came from
+        foreach (var key in (read.Ceilings ?? []).Keys)
+            if (SuiteName.Read(key, out var why) is null)
+                throw new PublishedPolicyException($"The published policy {source} names a role ceiling for {why}, so it is not used.");
         // a list made before it carried fingerprints matches no certificate: the policy is refused whole, naming where it came from
         foreach (var listed in read.Certificates ?? [])
             if (listed?.Fingerprint is not { Length: 64 })
@@ -208,6 +227,7 @@ public sealed record PublishedPolicy(long Sequence, DateTimeOffset Issued, strin
             Keys = keys,
             Proxies = [.. (read.Proxies ?? []).Where(p => p is { Name.Length: > 0, Instance.Length: > 0, Group.Length: > 0, Address.Scheme: "https" })],
             For = read.For,
+            Ceilings = (read.Ceilings ?? []).ToDictionary(c => c.Key, c => (IReadOnlyList<string>)[.. c.Value ?? []], StringComparer.Ordinal),
         };
     }
 

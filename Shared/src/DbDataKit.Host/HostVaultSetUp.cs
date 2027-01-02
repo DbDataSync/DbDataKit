@@ -133,10 +133,10 @@ public sealed class HostVaultSetUp(HostVaultSecrets secrets, Func<HostVaultNodeS
     /// The settings of the role <c>dbdatakit-reconciler</c>: a certificate made with the suite's issuing key (<paramref name="issuing"/>, PEM) naming a
     /// reconciler of the zone, with <see cref="ReconcilerPolicy"/> alone, for <see cref="SignInTtl"/> at most.
     /// </summary>
-    public static JsonObject ReconcilerRoleSettings(string issuing, string zone) => new()
+    public static JsonObject ReconcilerRoleSettings(string issuing, string domain, string zone) => new()
     {
         ["certificate"] = issuing,
-        ["allowed_uri_sans"] = DbDataKit.Trust.TrustZoneVault.ReconcilersOf(zone),
+        ["allowed_uri_sans"] = DbDataKit.Trust.TrustZoneVault.ReconcilersOf(domain, zone),
         ["token_policies"] = DbDataKit.Trust.TrustZoneVault.ReconcilerRole,
         ["token_no_default_policy"] = true,
         ["token_ttl"] = SignInTtl,
@@ -147,10 +147,10 @@ public sealed class HostVaultSetUp(HostVaultSecrets secrets, Func<HostVaultNodeS
     /// The settings of the role <c>dbdatakit-nodes</c>: a certificate made with the suite's issuing key (<paramref name="issuing"/>, PEM) naming a node
     /// of the zone; the sign-in gets <see cref="NodesPolicy"/> alone, without OpenBao's <c>default</c> policy, for <see cref="SignInTtl"/> at most.
     /// </summary>
-    public static JsonObject NodesRoleSettings(string issuing, string zone) => new()
+    public static JsonObject NodesRoleSettings(string issuing, string domain, string zone) => new()
     {
         ["certificate"] = issuing,
-        ["allowed_uri_sans"] = DbDataKit.Trust.TrustZoneVault.NodesOf(zone),
+        ["allowed_uri_sans"] = DbDataKit.Trust.TrustZoneVault.NodesOf(domain, zone),
         ["token_policies"] = DbDataKit.Trust.TrustZoneVault.NodesRole,
         ["token_no_default_policy"] = true,
         ["token_ttl"] = SignInTtl,
@@ -190,8 +190,8 @@ public sealed class HostVaultSetUp(HostVaultSecrets secrets, Func<HostVaultNodeS
         var peers = folder.Peers() ?? throw new InvalidOperationException("The host holds no suite root, so it cannot check its vault node's certificate.");
         var handler = new SocketsHttpHandler();
         if (presented is not null) handler.SslOptions.ClientCertificateContext = DbDataKit.Trust.SuiteCredential.ClientContext(presented, intermediates);
-        handler.SslOptions.RemoteCertificateValidationCallback = peers.ValidateServer(DbDataKit.Trust.SuiteExpectation.Exactly(
-            DbDataKit.Trust.SuiteName.Of(DbDataKit.Trust.SuiteKinds.Vault, node.Zone, node.Node)));
+        handler.SslOptions.RemoteCertificateValidationCallback = peers.ValidateServer(new DbDataKit.Trust.SuiteExpectation(
+            [DbDataKit.Trust.SuiteKinds.Vault], [node.Zone], node.Node));
         return new HttpClient(handler) { BaseAddress = new Uri(node.ApiAddress + "/"), Timeout = TimeSpan.FromSeconds(30) };
     }
 
@@ -464,11 +464,15 @@ public sealed class HostVaultSetUp(HostVaultSecrets secrets, Func<HostVaultNodeS
         var issuing = issued.Count > 0 ? string.Concat(issued.Select(c => c.ExportCertificatePem() + "\n"))
             : throw new OpenBaoCallException("the host keeps no issuing certificate beside its vault node's certificate");
         foreach (var each in issued) each.Dispose();
-        await SendAsync(http, HttpMethod.Post, $"v1/auth/{mount}/certs/{role}", NodesRoleSettings(issuing, zone), token, cancel);
+        var domain = Domain();
+        await SendAsync(http, HttpMethod.Post, $"v1/auth/{mount}/certs/{role}", NodesRoleSettings(issuing, domain, zone), token, cancel);
         var reconciler = DbDataKit.Trust.TrustZoneVault.ReconcilerRole;
         await SendAsync(http, HttpMethod.Put, $"v1/sys/policies/acl/{reconciler}", new JsonObject { ["policy"] = ReconcilerPolicy }, token, cancel);
-        await SendAsync(http, HttpMethod.Post, $"v1/auth/{mount}/certs/{reconciler}", ReconcilerRoleSettings(issuing, zone), token, cancel);
+        await SendAsync(http, HttpMethod.Post, $"v1/auth/{mount}/certs/{reconciler}", ReconcilerRoleSettings(issuing, domain, zone), token, cancel);
     }
+
+    // the suite's trust domain, which the roles' names are in: the node's own certificate names it
+    private string Domain() => secrets.TrustDomain() ?? throw new OpenBaoCallException("the host keeps no certificate of its vault node, so it does not know the suite's trust domain");
 
     /// <summary>
     /// Rewrites the cluster's own roles, <c>dbdatakit-nodes</c> and <c>dbdatakit-reconciler</c>, to take only certificates made with
@@ -499,8 +503,9 @@ public sealed class HostVaultSetUp(HostVaultSecrets secrets, Func<HostVaultNodeS
                 log.LogError("The certificate of the zone {Zone}'s reconciler, made with the issuing key the key list names and not revoked, was refused at its role, but the roles dbdatakit-nodes and dbdatakit-reconciler already take that issuing key: the refusal has another cause, and the host rewrote nothing. The node's audit log and its own log say why it refused the sign-in.", node.Zone);
                 return false;
             }
-            await SendAsync(http, HttpMethod.Post, $"v1/auth/{mount}/certs/{roles[0]}", NodesRoleSettings(issuingPem, node.Zone), token, cancel);
-            await SendAsync(http, HttpMethod.Post, $"v1/auth/{mount}/certs/{roles[1]}", ReconcilerRoleSettings(issuingPem, node.Zone), token, cancel);
+            var domain = Domain();
+            await SendAsync(http, HttpMethod.Post, $"v1/auth/{mount}/certs/{roles[0]}", NodesRoleSettings(issuingPem, domain, node.Zone), token, cancel);
+            await SendAsync(http, HttpMethod.Post, $"v1/auth/{mount}/certs/{roles[1]}", ReconcilerRoleSettings(issuingPem, domain, node.Zone), token, cancel);
             log.LogWarning("The certificate of the zone {Zone}'s reconciler, made with the issuing key the key list names, was refused at its role: {Stale} named another issuing key (a snapshot from before the keys were replaced?). The host rewrote the roles dbdatakit-nodes and dbdatakit-reconciler with the listed issuing key, using a token made from the recovery key.",
                 node.Zone, string.Join(" and ", stale));
             return true;

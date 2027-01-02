@@ -30,10 +30,6 @@ public sealed record JoinedProxy(string Name, string Instance, string Group, Uri
         return new UriBuilder(Uri.UriSchemeHttps, host, uri.Port).Uri;
     }
 
-    /// <summary>The peer its suite certificate names.</summary>
-    [JsonIgnore]
-    public SuiteName Peer => SuiteName.Of(SuiteKinds.Proxy, Group, Instance);
-
     /// <summary>
     /// The proxy <paramref name="name"/> names in <paramref name="proxies"/>: the one whose instance id is <paramref name="name"/>, else the one listed
     /// under that name (ignoring case). Null with the words of why not when none is, or when two are listed under the name.

@@ -26,8 +26,10 @@ namespace DbDataKit.Host;
 /// <param name="links">The host's link health.</param>
 /// <param name="clock">The clock.</param>
 /// <param name="log">Where failures are written; never a line of the log.</param>
+/// <param name="trustDomain">The suite's trust domain, which an entry's name is in (from the root the host holds); an entry read while it is
+/// unknown names the caller by its certificate's common name.</param>
 public sealed class HostVaultAudit(IServiceContainers platform, string stateFile, Func<CancellationToken, Task<VaultAuditSettings>>? settings = null,
-    LinkBook? links = null, TimeProvider? clock = null, ILogger? log = null) : IAsyncDisposable
+    LinkBook? links = null, TimeProvider? clock = null, ILogger? log = null, Func<string?>? trustDomain = null) : IAsyncDisposable
 {
     /// <summary>How often the host looks at the log: asks for the settings, rotates and removes files, checks the volume and sends the copy.</summary>
     public static readonly TimeSpan Interval = TimeSpan.FromMinutes(1);
@@ -106,8 +108,9 @@ public sealed class HostVaultAudit(IServiceContainers platform, string stateFile
         if (from > to) throw new InvalidOperationException("the search's 'from' is after its 'to'");
         var wanted = (query.Certificate ?? "").Trim();
         // the lines are first narrowed in the node by the last part of the name, which every line of that certificate holds, then matched here
-        var narrow = wanted.Split(':', ' ').LastOrDefault(p => p.Length > 0) ?? "";
+        var narrow = wanted.Split(':', ' ', '/').LastOrDefault(p => p.Length > 0) ?? "";
         var entries = new List<VaultAuditEntry>();
+        var domain = trustDomain?.Invoke();
         var truncated = false;
         await files.WaitAsync(cancel);
         try
@@ -124,7 +127,7 @@ public sealed class HostVaultAudit(IServiceContainers platform, string stateFile
                     cancel, file.Name, narrow, Stamp(from), Stamp(to), (VaultAuditQuery.MaxEntries + 1).ToString(CultureInfo.InvariantCulture));
                 var lines = found.Split('\n', StringSplitOptions.RemoveEmptyEntries);
                 if (lines.Length > VaultAuditQuery.MaxEntries) truncated = true;
-                entries.AddRange(lines.Reverse().Select(l => Parse(l, node.Zone)).Where(e => e is not null && Matches(e, wanted))!);
+                entries.AddRange(lines.Reverse().Select(l => Parse(l, node.Zone, domain)).Where(e => e is not null && Matches(e, wanted))!);
                 if (entries.Count >= query.Limit) break;
             }
         }
@@ -145,9 +148,9 @@ public sealed class HostVaultAudit(IServiceContainers platform, string stateFile
     /// <summary>
     /// The entry of one line of the log, or null for a line that is not one. The certificate's suite name is put together from its common name
     /// (<c>runner rn1</c>) and the role that took it, which names the group (<c>dbdatakit-read-runner-eu</c>); <paramref name="zone"/> is the group of
-    /// the node's and the reconciler's own roles.
+    /// the node's and the reconciler's own roles, and <paramref name="domain"/> the suite's trust domain (null: the entry names the caller by its common name).
     /// </summary>
-    public static VaultAuditEntry? Parse(string line, string zone)
+    public static VaultAuditEntry? Parse(string line, string zone, string? domain = null)
     {
         try
         {
@@ -157,7 +160,7 @@ public sealed class HostVaultAudit(IServiceContainers platform, string stateFile
             var common = (string?)metadata?["common_name"] ?? "";
             var role = (string?)metadata?["cert_name"] ?? "";
             var error = (string?)entry["error"];
-            return new VaultAuditEntry((string?)entry["time"] ?? "", NameOf(common, role, zone), common, role, (string?)metadata?["serial_number"] ?? "",
+            return new VaultAuditEntry((string?)entry["time"] ?? "", NameOf(common, role, zone, domain), common, role, (string?)metadata?["serial_number"] ?? "",
                 (string?)request["operation"] ?? "", (string?)request["path"] ?? "",
                 (bool?)auth?["policy_results"]?["allowed"] != false && error?.Contains("permission denied", StringComparison.Ordinal) != true,
                 error?.Trim(), (string?)request["remote_address"]);
@@ -169,15 +172,19 @@ public sealed class HostVaultAudit(IServiceContainers platform, string stateFile
         }
     }
 
-    private static string NameOf(string common, string role, string zone)
+    // the caller's suite name from the certificate's common name (kind and instance) and the role it signed in at (its group); the common name when
+    // the trust domain is not known or the parts make no name
+    private static string NameOf(string common, string role, string zone, string? domain)
     {
         var space = common.IndexOf(' ', StringComparison.Ordinal);
-        if (space < 0) return common;
+        if (space < 0 || domain is null) return common;
         var (kind, instance) = (common[..space], common[(space + 1)..]);
         var read = HostVaultRules.Prefix + kind;
         var group = role == TrustZoneVault.NodesRole || role == TrustZoneVault.ReconcilerRole ? zone
-            : role.StartsWith(read + "-", StringComparison.Ordinal) ? role[(read.Length + 1)..] : "";
-        return $"{SuiteName.Scheme}:{kind}:{group}:{instance}";
+            : role.StartsWith(read + "-", StringComparison.Ordinal) ? role[(read.Length + 1)..] : null;
+        try { return SuiteName.Of(domain, kind, group, instance).ToString(); }
+        // recovery: a common name that makes no suite name is shown as the log wrote it
+        catch (ArgumentException) { return common; }
     }
 
     private sealed record LogFile(string Name, DateOnly? Day, int Number);

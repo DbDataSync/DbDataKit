@@ -134,6 +134,9 @@ public sealed class SuiteTrustKeeper(SuiteTrustFolder folder, Func<Uri?> console
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
 
+    /// <summary>The peer's trust folder.</summary>
+    public SuiteTrustFolder Folder => folder;
+
     /// <summary>What the last pass found: null when it finished with a current policy, else why not.</summary>
     public string? Problem { get; private set; }
 

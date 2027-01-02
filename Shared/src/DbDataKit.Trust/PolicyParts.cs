@@ -5,7 +5,11 @@ namespace DbDataKit.Trust;
 /// <param name="Revoked">The revoked certificates of the peers the part names.</param>
 /// <param name="Certificates">The issued certificates of the peers the part names.</param>
 /// <param name="Proxies">The ODBC proxies the part names.</param>
-public sealed record PolicyPart(TrustPolicy Policy, IReadOnlyList<RevokedCertificate> Revoked, IReadOnlyList<IssuedCertificate> Certificates, IReadOnlyList<JoinedProxy> Proxies);
+public sealed record PolicyPart(TrustPolicy Policy, IReadOnlyList<RevokedCertificate> Revoked, IReadOnlyList<IssuedCertificate> Certificates, IReadOnlyList<JoinedProxy> Proxies)
+{
+    /// <summary>The role ceilings of the part's own peers, by name: a peer reads only its own, so a part holds those of its group alone.</summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<string>> Ceilings { get; init; } = new Dictionary<string, IReadOnlyList<string>>();
+}
 
 /// <summary>
 /// The part of the policy each peer is sent: a peer holds only what concerns its zones, so a peer of one DbDataKit security zone learns no rule,
@@ -23,7 +27,9 @@ public sealed record PolicyPart(TrustPolicy Policy, IReadOnlyList<RevokedCertifi
 /// <item>A zone's reconciler (<c>reconciler/work</c>) holds the zone with its groups and secrets, each rule that reads a secret for a group of the zone
 /// with only the secrets the zone holds, the certificates of the console, the hosts and the zone's vault nodes and reconcilers, and the revoked
 /// certificates of those and of the groups that read the zone's secrets: what it writes the cluster's rules and revocation list from.</item>
-/// <item>A policy that names no zones has one zone that holds everything, so a group's part keeps all of it but the other groups' own ceilings.</item>
+/// <item>A policy that names no zones has one zone that holds everything, so a group's part keeps all of it but the other groups' own staleness
+/// ceilings.</item>
+/// <item>A part holds the role ceilings of its own group's peers only (the hosts' part, the hosts'); a reconciler's none.</item>
 /// </list>
 /// Design: docs/suite-trust.md#each-peers-part-of-the-policy
 /// </summary>
@@ -45,6 +51,21 @@ public static class PolicyParts
 
     /// <summary>The part for <paramref name="key"/> (<see cref="KeyOf"/>) of the policy and the lists the signer signs with it.</summary>
     public static PolicyPart For(string key, TrustPolicy policy, IReadOnlyList<RevokedCertificate> revoked, IReadOnlyList<IssuedCertificate> certificates,
+        IReadOnlyList<JoinedProxy> proxies, IReadOnlyDictionary<string, IReadOnlyList<string>>? ceilings = null)
+    {
+        var part = Part(key, policy, revoked, certificates, proxies);
+        if (ceilings is null || ceilings.Count == 0) return part;
+        // a peer reads only its own ceiling: the part holds its group's, the hosts' part the hosts', a reconciler's none
+        var own = key == Hosts ? new PeerSelector(SuiteKinds.Host, null) : PeerSelector.Parse(key, out _);
+        if (own is null || own.Kind == SuiteKinds.Reconciler) return part;
+        return part with
+        {
+            Ceilings = ceilings.Where(c => SuiteName.Parse(c.Key) is { } n && n.Kind == own.Kind && (n.Group ?? "") == (own.Group ?? ""))
+                .ToDictionary(c => c.Key, c => c.Value, StringComparer.Ordinal),
+        };
+    }
+
+    private static PolicyPart Part(string key, TrustPolicy policy, IReadOnlyList<RevokedCertificate> revoked, IReadOnlyList<IssuedCertificate> certificates,
         IReadOnlyList<JoinedProxy> proxies)
     {
         if (key == Hosts)

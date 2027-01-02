@@ -25,7 +25,7 @@ public sealed class SuiteCredential : IDisposable
     public SuiteCredential(ECDsa key, X509Certificate2 certificate, X509Certificate2 issuing, X509Certificate2 root)
     {
         SuiteCertificates.RequireKey(certificate, key, "The suite certificate does not belong to this peer's key.");
-        Name = SuiteCertificates.NameOf(certificate) ?? throw new InvalidDataException("The suite certificate names no peer (no dbdatakit: URI).");
+        Name = SuiteCertificates.ReadName(certificate, out var problem) ?? throw new InvalidDataException($"The suite certificate is not used: {problem}.");
         _key = key;
         Certificate = X509CertificateLoader.LoadCertificate(certificate.RawData);
         Issuing = X509CertificateLoader.LoadCertificate(issuing.RawData);
@@ -59,9 +59,6 @@ public sealed class SuiteCredential : IDisposable
     /// <summary>The PKCS#10 request (DER) the console issues a certificate from: the key's public peer, signed with the key. The console sets the names.</summary>
     public static byte[] Request(ECDsa key) =>
         new CertificateRequest(new X500DistinguishedName("CN=dbdatakit peer"), key, HashAlgorithmName.SHA256).CreateSigningRequest();
-
-    /// <summary>The role names of the ceiling the join gave this peer, which its certificate carries.</summary>
-    public IReadOnlyList<string> Ceiling => SuiteCertificates.CeilingOf(Certificate);
 
     /// <summary>When the certificate is due for renewal: two thirds of the way through its life.</summary>
     public DateTimeOffset RenewalAt => RenewalAtOf(Certificate);

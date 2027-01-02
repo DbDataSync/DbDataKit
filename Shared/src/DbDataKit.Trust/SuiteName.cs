@@ -34,6 +34,12 @@ public static class SuiteKinds
     /// <summary>The group a peer of <paramref name="kind"/> is in when neither it nor its join token names one: <see cref="ProxyDefaultGroup"/> for a proxy, none for the others.</summary>
     public static string? DefaultGroup(string? kind) => kind == Proxy ? ProxyDefaultGroup : null;
 
+    /// <summary>
+    /// Whether a peer of <paramref name="kind"/> is always in a group, so its name has a group segment: a Gateway, a Runner, an ODBC proxy, a vault
+    /// node and a reconciler (whose group is their zone). A console, a host and a Workspace are in none, so their names never have one.
+    /// </summary>
+    public static bool Grouped(string? kind) => kind is Gateway or Runner or Proxy or Vault or Reconciler;
+
     /// <summary>Every kind, in the order the docs list them.</summary>
     public static IReadOnlyList<string> All { get; } = [Console, Gateway, Runner, Workspace, Proxy, Host, Vault, Reconciler];
 
@@ -48,39 +54,124 @@ public static class SuiteKinds
 }
 
 /// <summary>
-/// Who a suite certificate is: the URI name <c>dbdatakit:&lt;kind&gt;:&lt;group&gt;:&lt;instance&gt;</c> it carries, such as
-/// <c>dbdatakit:runner:eu:runner-4f2a</c>. A peer with no group has an empty group (<c>dbdatakit:workspace::workspace-91c0</c>). A group or an instance
-/// has no <c>:</c> and no glob character (<c>* ? [ ]</c>), so a name reads back one way only and a rule that matches names by pattern cannot be widened by one.
+/// The suite's trust domain: the name every peer's SPIFFE ID starts with (<c>spiffe://suite.example.com/...</c>). The administrator gives it when the
+/// signer first makes the suite's root, or the signer makes one (<c>dbdatakit-7f3a9c21e0b4</c>). The root's certificate carries it as its one URI,
+/// <c>spiffe://&lt;trust domain&gt;</c>, so every peer reads it from the root it already pins, and it never changes while the root stands.
 /// Design: docs/suite-trust.md#a-trusted-suite-peers-certificate
 /// </summary>
-/// <param name="Kind">One of <see cref="SuiteKinds.All"/>.</param>
-/// <param name="Group">The peer's group; null when it has none.</param>
-/// <param name="Instance">The instance id the console knows the peer by (a host's id for a host).</param>
-public sealed partial record SuiteName(string Kind, string? Group, string Instance)
+public static partial class SuiteTrustDomain
 {
-    public const string Scheme = "dbdatakit";
+    /// <summary>The longest trust domain, in bytes, as SPIFFE allows.</summary>
+    public const int MaxLength = 255;
 
-    /// <summary>A name from its peers; throws <see cref="ArgumentException"/> naming the peer that is not one.</summary>
-    public static SuiteName Of(string kind, string? group, string instance)
+    /// <summary>Null when <paramref name="domain"/> is a trust domain (lower-case letters, digits, <c>.</c>, <c>-</c> and <c>_</c>, at most
+    /// <see cref="MaxLength"/>); otherwise why not, in words that end in what to write.</summary>
+    public static string? Problem(string? domain) =>
+        string.IsNullOrEmpty(domain) ? "the trust domain is empty: give a name such as suite.example.com"
+        : domain.Length > MaxLength ? $"the trust domain '{domain[..32]}...' is longer than {MaxLength} characters"
+        : !Pattern().IsMatch(domain) ? $"the trust domain '{domain}' is not lower-case letters, digits and . - _ (such as suite.example.com)"
+        : domain.Split('.').Any(p => p.Length == 0) ? $"the trust domain '{domain}' has an empty part between dots (such as suite.example.com)"
+        : null;
+
+    /// <summary>A new trust domain for a suite whose administrator named none: <c>dbdatakit-</c> and 12 random hex digits.</summary>
+    public static string Generate() => "dbdatakit-" + Convert.ToHexStringLower(System.Security.Cryptography.RandomNumberGenerator.GetBytes(6));
+
+    /// <summary>The URI the suite's root carries: <c>spiffe://&lt;trust domain&gt;</c>.</summary>
+    public static string Uri(string domain) => SuiteName.Scheme + "://" + domain;
+
+    /// <summary>The trust domain in <paramref name="uri"/> (<c>spiffe://suite.example.com</c>), or null when it is not one.</summary>
+    public static string? Parse(string? uri)
     {
-        if (!SuiteKinds.All.Contains(kind)) throw new ArgumentException($"'{kind}' is not a kind of the suite's peers: {string.Join(", ", SuiteKinds.All)}.", nameof(kind));
-        if (group is { Length: > 0 } g && !GroupPattern().IsMatch(g)) throw new ArgumentException($"The group '{g}' is not letters, digits and . _ -, up to 64.", nameof(group));
-        if (instance.Length > DnsName.MaxLength || !InstancePattern().IsMatch(instance)) throw new ArgumentException($"The instance '{instance}' is not letters, digits and . _ -, up to {DnsName.MaxLength}.", nameof(instance));
-        return new SuiteName(kind, string.IsNullOrEmpty(group) ? null : group, instance);
+        var prefix = SuiteName.Scheme + "://";
+        if (uri is null || !uri.StartsWith(prefix, StringComparison.Ordinal)) return null;
+        var domain = uri[prefix.Length..];
+        return Problem(domain) is null ? domain : null;
     }
 
-    /// <summary>The name as the certificate carries it.</summary>
-    public override string ToString() => $"{Scheme}:{Kind}:{Group}:{Instance}";
+    [GeneratedRegex("^[a-z0-9._-]+$")]
+    private static partial Regex Pattern();
+}
+
+/// <summary>
+/// Who a suite certificate is: its SPIFFE ID, <c>spiffe://&lt;trust domain&gt;/&lt;kind&gt;/&lt;group&gt;/&lt;instance&gt;</c>, such as
+/// <c>spiffe://suite.example.com/runner/eu/runner-4f2a</c>. A kind has a group or has none, always the same (<see cref="SuiteKinds.Grouped"/>): a
+/// console, a host and a Workspace have no group segment (<c>spiffe://suite.example.com/workspace/workspace-91c0</c>). A group or an instance is
+/// letters, digits and <c>. _ -</c>, never <c>.</c> or <c>..</c> alone, and has no <c>/</c> and no glob character (<c>* ? [ ]</c>), so a name reads
+/// back one way only and a rule that matches names by pattern (OpenBao's <c>allowed_uri_sans</c>) cannot be widened by one.
+/// Design: docs/suite-trust.md#a-trusted-suite-peers-certificate
+/// </summary>
+/// <param name="Domain">The suite's trust domain (<see cref="SuiteTrustDomain"/>).</param>
+/// <param name="Kind">One of <see cref="SuiteKinds.All"/>.</param>
+/// <param name="Group">The peer's group; null for a kind that has none.</param>
+/// <param name="Instance">The instance id the console knows the peer by (a host's id for a host).</param>
+public sealed partial record SuiteName(string Domain, string Kind, string? Group, string Instance)
+{
+    /// <summary>The URI scheme of a suite name: SPIFFE's.</summary>
+    public const string Scheme = "spiffe";
+
+    /// <summary>The scheme of the names of an earlier release (<c>dbdatakit:runner:eu:runner-1</c>), which a peer refuses, naming it.</summary>
+    public const string OldScheme = "dbdatakit";
+
+    /// <summary>A name from its parts; throws <see cref="ArgumentException"/> naming the part that is not one.</summary>
+    public static SuiteName Of(string domain, string kind, string? group, string instance)
+    {
+        if (SuiteTrustDomain.Problem(domain) is { } badDomain) throw new ArgumentException(Capital(badDomain) + ".", nameof(domain));
+        if (!SuiteKinds.All.Contains(kind)) throw new ArgumentException($"'{kind}' is not a kind of the suite's peers: {string.Join(", ", SuiteKinds.All)}.", nameof(kind));
+        if (SuiteKinds.Grouped(kind))
+        {
+            if (string.IsNullOrEmpty(group)) throw new ArgumentException($"A {kind} is always in a group, and its name names none.", nameof(group));
+            if (!IsGroup(group)) throw new ArgumentException($"The group '{group}' is not letters, digits and . _ -, up to 64, and not . or .. alone.", nameof(group));
+        }
+        else if (!string.IsNullOrEmpty(group)) throw new ArgumentException($"A {kind} is in no group, and its name names the group '{group}'.", nameof(group));
+        if (!IsInstance(instance))
+            throw new ArgumentException($"The instance '{instance}' is not letters, digits and . _ -, up to {DnsName.MaxLength}, and not . or .. alone.", nameof(instance));
+        return new SuiteName(domain, kind, SuiteKinds.Grouped(kind) ? group : null, instance);
+    }
+
+    /// <summary>Whether <paramref name="group"/> is a group name: letters, digits and <c>. _ -</c>, up to 64, and not <c>.</c> or <c>..</c> alone.</summary>
+    public static bool IsGroup(string? group) => group is { Length: > 0 } g && GroupPattern().IsMatch(g) && g is not ("." or "..");
+
+    /// <summary>Whether <paramref name="instance"/> is an instance name: letters, digits and <c>. _ -</c>, as long as a DNS name, and not <c>.</c> or <c>..</c> alone.</summary>
+    public static bool IsInstance(string? instance) =>
+        instance is { Length: > 0 } i && i.Length <= DnsName.MaxLength && InstancePattern().IsMatch(i) && i is not ("." or "..");
+
+    /// <summary>The name as the certificate carries it: its SPIFFE ID.</summary>
+    public override string ToString() => Group is null ? $"{Scheme}://{Domain}/{Kind}/{Instance}" : $"{Scheme}://{Domain}/{Kind}/{Group}/{Instance}";
 
     /// <summary>The name in <paramref name="text"/>, or null when it is not one.</summary>
-    public static SuiteName? Parse(string? text)
+    public static SuiteName? Parse(string? text) => Read(text, out _);
+
+    /// <summary>The name in <paramref name="text"/>, or null with why it is not one (a name of an earlier release is named as one).</summary>
+    public static SuiteName? Read(string? text, out string? problem)
     {
-        if (text is null || !text.StartsWith(Scheme + ":", StringComparison.Ordinal)) return null;
-        var peers = text[(Scheme.Length + 1)..].Split(':');
-        if (peers.Length != 3) return null;
-        try { return Of(peers[0], peers[1], peers[2]); }
-        catch (ArgumentException) { return null; }
+        problem = null;
+        if (text is null) { problem = "there is no name"; return null; }
+        if (text.StartsWith(OldScheme + ":", StringComparison.Ordinal))
+        {
+            problem = $"'{text}' is a suite name of an earlier release; names are {Scheme}://<trust domain>/<kind>/... now, so set the install up again and join each server and machine again";
+            return null;
+        }
+        var prefix = Scheme + "://";
+        if (!text.StartsWith(prefix, StringComparison.Ordinal)) { problem = $"'{text}' is not a {Scheme}:// name"; return null; }
+        var parts = text[prefix.Length..].Split('/');
+        if (parts.Length < 3) { problem = $"'{text}' names no kind and instance"; return null; }
+        var kind = parts[1];
+        if (!SuiteKinds.All.Contains(kind)) { problem = $"'{text}' names '{kind}', which is not a kind of the suite's peers"; return null; }
+        var expected = SuiteKinds.Grouped(kind) ? 4 : 3;
+        if (parts.Length != expected)
+        {
+            problem = $"'{text}' has {parts.Length - 1} path segments, and a {kind}'s name has {expected - 1} ({(expected == 4 ? "kind, group and instance" : "kind and instance")})";
+            return null;
+        }
+        try { return Of(parts[0], kind, expected == 4 ? parts[2] : null, parts[^1]); }
+        catch (ArgumentException ex)
+        {
+            problem = $"'{text}' is not a suite name: {ex.Message.TrimEnd('.')}";
+            return null;
+        }
     }
+
+    private static string Capital(string text) => char.ToUpperInvariant(text[0]) + text[1..];
 
     [GeneratedRegex("^[A-Za-z0-9._-]{1,64}$")]
     private static partial Regex GroupPattern();
@@ -112,8 +203,8 @@ public sealed record SuiteAddress(string Kind, string Group, Uri Url)
             return (null, $"'{text}' does not name the {kind}'s group and address: {shape}");
         if (!Uri.TryCreate(parts[1], UriKind.Absolute, out var url) || url.Scheme != Uri.UriSchemeHttps || url.AbsolutePath != "/")
             return (null, $"'{parts[1]}' is not an https address: {shape}");
-        try { SuiteName.Of(kind, group, "x"); }
-        catch (ArgumentException ex) { return (null, $"{ex.Message} In '{text}': {shape}"); }
+        if (!SuiteKinds.Grouped(kind) || !SuiteName.IsGroup(group))
+            return (null, $"The group '{group}' is not letters, digits and . _ -, up to 64. In '{text}': {shape}");
         return (new SuiteAddress(kind, group, url), null);
     }
 }

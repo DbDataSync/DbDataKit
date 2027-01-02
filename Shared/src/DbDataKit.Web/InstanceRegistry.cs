@@ -45,8 +45,16 @@ public sealed record RegisteredInstance(string InstanceId, string Name, Uri Url,
     public DbDataKit.Trust.JoinedProxy? AsProxy() =>
         Kind == DbDataKit.Trust.SuiteKinds.Proxy && Flight is { } flight && Group is { Length: > 0 } group ? new(Name, InstanceId, group, flight) : null;
 
-    /// <summary>The peer the server's suite certificate names.</summary>
-    public DbDataKit.Trust.SuiteName Peer => DbDataKit.Trust.SuiteName.Of(Kind, Group, InstanceId);
+    /// <summary>The suite's trust domain, which the server's name is in (<c>peer:</c>); null for an entry made in memory and never recorded.</summary>
+    public string? TrustDomain { get; init; }
+
+    /// <summary>The peer the server's suite certificate names. Throws <see cref="InvalidOperationException"/> for an entry with no <see cref="TrustDomain"/>.</summary>
+    public DbDataKit.Trust.SuiteName Peer => TrustDomain is { } domain
+        ? DbDataKit.Trust.SuiteName.Of(domain, Kind, Group, InstanceId)
+        : throw new InvalidOperationException($"The entry of the server '{InstanceId}' names no trust domain, so it names no suite certificate.");
+
+    /// <summary>The server as a person reads it: its name when the entry has a trust domain, else its kind, group and instance.</summary>
+    public string Describe() => TrustDomain is not null ? Peer.ToString() : $"{Kind} {(Group is { } g ? g + " " : "")}{InstanceId}";
 
     /// <summary>What a call to the server takes of its certificate: its kind and its group.</summary>
     public DbDataKit.Trust.SuiteExpectation Expect => DbDataKit.Trust.SuiteExpectation.Exactly(Kind, Group);
@@ -74,8 +82,10 @@ public sealed class InstanceRegistry(string path, TimeProvider? clock = null)
         {
             string? Text(string name) => entry.Get(name) is YamlScalar { Value.Length: > 0 } s ? s.Value : null;
             if (Text("id") is not { } id || Text("url") is not { } url || !Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps) continue;
-            if (Text("peer") is not { } text || DbDataKit.Trust.SuiteName.Parse(text) is not { } peer || peer.Instance != id)
+            if (Text("peer") is not { } text)
                 throw new InvalidDataException($"{Path}: the entry of the server '{id}' names no suite certificate ('peer:'), as an entry written by an earlier version did; this console cannot call it. Remove the entry and join the server again from the Add a server screen.");
+            if (DbDataKit.Trust.SuiteName.Read(text, out var problem) is not { } peer || peer.Instance != id)
+                throw new InvalidDataException($"{Path}: the entry of the server '{id}' does not name its suite certificate ('peer: {text}'{(problem is null ? $", not the instance {id}" : ": " + problem)}); this console cannot call it. Remove the entry and join the server again from the Add a server screen.");
             _ = int.TryParse(Text("apiVersion"), CultureInfo.InvariantCulture, out var version);
             var ceiling = entry.Get("ceiling") is YamlSequence roles && ServerRoles.TryParse(roles.Items.OfType<YamlScalar>().Select(r => r.Value), out var parsed) ? parsed : ServerRole.None;
             int? generation = int.TryParse(Text("generation"), CultureInfo.InvariantCulture, out var g) && g >= 1 ? g : null;
@@ -86,7 +96,7 @@ public sealed class InstanceRegistry(string path, TimeProvider? clock = null)
                 foreach (var item in listed.Items.OfType<YamlScalar>())
                     if (Uri.TryCreate(item.Value, UriKind.Absolute, out var address) && address.Scheme == Uri.UriSchemeHttps) addresses.Add(address);
             if (all.All(i => i.InstanceId != id))
-                all.Add(new RegisteredInstance(id, Text("name") ?? id, uri, peer.Kind, peer.Group, version, Time(Text("joined")), ceiling, generation) { Flight = flight, Addresses = addresses });
+                all.Add(new RegisteredInstance(id, Text("name") ?? id, uri, peer.Kind, peer.Group, version, Time(Text("joined")), ceiling, generation) { Flight = flight, Addresses = addresses, TrustDomain = peer.Domain });
         }
         return all;
     }
@@ -120,8 +130,9 @@ public sealed class InstanceRegistry(string path, TimeProvider? clock = null)
             ? DbDataKit.Trust.JoinedProxy.FlightAddress(server.Address, listen) : null;
         // the first instance joining again from its address keeps the addresses of the group's other instances
         var others = Find(server.InstanceId)?.Addresses.Skip(1) ?? [];
+        var domain = server.TrustDomain ?? throw new ArgumentException($"The server '{server.InstanceId}' joined with no trust domain, so its entry would name no suite certificate.", nameof(server));
         var instance = Write(new RegisteredInstance(server.InstanceId, server.Name, server.Address, kind, server.Group, ManagementApi.Version, server.JoinedAt, server.Ceiling, server.Generation)
-            { Flight = flight, Addresses = [server.Address, .. others] });
+            { Flight = flight, Addresses = [server.Address, .. others], TrustDomain = domain });
         Recorded?.Invoke(instance);
         return instance;
     }
