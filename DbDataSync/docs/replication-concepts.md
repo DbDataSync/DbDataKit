@@ -461,7 +461,9 @@ Each pair of a source and a target runs as its own unit:
 
 - A pass of the mapping runs each pair in turn: each source in the order listed, and for each source, each target in the order listed. A mapping
   of several sources and several targets runs every pair, each source into each target.
-- Each pair keeps its own position, keyed by the source table and the target's connection, schema and table. A pair with no position yet loads
+- Each pair keeps its own position, keyed by the source table and the target's connection, schema and table, in every mapping, with one target or
+  several. Adding, removing, renaming or reordering targets leaves every other target's position as it was. The key names the target's
+  table rather than its `name`, since the name is a label a person may change and the table is what the position describes. A pair with no position yet loads
   in the pass itself, as a source of [a mapping of several sources](#many-sources-into-one-table) does: it captures the source's position, reads
   the rows with the mapping's Bulk Load reader, writes them, and keeps the captured position. A target added to the mapping later loads the same
   way on the next pass, while the other targets read their changes.
@@ -479,9 +481,8 @@ Each pair of a source and a target runs as its own unit:
   `ChangeApply`.
 
 A target's name is the value of its `name`, and is how the run's log names it. A target with no `name` is named after its connection; when two
-targets have one name, such as two targets on one connection, the log adds each one's schema and table. A
-mapping that goes from one target to several keeps its positions under new keys, one for each pair, so on the next pass each target starts as a
-newly added target does.
+targets have one name, such as two targets on one connection, the log adds each one's schema and table. Pointing a target at another table
+or connection makes it a new target, with no position: it loads on its next pass.
 
 What runs only for a mapping of one target:
 

@@ -276,8 +276,9 @@ public sealed class RunExecutorTests : IDisposable
         }, Author);
 
         var watermarks = new ChangeWatermarkStore(_stateDatabase);
-        var watermarkKey = WatermarkKey.Build(
+        var watermarkKey = WatermarkKey.ForPair(
             new SourceTableRef { ConnectionName = "src", Database = "App", Schema = "dbo", Table = "Orders" },
+            new TableRef { ConnectionName = "tgt", Database = "", Schema = "dbo", Table = "Orders" },
             MsSqlDialect.Instance);
 
         // Set ahead of the run, with no watermark behind it — exactly the "brand-new mapping under a
@@ -348,8 +349,9 @@ public sealed class RunExecutorTests : IDisposable
         }, Author);
 
         var watermarks = new ChangeWatermarkStore(_stateDatabase);
-        var watermarkKey = WatermarkKey.Build(
+        var watermarkKey = WatermarkKey.ForPair(
             new SourceTableRef { ConnectionName = "src", Database = "App", Schema = "dbo", Table = "Orders" },
+            new TableRef { ConnectionName = "tgt", Database = "", Schema = "dbo", Table = "Orders" },
             MsSqlDialect.Instance);
         watermarks.SetReadIntent("crm-sync", "orders", watermarkKey, ReadIntent.ChangesFromEarliest);
 
@@ -401,8 +403,9 @@ public sealed class RunExecutorTests : IDisposable
             }, Author);
         }
 
-        var watermarkKey = WatermarkKey.Build(
+        var watermarkKey = WatermarkKey.ForPair(
             new SourceTableRef { ConnectionName = "src", Database = "App", Schema = "dbo", Table = "Orders" },
+            new TableRef { ConnectionName = "tgt", Database = "", Schema = "dbo", Table = "Orders" },
             MsSqlDialect.Instance);
         new ChangeWatermarkStore(_stateDatabase).SetReadIntent("crm-sync", "orders", watermarkKey, ReadIntent.Changes);
 
@@ -449,8 +452,9 @@ public sealed class RunExecutorTests : IDisposable
             }, Author);
         }
 
-        var watermarkKey = WatermarkKey.Build(
+        var watermarkKey = WatermarkKey.ForPair(
             new SourceTableRef { ConnectionName = "src", Database = "App", Schema = "dbo", Table = "Orders" },
+            new TableRef { ConnectionName = "tgt", Database = "", Schema = "dbo", Table = "Orders" },
             MsSqlDialect.Instance);
         new ChangeWatermarkStore(_stateDatabase).SetReadIntent("crm-sync", "orders", watermarkKey, ReadIntent.Changes);
 
@@ -497,8 +501,9 @@ public sealed class RunExecutorTests : IDisposable
         }, Author);
 
         var watermarks = new ChangeWatermarkStore(_stateDatabase);
-        var watermarkKey = WatermarkKey.Build(
+        var watermarkKey = WatermarkKey.ForPair(
             new SourceTableRef { ConnectionName = "src", Database = "App", Schema = "dbo", Table = "Orders" },
+            new TableRef { ConnectionName = "tgt", Database = "", Schema = "dbo", Table = "Orders" },
             MsSqlDialect.Instance);
         watermarks.SetReadHold("crm-sync", "orders", watermarkKey, ReadHold.Loading);
 

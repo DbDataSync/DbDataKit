@@ -46,7 +46,11 @@ public sealed class DrainOnTheRunnerTests(ITestOutputHelper output) : IAsyncLife
     private SqlConnection _admin = null!;
     private ConfigRepository _config = null!;
     private SecretStore _secrets = null!;
-    private string _watermarkKey = null!;
+    // the key of the position of the replication's mapping "main": its source and its target
+    private string Key(string replication) =>
+        DbDataKit.Sync.Core.Config.MappingTargets.PositionKeys(_config.LoadReplicationTask(replication), _config.LoadTableMapping(replication, "main"), _config.LoadConnection, _ => MsSqlDialect.Instance)[0];
+
+    private string _watermarkKey => Key("runner-sync");
 
     public async ValueTask InitializeAsync()
     {
@@ -82,8 +86,6 @@ public sealed class DrainOnTheRunnerTests(ITestOutputHelper output) : IAsyncLife
             }, Author);
         await SaveReplicationAsync("old-sync", _oldTarget);
         await SaveReplicationAsync("runner-sync", _runnerTarget);
-        _watermarkKey = WatermarkKey.Build(
-            new SourceTableRef { ConnectionName = "src-conn", Database = _databaseName, Schema = "dbo", Table = _sourceTable }, MsSqlDialect.Instance);
     }
 
     public async ValueTask DisposeAsync()
@@ -191,8 +193,8 @@ public sealed class DrainOnTheRunnerTests(ITestOutputHelper output) : IAsyncLife
 
         if (startPosition is not null)
         {
-            watermarks.SetWatermark(replication, "main", _watermarkKey, startPosition);
-            watermarks.SetReadIntent(replication, "main", _watermarkKey, ReadIntent.Changes);
+            watermarks.SetWatermark(replication, "main", Key(replication), startPosition);
+            watermarks.SetReadIntent(replication, "main", Key(replication), ReadIntent.Changes);
         }
 
         // what the API's scheduler does at its tick: the planner decides what is due and queues it in Sync's own queue (the same library the drain on the runner calls)
@@ -204,7 +206,7 @@ public sealed class DrainOnTheRunnerTests(ITestOutputHelper output) : IAsyncLife
         await executor.ExecuteWorkerAsync(replication, WorkerLanes.Uniform(1), CancellationToken.None);
         var rows = new DbDataKit.Scheduling.ModuleWorkQueueStore(stateDatabase, WorkQueueStore.Service).ListAll(replication);
         var primary = Assert.Single(rows, r => r.Kind == nameof(RunKind.Primary));
-        return (runs.GetRun(primary.RunId)!, watermarks.GetWatermark(replication, "main", _watermarkKey), rows);
+        return (runs.GetRun(primary.RunId)!, watermarks.GetWatermark(replication, "main", Key(replication)), rows);
     }
 
     /// <summary>A source that has no counter to state (the gate admits what it cannot compare), so a tick queues what the schedule says.</summary>
@@ -1033,7 +1035,7 @@ public sealed class DrainOnTheRunnerTests(ITestOutputHelper output) : IAsyncLife
             TargetColumns = await CachedColumnsAsync(target),
         };
         _config.SaveTableMapping(replication, mappingConfig, Author);
-        return (source, target, WatermarkKey.Build(new SourceTableRef { ConnectionName = "src-conn", Database = _databaseName, Schema = "dbo", Table = source }, MsSqlDialect.Instance), start);
+        return (source, target, WatermarkKey.ForPair(new SourceTableRef { ConnectionName = "src-conn", Database = _databaseName, Schema = "dbo", Table = source }, new TableRef { ConnectionName = "tgt-conn", Database = _databaseName, Schema = "dbo", Table = target }, MsSqlDialect.Instance), start);
     }
 
     private Task InsertRowsIntoAsync(string table, int count) => ExecuteAsync(_admin, $"""
@@ -1181,15 +1183,15 @@ public sealed class DrainOnTheRunnerTests(ITestOutputHelper output) : IAsyncLife
         _directories.Add(stateDirectory);
         var local = new StateDatabase(Path.Combine(stateDirectory, "state.db"));
         var watermarks = new ChangeWatermarkStore(local);
-        watermarks.SetWatermark(replication, "main", _watermarkKey, start);
-        watermarks.SetReadIntent(replication, "main", _watermarkKey, ReadIntent.Changes);
+        watermarks.SetWatermark(replication, "main", Key(replication), start);
+        watermarks.SetReadIntent(replication, "main", Key(replication), ReadIntent.Changes);
         if (copyBack)
         {
             var drivers = new DriverRegistry();
             drivers.Register(new MsSqlDriver());
             var copied = new DbDataKit.Sync.Planning.RunnerPositions(_config, watermarks, drivers).CopyBack(_config.LoadReplicationTask(replication), RunnerWatermarks(rig));
             Assert.Equal(1, copied);
-            Assert.Equal(runnerPosition, watermarks.GetWatermark(replication, "main", _watermarkKey));
+            Assert.Equal(runnerPosition, watermarks.GetWatermark(replication, "main", Key(replication)));
         }
 
         // then the supervisor's worker, on Sync's own state, with changes that came after

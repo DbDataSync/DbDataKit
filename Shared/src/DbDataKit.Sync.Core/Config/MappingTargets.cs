@@ -4,7 +4,7 @@ namespace DbDataKit.Sync.Core.Config;
 
 /// <summary>
 /// The targets of a table mapping, each under its name. A mapping may write one source into several target databases; each pair of a source and a target runs on its own and
-/// keeps its own position, so a target that fails does not hold the others back. A mapping of one target is what it always was, and its positions keep their key.
+/// keeps its own position, so a target that fails does not hold the others back.
 /// Design: DbDataSync/docs/replication-concepts.md#one-source-into-several-targets
 /// </summary>
 public static class MappingTargets
@@ -38,24 +38,9 @@ public static class MappingTargets
     }
 
     /// <summary>
-    /// The key each position of <paramref name="mapping"/> is kept under, one for each source of a mapping of one target and one for each pair of a mapping of several targets.
+    /// The key each position of <paramref name="mapping"/> is kept under, one for each pair of a source and a target (<see cref="WatermarkKey.ForPair"/>).
     /// <paramref name="connection"/> loads a connection and <paramref name="dialectOf"/> gives the SQL dialect of a source connection, both by its name.
     /// </summary>
-    public static IReadOnlyList<string> PositionKeys(ReplicationTaskConfig task, TableMappingConfig mapping, Func<string, ConnectionConfig> connection, Func<string, SqlDialect> dialectOf)
-    {
-        var several = mapping.Targets.Count > 1;
-        var targets = several ? Of(task, mapping, connection) : [];
-        var keys = new List<string>();
-        foreach (var source in MappingSources.Of(task, mapping, connection))
-        {
-            var dialect = dialectOf(source.At.ConnectionName);
-            var key = WatermarkKey.Build(source.At, dialect);
-            if (several)
-                keys.AddRange(targets.Select(t => WatermarkKey.ForTarget(key, t.At, dialect)));
-            else
-                keys.Add(key);
-        }
-
-        return keys;
-    }
+    public static IReadOnlyList<string> PositionKeys(ReplicationTaskConfig task, TableMappingConfig mapping, Func<string, ConnectionConfig> connection, Func<string, SqlDialect> dialectOf) =>
+        [.. Pairs(task, mapping, connection).Select(p => WatermarkKey.ForPair(p.Source.At, p.Target.At, dialectOf(p.Source.At.ConnectionName)))];
 }

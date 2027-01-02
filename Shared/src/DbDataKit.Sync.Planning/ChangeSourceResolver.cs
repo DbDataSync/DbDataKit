@@ -63,6 +63,6 @@ public sealed class ChangeSourceResolver(ConfigRepository configRepository, Driv
             source.ConnectionName,
             source.Database,
             readerKind,
-            WatermarkKey.Build(source, dialect.Dialect)));
+            WatermarkKey.ForPair(source, EndpointResolution.ResolveTarget(task, mapping.Targets[0], configRepository.LoadConnection), dialect.Dialect)));
     }
 }

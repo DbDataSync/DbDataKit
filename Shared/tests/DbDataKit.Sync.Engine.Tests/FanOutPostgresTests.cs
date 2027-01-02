@@ -139,6 +139,30 @@ public sealed class FanOutPostgresTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Adding_a_second_target_leaves_the_first_targets_position_as_it_was_and_loads_only_the_new_target()
+    {
+        var mapping = _config.LoadTableMapping(Replication, Mapping);
+        var reporting = mapping.Targets[1];
+        mapping.Targets.RemoveAt(1);
+        _config.SaveTableMapping(Replication, mapping, Author);
+        var alone = await PassAsync();
+        Assert.True(alone.Status == RunStatus.Succeeded, Said(alone));
+        Assert.Equal(("20", "20", null), (await CountAsync(Warehouse, "warehouse.orders"), Position("warehouse", "warehouse"), Position("reports", "public")));
+
+        // a mark only a reload would overwrite: the warehouse's row 1 differs from the source's
+        await ExecuteAsync(Warehouse, "UPDATE warehouse.orders SET amount = 0 WHERE id = 1");
+        mapping = _config.LoadTableMapping(Replication, Mapping);
+        mapping.Targets.Add(reporting);
+        _config.SaveTableMapping(Replication, mapping, Author);
+        await ExecuteAsync(Shop, "INSERT INTO pos.orders VALUES (21, 3.00, 21)");
+        var both = await PassAsync();
+        Assert.True(both.Status == RunStatus.Succeeded, Said(both));
+        Assert.Equal(("21", "0.00"), (await CountAsync(Warehouse, "warehouse.orders"), await ScalarAsync(Warehouse, "SELECT amount::text FROM warehouse.orders WHERE id = 1")));
+        Assert.Equal(("21", "1.25"), (await CountAsync(Reporting, "public.orders"), await ScalarAsync(Reporting, "SELECT amount::text FROM public.orders WHERE id = 1")));
+        Assert.Equal(("21", "21"), (Position("warehouse", "warehouse"), Position("reports", "public")));
+    }
+
+    [Fact]
     public async Task A_logical_slot_that_advances_is_refused_when_the_mapping_of_two_targets_runs_naming_the_mapping()
     {
         // the mapping was saved with a reader that leaves the changes in place; the replication's reader is changed afterwards
@@ -173,9 +197,9 @@ public sealed class FanOutPostgresTests : IAsyncLifetime
 
     private string? Position(string targetConnection, string targetSchema)
     {
-        var source = WatermarkKey.Build(new SourceTableRef { ConnectionName = "shop", Database = Shop, Schema = "pos", Table = "orders" }, PostgresDialect.Instance);
+        var source = new SourceTableRef { ConnectionName = "shop", Database = Shop, Schema = "pos", Table = "orders" };
         var target = new TableRef { ConnectionName = targetConnection, Database = "", Schema = targetSchema, Table = "orders" };
-        return _watermarks.GetWatermark(Replication, Mapping, WatermarkKey.ForTarget(source, target, PostgresDialect.Instance));
+        return _watermarks.GetWatermark(Replication, Mapping, WatermarkKey.ForPair(source, target, PostgresDialect.Instance));
     }
 
     private async Task<string> CountAsync(string database, string table) => await ScalarAsync(database, $"SELECT COUNT(*) FROM {table}");

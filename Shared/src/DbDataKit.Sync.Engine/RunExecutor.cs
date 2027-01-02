@@ -860,7 +860,7 @@ public sealed class RunExecutor(
         var writerKind = item.Kinds.WriterKind ?? effectiveWriter.Kind;
 
         // Resolved from config alone, before any connection is opened — the driver registry lookup and
-        // WatermarkKey.Build need only the source's *configuration*, never a live connection. That is
+        // WatermarkKey.ForPair need only the source's *configuration*, never a live connection. That is
         // what lets an unsupported read intent (below) fail before a network connection is even spent
         // on a pass that was never going to run.
         var sourceConnectionConfig = configRepository.LoadConnection(source.ConnectionName);
@@ -894,10 +894,8 @@ public sealed class RunExecutor(
         // is asked for an InitialLoad — a reload's own definition — since it never consults the cursor
         // either way; it is not a live ReadIntent so much as the closest description of what a reload
         // pass does.
-        var watermarkKey = WatermarkKey.Build(source, ResolveDialect(sourceDriverForResolution));
-        // each target of a mapping of several targets keeps a position of its own
-        if (unit?.TargetName is not null)
-            watermarkKey = WatermarkKey.ForTarget(watermarkKey, target, ResolveDialect(sourceDriverForResolution));
+        // each target keeps a position of its own, with one target or several
+        var watermarkKey = WatermarkKey.ForPair(source, target, ResolveDialect(sourceDriverForResolution));
         var readState = item.RunKind == RunKind.Primary
             ? state.GetReadState(task.Name, mapping.Name, watermarkKey)
             : null;

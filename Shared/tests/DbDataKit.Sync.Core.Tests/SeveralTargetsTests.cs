@@ -71,15 +71,19 @@ public sealed class SeveralTargetsTests : IDisposable
     }
 
     [Fact]
-    public void Each_pair_keeps_its_position_under_its_own_key_and_a_mapping_of_one_target_keeps_the_sources_key()
+    public void Each_pair_keeps_its_position_under_a_key_naming_its_target_and_adding_removing_or_reordering_targets_leaves_the_others_keys()
     {
         var mapping = FanOut();
         var keys = MappingTargets.PositionKeys(_task, mapping, Connection, _ => PostgresDialect.Instance);
         var sourceKey = WatermarkKey.Build(MappingSources.Of(_task, mapping, Connection)[0].At, PostgresDialect.Instance);
         Assert.Equal([$"{sourceKey} -> warehouse/\"dbo\".\"orders\"", $"{sourceKey} -> reports/\"public\".\"orders\""], keys);
 
+        var reporting = mapping.Targets[1];
         mapping.Targets.RemoveAt(1);
-        Assert.Equal([sourceKey], MappingTargets.PositionKeys(_task, mapping, Connection, _ => PostgresDialect.Instance));
+        Assert.Equal([keys[0]], MappingTargets.PositionKeys(_task, mapping, Connection, _ => PostgresDialect.Instance));
+        mapping.Targets.Insert(0, reporting);
+        reporting.Name = "reports-renamed";
+        Assert.Equal([keys[1], keys[0]], MappingTargets.PositionKeys(_task, mapping, Connection, _ => PostgresDialect.Instance));
     }
 
     [Fact]

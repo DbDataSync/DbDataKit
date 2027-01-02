@@ -166,9 +166,9 @@ public sealed class FanOutSqlServerTests : IAsyncLifetime
 
     private (string?, string?) Positions()
     {
-        var source = WatermarkKey.Build(new SourceTableRef { ConnectionName = "shop", Database = Shop, Schema = "dbo", Table = "orders" }, MsSqlDialect.Instance);
+        var source = new SourceTableRef { ConnectionName = "shop", Database = Shop, Schema = "dbo", Table = "orders" };
         string? Of(string connection, string schema) => _watermarks.GetWatermark(Replication, Mapping,
-            WatermarkKey.ForTarget(source, new TableRef { ConnectionName = connection, Database = "", Schema = schema, Table = "orders" }, MsSqlDialect.Instance));
+            WatermarkKey.ForPair(source, new TableRef { ConnectionName = connection, Database = "", Schema = schema, Table = "orders" }, MsSqlDialect.Instance));
         return (Of("warehouse", "dbo"), Of("reports", "public"));
     }
 
