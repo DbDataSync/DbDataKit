@@ -131,7 +131,7 @@ describe('a Build operation while the channel serves another version than the de
     // held before it was queued: the reader and its Gateway are named, with Confirm
     const consumer = line('apply_plan').querySelector('[data-testid="wsp-runs-consumer"]') as HTMLElement
     expect(consumer.getAttribute('data-allow')).toBe('sales@test')
-    expect(consumer.textContent).toContain('the dashboard \'sales\' in channel test, published on Edge gateway')
+    expect(consumer.textContent).toContain('the dashboard \'sales\' in channel test, served by Edge gateway')
     await click('apply_plan', 'wsp-runs-consumer-allow')
     expect(at('apply_plan', 'wsp-runs-operation-allow_consumers')!.value).toBe('sales@test')
     // allowing a consumer needs no new dry run: the same dry run is named again
