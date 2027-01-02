@@ -340,6 +340,33 @@ public sealed class SuiteTrustTests : IDisposable
         Assert.Contains(expected, refused.Message);
     }
 
+    [Theory]
+    [InlineData("console")]
+    [InlineData("host")]
+    [InlineData("vault")]
+    [InlineData("reconciler")]
+    public void Only_a_server_reads_secrets_and_sources(string kind)
+    {
+        var caller = SuiteKinds.Grouped(kind) ? kind + "/main" : kind;
+        var secret = Assert.Throws<TrustPolicyException>(() => TrustPolicy.Read($"schema: trust-policy/1\nrules:\n  - caller: runner\n    call: gateway\n  - caller: {caller}\n    read_secrets: ['*']\n", "repo/trust-policy.yaml"));
+        Assert.Contains("'repo/trust-policy.yaml'", secret.Message);
+        Assert.Contains($"line 5: a {kind} reads no secret", secret.Message);
+        var source = Assert.Throws<TrustPolicyException>(() => TrustPolicy.Read($"schema: trust-policy/1\nrules:\n  - caller: {caller}\n    read_source: erp\n", "repo/trust-policy.yaml"));
+        Assert.Contains($"line 3: a {kind} reads no source", source.Message);
+
+        // a published policy that carries such a rule grants nothing by it
+        var carried = new TrustPolicy([new TrustRule(new PeerSelector(kind, null), ReadSource: "erp"), new TrustRule(new PeerSelector(kind, null), ReadSecrets: ["*"])]);
+        var peer = SuiteName.Of(LocalSuiteIssuer.TestDomain, kind, SuiteKinds.Grouped(kind) ? "main" : null, "i-1");
+        var proxy = SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Proxy, "windows", "p");
+        Assert.False(carried.MayReadSource(peer, proxy, "erp"));
+        Assert.False(carried.MayReadSecret(peer, "db/orders"));
+
+        var runner = TrustPolicy.Read("schema: trust-policy/1\nrules:\n  - caller: runner\n    read_secrets: ['*']\n  - caller: runner\n    read_source: erp\n", "repo/trust-policy.yaml");
+        var runnerName = SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Runner, "eu", "r1");
+        Assert.True(runner.MayReadSecret(runnerName, "db/orders"));
+        Assert.True(runner.MayReadSource(runnerName, proxy, "erp"));
+    }
+
     [Fact]
     public async Task A_policy_is_kept_only_signed_by_the_suites_policy_key_and_never_with_a_lower_number_than_the_one_held()
     {

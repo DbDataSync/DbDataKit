@@ -388,6 +388,11 @@ What the policy allows:
 - `caller`, `call` and `proxy` name a kind and a group: `runner/eu`, `gateway` or `gateway/*` (any group).
 - A rule does one thing: calls a service (`call`, with `areas` or every area), reads a source through an ODBC proxy (`read_source`, with `proxy`
   or any proxy), or reads secrets (`read_secrets`, paths with a trailing `*` for every path that starts so).
+- Only a server reads a secret or a source: the caller of a `read_secrets` or `read_source` rule is a Gateway, a Runner, a Workspace or an ODBC
+  proxy. A rule that names a console, a host, a vault node or a reconciler is refused when the policy is read, naming its line:
+  `line 12: a console reads no secret: a rule with 'read_secrets' names a caller of the kinds gateway, runner, workspace, proxy`. A peer also
+  grants no such read whatever its copy of the policy says, and a zone's reconciler writes no role for such a rule and names it in the host's log,
+  so a policy signed before this check grants nothing by it.
 - An area is a part of a service's management API that a trusted suite peer other than the console may call. A Gateway has two: `data`, where a
   Runner tells it that a task wrote a dataset (`POST /api/v1/cache/changed`), and `lineage`, where a Runner reads its lineage graph
   (`GET /api/v1/lineage`). Every other path of a service's management API is the console's alone, whatever the policy says.
