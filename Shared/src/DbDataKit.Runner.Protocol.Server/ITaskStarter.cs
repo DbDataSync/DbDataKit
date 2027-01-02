@@ -14,6 +14,9 @@ public interface ITaskStarter
     /// <paramref name="ct"/> cancels the started run. Throws <see cref="TaskStartRefusedException"/> naming the package and the task for a start the run may not make.
     /// </summary>
     Task<StartedRun> StartAsync(string package, string task, IReadOnlyDictionary<string, string> inputs, Action<string> note, CancellationToken ct);
+
+    /// <summary>The sentence <see cref="StartAsync"/> would refuse the same start with now, or null when it would start it. Nothing is started or queued.</summary>
+    string? Refusal(string package, string task, IReadOnlyDictionary<string, string> inputs);
 }
 
 /// <summary>A start of a task a run may not make, in words that name the run's package, the task it asked for and why.</summary>

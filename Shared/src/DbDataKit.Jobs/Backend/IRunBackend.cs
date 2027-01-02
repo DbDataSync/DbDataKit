@@ -97,6 +97,9 @@ internal interface IRunBackend
     /// <summary>Starts a task of another package in the run's channel and waits for its end (StartTask).</summary>
     Task<StartedRun> StartTaskAsync(string package, string task, IReadOnlyDictionary<string, string> inputs, CancellationToken ct);
 
+    /// <summary>Why the runner would refuse <see cref="StartTaskAsync"/> with the same arguments now, or null when it would start it (CheckStart). Nothing is started.</summary>
+    Task<string?> StartRefusalAsync(string package, string task, IReadOnlyDictionary<string, string> inputs, CancellationToken ct);
+
     // ---- engine work (EnqueueWork, ClaimWork, StartWork, FinishWork, ReleaseWork, IsCancelRequested, WorkState; plan 28c E11): the owner's queue, for the run's own owner only
     Task<Guid> EnqueueWorkAsync(string kind, string subject, string part, string resource, string lane, string? payload, CancellationToken ct);
 
