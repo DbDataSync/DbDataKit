@@ -18,15 +18,15 @@ public sealed class MsSqlCdcProvisioningTests
 
         Assert.Equal(ProvisioningState.Missing, plan.State);
         Assert.Equal(2, plan.Steps.Count);
-        Assert.Contains("sp_cdc_enable_db", plan.Steps[0].CommandText);
-        Assert.Contains("sp_cdc_enable_table", plan.Steps[1].CommandText);
+        Assert.Contains("sp_cdc_enable_db", plan.Steps[0].Step.Text);
+        Assert.Contains("sp_cdc_enable_table", plan.Steps[1].Step.Text);
     }
 
     /// <summary>Net changes is what makes CDC usable for mirroring — one row per key rather than every
     /// intermediate change — so it is asked for whenever the table can support it.</summary>
     [Fact]
     public void ATableWithAKey_AsksForNetChanges() =>
-        Assert.Contains("@supports_net_changes = 1", Assert.Single(Plan().Steps).CommandText);
+        Assert.Contains("@supports_net_changes = 1", Assert.Single(Plan().Steps).Step.Text);
 
     /// <summary>
     /// No key means no net changes, and that is a working configuration rather than a broken one — so
@@ -38,7 +38,7 @@ public sealed class MsSqlCdcProvisioningTests
         var plan = Plan(hasPrimaryKey: false);
 
         Assert.Equal(ProvisioningState.Missing, plan.State);
-        Assert.Contains("@supports_net_changes = 0", Assert.Single(plan.Steps).CommandText);
+        Assert.Contains("@supports_net_changes = 0", Assert.Single(plan.Steps).Step.Text);
         Assert.Contains("no primary key", Assert.Single(plan.Warnings));
     }
 
@@ -73,6 +73,6 @@ public sealed class MsSqlCdcProvisioningTests
         var plan = MsSqlProvisioner.BuildEnableCdcSteps(
             "App", "dbo", "O'Brien", hasPrimaryKey: true, cdcEnabledAtDatabase: true, existingInstance: null);
 
-        Assert.Contains("N'O''Brien'", Assert.Single(plan.Steps).CommandText);
+        Assert.Contains("N'O''Brien'", Assert.Single(plan.Steps).Step.Text);
     }
 }

@@ -443,8 +443,8 @@ public sealed class TriggerAuditReaderTests(PostgresTestDatabase db) : IClassFix
             GenericDriverKinds.TriggerAudit, new Dictionary<string, string>(), []);
         var plan = await PostgresProvisioner.PlanAsync(_connection, request, CancellationToken.None);
         var step = Assert.Single(plan.Steps);
-        Assert.StartsWith("Replace the change function", step.Title);
-        await ExecuteAsync(step.CommandText);
+        Assert.StartsWith("Replace the change function", step.Step.Description);
+        await ExecuteAsync(step.Step.Text);
 
         Assert.Equal(ProvisioningState.Satisfied,
             (await PostgresProvisioner.PlanAsync(_connection, request, CancellationToken.None)).State);

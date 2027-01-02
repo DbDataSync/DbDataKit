@@ -7,6 +7,9 @@ using static DbDataKit.Connections.FlightSql.FlightDataReader;
 
 namespace DbDataKit.Sync.Drivers.ArrowFlightSql.Tests;
 
+// inside DbDataKit.*, a bare Schema names the namespace DbDataKit.Schema; this alias makes it Arrow's type
+using Schema = Apache.Arrow.Schema;
+
 /// <summary>
 /// Reading what a compression-minded server sends: LZ4- and Zstd-compressed record batches, dictionary
 /// and run-end encoding. The messages are built the way Flight carries them — an Arrow IPC stream split

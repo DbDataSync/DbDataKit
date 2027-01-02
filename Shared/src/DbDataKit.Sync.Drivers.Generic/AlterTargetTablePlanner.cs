@@ -1,4 +1,5 @@
 using DbDataKit.Dialect;
+using DbDataKit.Schema.Planning;
 using DbDataKit.Sync.Core.Config;
 using DbDataKit.Sync.Drivers.Abstractions;
 using DbDataKit.Sync.Core.Sql;
@@ -54,10 +55,11 @@ public static class AlterTargetTablePlanner
         foreach (var (column, from) in renames)
         {
             steps.Add(new ProvisioningStep(
-                $"Rename {from} to {column.Name} on {qualifiedTable}",
-                targetDialect.RenderRenameColumn(qualifiedTable, from, column.Name),
-                "Renamed rather than added, so the column's existing rows keep their values. Anything " +
-                "outside DbDataSync that reads this table by the old name stops working the moment this runs.",
+                StructureStep.Risky(qualifiedTable,
+                    $"Rename {from} to {column.Name} on {qualifiedTable}",
+                    targetDialect.RenderRenameColumn(qualifiedTable, from, column.Name),
+                    "Renamed rather than added, so the column's existing rows keep their values. Anything " +
+                    "outside DbDataSync that reads this table by the old name stops working the moment this runs."),
                 ProvisioningStepScope.Table));
 
             // Renamed, so the type comparison below is against the column this used to be — not against
@@ -76,10 +78,11 @@ public static class AlterTargetTablePlanner
             if (!byName.TryGetValue(column.Name, out var actual))
             {
                 steps.Add(new ProvisioningStep(
-                    $"Add column {column.Name} to {qualifiedTable}",
-                    targetDialect.RenderAddColumn(qualifiedTable, column.Name, rendered.Sql),
-                    "Added nullable whatever the mapping says: a table with rows cannot gain a NOT NULL " +
-                    "column without a default, and inventing one for somebody's data is not this system's call.",
+                    StructureStep.Safe(qualifiedTable,
+                        $"Add column {column.Name} to {qualifiedTable}",
+                        targetDialect.RenderAddColumn(qualifiedTable, column.Name, rendered.Sql),
+                        "Added nullable whatever the mapping says: a table with rows cannot gain a NOT NULL " +
+                        "column without a default, and inventing one for somebody's data is not this system's call."),
                     ProvisioningStepScope.Table));
                 continue;
             }
@@ -100,10 +103,11 @@ public static class AlterTargetTablePlanner
             }
 
             steps.Add(new ProvisioningStep(
-                $"Change {column.Name} from {actual.NativeType} to {rendered.Sql}",
-                alter,
-                "Widening a type is safe; narrowing one can truncate. Read this before applying it — " +
-                "DbDataSync does not know which of the two this is.",
+                StructureStep.Risky(qualifiedTable,
+                    $"Change {column.Name} from {actual.NativeType} to {rendered.Sql}",
+                    alter,
+                    "Widening a type is safe; narrowing one can truncate. Read this before applying it — " +
+                    "DbDataSync does not know which of the two this is."),
                 ProvisioningStepScope.Table));
         }
 

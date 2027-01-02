@@ -232,6 +232,43 @@ from the replication's **Provisioning** card: *Enable source change capture* lis
 (MySQL, MariaDB); applying it replaces the text and leaves the shadow table, its rows and the replication's stored position alone, so nothing is read twice or missed. A trigger that is not there at all (set up by
 hand, or not yet) is not a version question and is left to the reader's existing message. A descriptor (ODBC/JDBC) driver's trigger is the operator's own and is not checked.
 
+## Provisioning steps and their risk
+
+A provisioning plan lists the statements a replication needs on its source and its target. Each step has the shape of every structure step in the
+suite (`StructureStep` of `DbDataKit.Schema`, the same shape as Build's plans and the Store's storage plans): the object it changes, a description,
+the statement, a risk and the reasons for that risk. The step also says whether it runs on the database or on the table. The risk is one of three
+words:
+
+- `safe`: the step only adds something, and no data changes. Creating a missing target table and adding a missing column are safe.
+- `risky`: the step changes something that holds data or that other programs rely on. Changing a column's type and renaming a column are risky.
+  Every step on a source is risky too: turning on change tracking or Change Data Capture, allowing snapshot isolation, creating a logical
+  replication slot, a shadow table or a change trigger. The source belongs to the applications that write to it, and their writes pay for the
+  change.
+- `destructive`: the step removes data. Sync never plans one: the alter plan adds and changes columns and never drops a column or a table.
+
+The first reason of a source step says why it is risky. The next reason says why the step is there. For example, a mapping with the reader
+`ChangeTracking` on `[dbo].[Orders]` of the database `Sales`, where change tracking is off, plans two risky steps:
+
+```yaml
+- object: Sales
+  description: Enable Change Tracking on database [Sales]
+  text: ALTER DATABASE [Sales] SET CHANGE_TRACKING = ON (CHANGE_RETENTION = 7 DAYS, AUTO_CLEANUP = ON);
+  risk: risky
+  reasons:
+    - "a change on the source database, which the applications that write to it share: it can slow or fail their writes"
+    - Database-scoped — shared by every mapping on this database.
+  scope: database
+- object: "[dbo].[Orders]"
+  description: Enable Change Tracking on [dbo].[Orders]
+  text: ALTER TABLE [dbo].[Orders] ENABLE CHANGE_TRACKING WITH (TRACK_COLUMNS_UPDATED = OFF);
+  risk: risky
+  reasons: [...]
+  scope: table
+```
+
+The Workspace's Provisioning tab, a mapping's Provisioning card and `dbdatasync provisioning plan --from-cache` show each step's risk beside its
+description. The `--json` output and the Workspace's `provisioning-plan` answer carry the fields above.
+
 ## Bulk loading (backfill)
 
 **"Backfill" in the UI is `RunKind.BulkLoad` internally** — the same operation, one name change partway

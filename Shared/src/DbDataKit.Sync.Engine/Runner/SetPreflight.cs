@@ -281,8 +281,8 @@ public sealed class SetPreflight(ConfigRepository config, IConnectionFactory con
                 {
                     case ProvisioningState.Missing:
                         found.Add(new(Preflight.Error,
-                            $"The reader '{reader.Kind}' needs the source {Label(source)} to be set up first: {string.Join("; ", plan.Steps.Select(s => s.Title))}. "
-                            + $"The statements that do it (the source side's provisioning, which the set's `provision` task applies): {string.Join(" ", plan.Steps.Select(s => s.CommandText.TrimEnd(';') + ";"))}", about));
+                            $"The reader '{reader.Kind}' needs the source {Label(source)} to be set up first: {string.Join("; ", plan.Steps.Select(s => s.Step.Description))}. "
+                            + $"The statements that do it (the source side's provisioning, which the set's `provision` task applies): {string.Join(" ", plan.Steps.Select(s => s.Step.Text.TrimEnd(';') + ";"))}", about));
                         break;
                     case ProvisioningState.Unsupported or ProvisioningState.Unknown:
                         found.Add(new(Preflight.Warning, $"What the reader '{reader.Kind}' needs of the source {Label(source)} could not be planned: {string.Join(" ", plan.Warnings)}", about));
@@ -362,7 +362,7 @@ public sealed class SetPreflight(ConfigRepository config, IConnectionFactory con
             return;
         }
 
-        var statements = string.Join(" ", plan.Steps.Select(s => s.CommandText.TrimEnd().TrimEnd(';') + ";"));
+        var statements = string.Join(" ", plan.Steps.Select(s => s.Step.Text.TrimEnd().TrimEnd(';') + ";"));
         if (!targetExists)
         {
             if (plan.State is not ProvisioningState.Missing)

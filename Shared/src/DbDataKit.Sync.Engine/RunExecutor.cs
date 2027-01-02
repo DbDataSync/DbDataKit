@@ -1722,9 +1722,9 @@ public sealed class RunExecutor(
             foreach (var step in plan.Steps)
             {
                 using var cmd = targetConnection.CreateTimedCommand();
-                cmd.CommandText = step.CommandText;
+                cmd.CommandText = step.Step.Text;
                 await cmd.ExecuteNonQueryAsync(cancellationToken);
-                Log(runId, LogSeverity.Info, $"'{mapping.Name}': target table {what} — {step.CommandText}");
+                Log(runId, LogSeverity.Info, $"'{mapping.Name}': target table {what} — {step.Step.Text}");
             }
         }
 

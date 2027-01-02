@@ -109,7 +109,7 @@ public static class ProvisioningCommand
             {
                 if (side.Item2 is null) continue;
                 Console.WriteLine($"  {side.Item1}: {side.Item2.Action} {side.Item2.State}");
-                foreach (var step in side.Item2.Steps) Console.WriteLine($"    {step.Title}\n      {step.CommandText.ReplaceLineEndings(" ")}");
+                foreach (var step in side.Item2.Steps) Console.WriteLine($"    {step.Description} ({step.Risk})\n      {step.Text.ReplaceLineEndings(" ")}");
                 foreach (var warning in side.Item2.Warnings) Console.WriteLine($"    note: {warning}");
             }
         }
