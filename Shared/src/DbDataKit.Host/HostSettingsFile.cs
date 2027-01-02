@@ -59,7 +59,7 @@ public static partial class HostSettingsFile
     public const string DefaultPath = DefaultFolders + "/" + DbDataKit.Hosting.Startup.HostFolderNames.SettingsFile;
 
     /// <summary>The folder of the services' host folders unless the file names another.</summary>
-    public const string DefaultFolders = "/etc/dbdatakit";
+    public const string DefaultFolders = DbDataKit.Hosting.Startup.HostFolderNames.DefaultRoot;
 
     /// <summary>Where the host on Windows reads its settings unless told otherwise.</summary>
     public const string WindowsDefaultPath = WindowsDefaultFolders + @"\" + DbDataKit.Hosting.Startup.HostFolderNames.SettingsFile;

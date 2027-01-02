@@ -132,7 +132,9 @@ public static class RecoveryReports
     {
         if (sources.State is not { } state) return null;
         var housekeeping = state.Housekeeping;
-        var folder = housekeeping.BackupDirectoryIn(sources.BackupBase ?? sources.DataFolder);
+        var plan = sources.Backup?.Invoke()
+                   ?? new BackupPlan(housekeeping.BackupDirectoryIn(sources.BackupBase ?? sources.DataFolder), housekeeping.BackupEvery, housekeeping.BackupKeep, BackupPlan.FromSettings);
+        var folder = plan.Folder;
         StoredRun? last = null;
         string? problem = null;
         if (sources.StateDatabase is { } database && sources.RunsService is { } service)
@@ -150,7 +152,7 @@ public static class RecoveryReports
         }
 
         return new RecoveryState(state.EngineId, ConnectionStringReferences.Mask(state.ConnectionString), sources.StateFrom, sources.Modules,
-            folder, folder is null ? null : housekeeping.BackupEvery.TotalHours, folder is null ? null : housekeeping.BackupKeep,
+            folder, folder is null ? null : plan.Every.TotalHours, folder is null ? null : plan.Keep,
             last?.Run.Started, last is null ? null : DbDataKit.Monitoring.RunOutcomeNames.Of(last.Run.Outcome), problem);
     }
 }

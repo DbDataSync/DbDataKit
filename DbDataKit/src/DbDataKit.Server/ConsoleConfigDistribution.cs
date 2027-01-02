@@ -79,7 +79,7 @@ public sealed record ConfigBlock(string Kind, IReadOnlyList<string> Files, strin
 /// Design: DbDataKit/README.md#the-servers-configuration
 /// </summary>
 public sealed class ConsoleConfigDistribution(ConsoleConfigRepository config, ConsoleInstances instances, ConsoleRelay relay, IConsoleKeys identity, ILogger<ConsoleConfigDistribution> log, TimeProvider? clock = null,
-    ConsoleGroupLinks? links = null, ConsoleChannels? channels = null, ConsoleServerAlerts? alerts = null) : IDisposable
+    ConsoleGroupLinks? links = null, ConsoleChannels? channels = null, ConsoleServerAlerts? alerts = null, ConsoleBackupSet? backups = null) : IDisposable
 {
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private readonly ConcurrentDictionary<string, ServerConfigCopy> _known = new(StringComparer.Ordinal);
@@ -116,6 +116,7 @@ public sealed class ConsoleConfigDistribution(ConsoleConfigRepository config, Co
         // a server that joined since the channels list was saved gets its copy of the list before its folder is sent
         channels?.KeepCopies();
         alerts?.KeepCopies();
+        backups?.KeepCopies();
         foreach (var instance in instances.Registry.All())
         {
             try { await SyncAsync(instance, ct); }
@@ -133,6 +134,7 @@ public sealed class ConsoleConfigDistribution(ConsoleConfigRepository config, Co
     {
         channels?.KeepCopies();
         alerts?.KeepCopies();
+        backups?.KeepCopies();
         await _gate.WaitAsync(ct);
         ServerConfigCopy result;
         try { result = await SyncLockedAsync(instance, ct); }

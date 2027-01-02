@@ -493,9 +493,13 @@ public static class GatewayHost
             : DbDataGateway.Server.Management.GatewayKerberosAccounts.Over(DbDataGateway.Server.Secrets.SecretsRuntime.OpenStore(sp.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<GatewayOptions>>().CurrentValue), sp.GetRequiredService<DbDataKit.State.Api.StateAuditLog>()));
         builder.Services.AddHostedService<DbDataGateway.Server.State.GatewayStateStartup>();
         // its own state's retention and snapshot, in this process (plan 35 I1): state.housekeeping
+        // and its part of the suite's backup set: the console's backup.yml in its copy of its configuration folder, the state with the part of its volume a restore needs
+        builder.Services.AddSingleton(sp => new DbDataKit.Recovery.ServerBackup("gateway", dataDirectory, dataDirectory, options.State.ToSettings().Housekeeping,
+            GatewayConfigFile.DirectoryIn(ResolveHostDirectory(options)), log: sp.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataGateway.Housekeeping")));
         builder.Services.AddHostedService(sp => new DbDataKit.State.Engines.Housekeeping.StateHousekeeping(sp.GetRequiredService<DbDataKit.State.StateDatabase>(), DbDataGateway.Server.State.GatewayState.Modules,
             DbDataGateway.Server.State.GatewayState.ScopeOf(), DbDataGateway.Server.State.GatewayState.ServiceId, options.State.ToSettings(), dataDirectory,
-            sp.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataGateway.Housekeeping")));
+            sp.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataGateway.Housekeeping"), sp.GetRequiredService<DbDataKit.Recovery.ServerBackup>().Plan,
+            sp.GetRequiredService<DbDataKit.Recovery.ServerBackup>().CopyVolumeAsync));
         // the outbox of run requests to the linked Runner group, and its sender: a request waits there while the Runner group is away
         builder.Services.AddSingleton(DbDataGateway.Server.Serving.GatewayRunRequests.Create);
         builder.Services.AddHostedService(sp => new DbDataGateway.Server.Serving.GatewayRunRequestSender(sp.GetRequiredService<DbDataKit.RunRequests.RunRequestOutbox>()));

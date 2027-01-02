@@ -10,7 +10,7 @@ const label: Record<MonitorRow['state'], string> = { failed: 'Failed', gone: 'Go
 /**
  * One view of the runner tasks of every server the console manages (plan 13, M11): what failed is at the top, whichever runner it is on, and a task can be held, released or run now. A Gateway's notices (a login locked out, a statement
  * refused, a limit reached; the last day's, newest first), certificates near their end, the links each peer depends on (its policy and renewal from
- * the console, the console's push of the policy to it) and servers that are down are listed with them. The figures are asked of each server through the relay every thirty seconds; a server that does not
+ * the console, the console's push of the policy to it), servers that are down and the age of each server's newest snapshot in the backup set are listed with them. The figures are asked of each server through the relay every thirty seconds; a server that does not
  * answer is named above the list, and the others still show. An administrator also has the OpenBao nodes' audit log here.
  */
 export function MonitoringPage() {
@@ -34,7 +34,7 @@ export function MonitoringPage() {
       <div className="pane" data-testid="monitoring-page">
         <div className="page-head">
           <h1 className="page-title">Monitoring</h1>
-          <span className="page-note">Servers that are down, runner tasks, certificates near their end, the links between peers and Gateway notices across your servers.</span>
+          <span className="page-note">Servers that are down, runner tasks, certificates near their end, the links between peers, the age of each server's snapshot and Gateway notices across your servers.</span>
         </div>
         <ErrorBanner error={instances.error ?? view.error ?? act.error} />
         {(view.data?.problems ?? []).map((p) => (

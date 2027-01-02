@@ -547,6 +547,35 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
     /// <summary>The service's host folder: <c>/etc/dbdatakit/runner</c>.</summary>
     public string HostFolder(HostedService service) => HostFolderOf(settings, service);
 
+    /// <summary>
+    /// The service's part of the suite's backup set on this machine, <c>&lt;folders&gt;/backups/&lt;service&gt;</c>, made for its account like its host
+    /// folder and mounted at <c>/backup</c> in its container; null, with a warning, when it cannot be made or is not closed to other accounts: the service
+    /// then starts and writes no snapshot there.
+    /// Design: docs/backup-and-recovery.md#the-backup-set
+    /// </summary>
+    private string? BackupFolder(HostedService service, long uid, long gid)
+    {
+        if (OperatingSystem.IsWindows()) return null;
+        var folder = BackupFolderOf(settings, service);
+        try
+        {
+            HostFolders.Prepare(folder, uid, gid);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // recovery: the service starts without its part of the set; the warning and its report say it writes no snapshot
+            log.LogWarning(e, "The {Service}'s backup folder {Folder} could not be made, so it writes no snapshot there: {Message}", service.Name, folder, e.Message);
+            return null;
+        }
+        if (HostFolders.Check(folder, service.Name, uid, gid) is not { } wrong) return folder;
+        log.LogWarning("The {Service} writes no snapshot in its backup folder: {Problem}", service.Name, wrong);
+        return null;
+    }
+
+    /// <summary>The service's part of the suite's backup set on this machine: <c>&lt;folders&gt;/backups/&lt;service&gt;</c>.</summary>
+    public static string BackupFolderOf(HostSettings settings, HostedService service) =>
+        Path.Combine(settings.Folders, DbDataKit.Hosting.Startup.HostFolderNames.BackupsFolder, service.Name);
+
     /// <summary>The host folder of <paramref name="service"/> under <paramref name="settings"/>.</summary>
     public static string HostFolderOf(HostSettings settings, HostedService service) => Path.Combine(settings.Folders, service.Name);
 
@@ -583,6 +612,7 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
         }
         if (HostFolders.Check(folder, service.Name, account.Uid, account.Gid) is { } wrong) return Refused(service, wrong);
         if (GroupProblem(service, folder, account.Uid, account.Gid) is { } other) return Refused(service, other);
+        var backups = BackupFolder(service, account.Uid, account.Gid);
 
         var running = settings.Services.Select(s => s.Service).ToList();
         // with the gateway network, the service's own network, whose one way out is the sidecar, and networks with no route out to its partners
@@ -595,6 +625,7 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
         {
             RelayFolder = Endpoints?.RelayFolder,
             Dns = egress?.DnsOf(service),
+            BackupFolder = backups,
         };
 
         var found = await platform.FindAsync(spec.Name, cancel);

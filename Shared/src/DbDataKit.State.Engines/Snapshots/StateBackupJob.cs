@@ -8,7 +8,14 @@ namespace DbDataKit.State.Engines.Snapshots;
 /// <param name="Directory">The folder that holds one sub-folder per backup, <c>state-&lt;UTC time&gt;</c>. It is made when missing and should be a disk other than the state database's.</param>
 /// <param name="Keep">How many backups stay: the newest ones; older ones this job wrote are removed after a successful new one. At least 1.</param>
 /// <param name="Verify">Check the written snapshot against its own manifest (every file's hash, size and row count) before it counts as a backup.</param>
-public sealed record StateBackupSettings(string Directory, int Keep = 7, bool Verify = true);
+public sealed record StateBackupSettings(string Directory, int Keep = 7, bool Verify = true)
+{
+    /// <summary>
+    /// What else the backup holds, written into the snapshot's folder while it is still <c>.partial</c> (the copy of the server's volume): a failure
+    /// there fails the backup, so a folder named <c>state-&lt;time&gt;</c> always holds all of it. Null: the state alone.
+    /// </summary>
+    public Func<string, CancellationToken, Task>? Also { get; init; }
+}
 
 /// <summary>What one backup did.</summary>
 /// <param name="Directory">The new backup's folder.</param>
@@ -54,6 +61,7 @@ public sealed partial class StateBackupJob(StateDatabase state, IReadOnlyList<St
         try
         {
             written = await StateSnapshotWriter.WriteAsync(state, modules, scope, partial, new SnapshotOptions { ExportEvenIfInUse = true }, null, ct).ConfigureAwait(false);
+            if (settings.Also is { } also) await also(partial, ct).ConfigureAwait(false);
             if (settings.Verify)
             {
                 var check = await new StateSnapshotService().VerifyAsync(partial, null, ct).ConfigureAwait(false);
