@@ -279,7 +279,9 @@ address to `setup invite` as `--peers-url https://console.example.com:9443`; it 
 
 The joining trusted suite peer makes its own key, which never leaves it, and sends a certificate request with the join. The console hands the join to
 the signer, which issues the certificate, and answers the join with it. A renewed console certificate never breaks a join, because the command pins
-the root. The console lists the server as soon as the signer issues the certificate, and the server serves it once the answer reaches it, a moment later. For a minute after a server joins, the console asks it again for
+the root. A server's join gets a certificate only as a Gateway, a Runner, a Workspace or an ODBC proxy: the signer refuses a server's join whose
+token is for a machine, and names the kind, because a host's certificate names the machine a zone's vault node may run on and is issued only by the
+machine's join ([A machine's name](#a-machines-name)). The console lists the server as soon as the signer issues the certificate, and the server serves it once the answer reaches it, a moment later. For a minute after a server joins, the console asks it again for
 up to 10 seconds when it still serves the certificate it had before, so a call made right after the join waits instead of failing.
 
 Before it spends the token, the console calls the server back at the address the join names and checks that the server presents the certificate the
@@ -307,7 +309,8 @@ A machine's token names the machine it joins: the name or address the console ca
 person who makes the token names it (the Add a server screen's "The machine", `setup invite host --machine`, the agent tool `join_token_create`
 with `machine`), the console records it with the signer, and the command the console prints passes it to `dbdatakit join --machine`.
 
-The signer writes the token's name into the host's certificate, not the name the joining host states. The name matters beyond the host itself: the
+A machine's token joins only by the machine's join (`dbdatakit join`); a server's join with it is refused and leaves the token unspent. The signer
+writes the token's name into the host's certificate, not the name the joining host states. The name matters beyond the host itself: the
 signer issues a zone's vault node and reconciler certificates to the host whose certificate names a machine the policy places a node on, and a host
 of the zone's cluster hands the zone's seal key only to such a host. So a token made for `runner-1.example.com` gets a certificate for
 `runner-1.example.com` and nothing more. The host's certificate names that machine, spelled as the token spells it; a host that joins under another
