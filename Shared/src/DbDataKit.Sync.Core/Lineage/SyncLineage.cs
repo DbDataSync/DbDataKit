@@ -143,11 +143,14 @@ public static class SyncLineage
                     foreach (var (to, _, _) in targets)
                         if (from != to) edges.Add(new LineageEdge(from, to, EdgeKind.Replicates, Granularity.Table, Confidence.Declared, where, node));
 
-                // column mappings relate the first source to the first target (the mappings of a replication are table to table; several sources or targets name columns of the one they belong to)
-                if (sources.Count == 1 && targets.Count == 1 && sources[0].Identity is { } sourceIdentity)
+                // column mappings relate each source's columns to the one target's (several targets name columns of the one they belong to); a joined column comes from the first source's join
+                if (targets.Count == 1)
+                    foreach (var (sourceId, identityOf, definitionOf) in sources)
                     foreach (var column in mapping.ColumnMappings)
                     {
-                        var (_, fromIdentity, fromDefinition) = column.Relationship is { } name && related.TryGetValue(name, out var join) ? join : (sources[0].Id, sourceIdentity, sources[0].Definition!);
+                        if (identityOf is not { } sourceIdentity) break;
+                        if (column.Relationship is not null && sourceId != sources[0].Id) continue;
+                        var (_, fromIdentity, fromDefinition) = column.Relationship is { } name && related.TryGetValue(name, out var join) ? join : (sourceId, sourceIdentity, definitionOf!);
                         var fromId = LineageIdentity.Column(fromDefinition, fromIdentity, column.SourceColumn);
                         var toId = LineageIdentity.Column(targets[0].Definition, targets[0].Identity, column.TargetColumn);
                         nodes.TryAdd(fromId, new LineageNode(fromId, NodeKind.Column, column.SourceColumn, UnknownUpstream: true));

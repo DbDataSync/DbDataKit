@@ -578,6 +578,7 @@ public sealed class ConfigRepository
         ConfigValidation.ValidateSources(mapping);
         ConfigValidation.ValidatePrimaryKey(mapping);
         EndpointResolution.Validate(task, mapping);
+        ConfigValidation.ValidateSourceColumn(task, mapping);
         ValidateHooks(mapping.Hooks);
         ConfigValidation.ValidateRelationships(mapping);
         var primaryReader = PipelineResolution.Reader(task, mapping);
@@ -593,14 +594,13 @@ public sealed class ConfigRepository
 
         // Same reasoning, one step further: a historizing writer pointed at its own source grows the
         // table on every pass, and finding out at run time means finding out after it has.
-        if (mapping.Sources.Count == 1 && mapping.Targets.Count == 1)
-        {
-            ConfigValidation.ValidateHistorizedTarget(
-                primaryWriter.Kind,
-                EndpointResolution.ResolveSource(task, mapping.Sources[0]),
-                EndpointResolution.ResolveTarget(task, mapping.Targets[0]),
-                mapping.Name);
-        }
+        foreach (var source in mapping.Sources)
+            foreach (var target in mapping.Targets)
+                ConfigValidation.ValidateHistorizedTarget(
+                    primaryWriter.Kind,
+                    EndpointResolution.ResolveSource(task, source),
+                    EndpointResolution.ResolveTarget(task, target),
+                    mapping.Name);
 
         ConfigValidation.ValidateKeyReconcilePairing(
             PipelineResolution.Reader(task, mapping).Kind, PipelineResolution.Writer(task, mapping).Kind, mapping,
