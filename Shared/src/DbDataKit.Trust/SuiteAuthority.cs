@@ -41,11 +41,21 @@ public sealed class SuiteRoot : IDisposable
     /// <summary>The SHA-256 of the root certificate: the fingerprint a join command pins.</summary>
     public string Fingerprint => CertificateFingerprint.Of(Certificate);
 
-    public static SuiteRoot Create(string consoleId, DateTimeOffset now)
+    /// <summary>The suite's trust domain, which the root's certificate carries.</summary>
+    public string TrustDomain => SuiteCertificates.TrustDomainOf(Certificate) ?? throw new InvalidDataException("The suite's root names no trust domain.");
+
+    /// <summary>
+    /// A new root for the trust domain <paramref name="trustDomain"/> (<see cref="SuiteTrustDomain"/>), which its certificate carries as its one URI,
+    /// <c>spiffe://&lt;trust domain&gt;</c>: every peer reads the suite's trust domain from the root it pins. Throws <see cref="ArgumentException"/> for a
+    /// name that is not a trust domain.
+    /// </summary>
+    public static SuiteRoot Create(string consoleId, DateTimeOffset now, string trustDomain)
     {
+        if (SuiteTrustDomain.Problem(trustDomain) is { } problem) throw new ArgumentException(char.ToUpperInvariant(problem[0]) + problem[1..] + ".", nameof(trustDomain));
         var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         var request = new CertificateRequest(new X500DistinguishedName("CN=" + Named($"DbDataKit suite root {KeyTag(key)} {consoleId}")), key, HashAlgorithmName.SHA256);
         request.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, true, 1, true));
+        request.CertificateExtensions.Add(SuiteCertificates.AlternativeNames([SuiteTrustDomain.Uri(trustDomain)], new SubjectAlternativeNameBuilder()));
         request.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.KeyCertSign | X509KeyUsageFlags.CrlSign, true));
         request.CertificateExtensions.Add(new X509SubjectKeyIdentifierExtension(request.PublicKey, false));
         using var self = request.CreateSelfSigned(now - SuiteClock.Tolerance, now.Add(Lifetime));
@@ -183,6 +193,9 @@ public sealed class SuiteAuthority : IDisposable
     /// <summary>The SHA-256 of the root certificate, 64 lower-case hex digits.</summary>
     public string Fingerprint => CertificateFingerprint.Of(Root);
 
+    /// <summary>The suite's trust domain, which the root's certificate carries; every name this authority issues for is in it.</summary>
+    public string TrustDomain => SuiteCertificates.TrustDomainOf(Root) ?? throw new InvalidDataException("The suite's root names no trust domain.");
+
     /// <summary>
     /// The key list of these keys, as the root signed it when it made them (<see cref="SuiteKeyList"/>); null for keys stored before the signer kept
     /// one, which sign no policy a peer takes.
@@ -251,12 +264,14 @@ public sealed class SuiteAuthority : IDisposable
 
     /// <summary>
     /// A certificate for <paramref name="name"/> over the public key of <paramref name="signingRequest"/> (a PKCS#10 request in DER, signed with that key):
-    /// the name as a URI, <paramref name="addresses"/> as DNS or IP names, <paramref name="ceiling"/> (the role names the join allowed; none for a peer
+    /// the name as a URI (its SPIFFE ID), <paramref name="addresses"/> as DNS or IP names, <paramref name="ceiling"/> (the role names the join allowed; none for a peer
     /// with no roles) as a second URI (<see cref="SuiteCertificates.CeilingScheme"/>), client and server use, valid for <see cref="SuiteCredential.Lifetime"/> from <see cref="SuiteClock.Tolerance"/>
-    /// before now and never past the issuing key. Throws <see cref="SuiteIssueException"/> for a request whose signature does not hold or whose key is not ECDSA P-256.
+    /// before now and never past the issuing key. Throws <see cref="SuiteIssueException"/> for a request whose signature does not hold or whose key is
+    /// not ECDSA P-256, and for a name of another trust domain than the root's.
     /// </summary>
     public X509Certificate2 Issue(byte[] signingRequest, SuiteName name, IEnumerable<string> addresses, IReadOnlyList<string> ceiling, DateTimeOffset now)
     {
+        if (name.Domain != TrustDomain) throw new SuiteIssueException($"{name} is not in the suite's trust domain {TrustDomain}");
         var asked = Read(signingRequest);
         var request = new CertificateRequest(new X500DistinguishedName("CN=" + Common(name)), asked.PublicKey, HashAlgorithmName.SHA256);
         request.CertificateExtensions.Add(new X509BasicConstraintsExtension(false, false, 0, true));
@@ -265,12 +280,11 @@ public sealed class SuiteAuthority : IDisposable
         request.CertificateExtensions.Add(new X509SubjectKeyIdentifierExtension(asked.PublicKey, false));
         request.CertificateExtensions.Add(X509AuthorityKeyIdentifierExtension.CreateFromCertificate(Issuing, includeKeyIdentifier: true, includeIssuerAndSerial: false));
         var names = new SubjectAlternativeNameBuilder();
-        names.AddUri(new Uri(name.ToString()));
-        if (SuiteCertificates.CeilingUri(ceiling) is { } roles) names.AddUri(roles);
         foreach (var address in addresses.Where(a => !string.IsNullOrWhiteSpace(a)).Distinct(StringComparer.OrdinalIgnoreCase))
             if (IPAddress.TryParse(address.Trim('[', ']'), out var ip)) names.AddIpAddress(ip);
             else names.AddDnsName(address);
-        request.CertificateExtensions.Add(names.Build());
+        string[] uris = SuiteCertificates.CeilingUri(ceiling) is { } roles ? [name.ToString(), roles.OriginalString] : [name.ToString()];
+        request.CertificateExtensions.Add(SuiteCertificates.AlternativeNames(uris, names));
 
         var end = now.Add(SuiteCredential.Lifetime);
         if (end > Issuing.NotAfter) end = Issuing.NotAfter;
@@ -313,13 +327,39 @@ public static class SuiteCertificates
 
     private const string SubjectAlternativeName = "2.5.29.17";
 
-    /// <summary>The suite name a certificate carries as its one <c>dbdatakit:</c> URI; null when it carries none, or more than one.</summary>
-    public static SuiteName? NameOf(X509Certificate2 certificate)
+    /// <summary>The suite name a certificate carries; null when it carries none, or any URI but its name and its ceiling (<see cref="ReadName"/>).</summary>
+    public static SuiteName? NameOf(X509Certificate2 certificate) => ReadName(certificate, out _);
+
+    /// <summary>
+    /// The suite name a certificate carries, or null with why it carries none. A suite certificate carries exactly one name, its SPIFFE ID, and at
+    /// most one role ceiling (<see cref="CeilingScheme"/>); a certificate with any other URI, of any scheme, is refused, and so is one that names a
+    /// peer the way an earlier release did.
+    /// </summary>
+    public static SuiteName? ReadName(X509Certificate2 certificate, out string? problem)
     {
         List<string> uris;
-        try { uris = [.. Uris(certificate).Where(u => u.StartsWith(SuiteName.Scheme + ":", StringComparison.Ordinal))]; }
+        try { uris = [.. Uris(certificate)]; }
+        catch (AsnContentException) { problem = "its certificate's names cannot be read"; return null; }
+        var names = uris.Where(u => !u.StartsWith(CeilingScheme + ":", StringComparison.Ordinal)).ToList();
+        if (names.Count == 0) { problem = "its certificate names no peer of the suite"; return null; }
+        if (names.Count > 1 || uris.Count - names.Count > 1)
+        {
+            problem = $"its certificate carries the URIs {string.Join(", ", uris)}, and a suite certificate carries exactly one name and at most one role ceiling";
+            return null;
+        }
+        var name = SuiteName.Read(names[0], out var why);
+        problem = name is null ? "its certificate names no peer of the suite: " + why : null;
+        return name;
+    }
+
+    /// <summary>The trust domain a root's certificate carries as its one URI (<c>spiffe://suite.example.com</c>); null when it carries none.</summary>
+    public static string? TrustDomainOf(X509Certificate2 root)
+    {
+        List<string> uris;
+        try { uris = [.. Uris(root)]; }
+        // recovery: a root whose names cannot be read names no trust domain, which every caller refuses
         catch (AsnContentException) { return null; }
-        return uris.Count == 1 ? SuiteName.Parse(uris[0]) : null;
+        return uris.Count == 1 ? SuiteTrustDomain.Parse(uris[0]) : null;
     }
 
     /// <summary>The DNS and IP names a certificate carries, as the issuer was given them; a renewal keeps them.</summary>
@@ -351,6 +391,23 @@ public static class SuiteCertificates
             if (role.Length == 0 || !role.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_'))
                 throw new ArgumentException($"'{role}' is not a role name: a role name is letters, digits, '-' and '_'.", nameof(roles));
         return new Uri(CeilingScheme + ":" + string.Join(',', roles));
+    }
+
+    /// <summary>
+    /// The subject alternative names <paramref name="uris"/>, written byte for byte as given, followed by the DNS and IP names of
+    /// <paramref name="others"/>. A URI is not passed through <see cref="System.Uri"/>, which rewrites it (<c>spiffe://suite.example.com</c> would
+    /// carry a trailing <c>/</c>), so the URI in the certificate is the suite name's text exactly and a peer compares it as a string.
+    /// </summary>
+    internal static X509Extension AlternativeNames(IReadOnlyList<string> uris, SubjectAlternativeNameBuilder others)
+    {
+        var rest = new AsnReader(others.Build().RawData, AsnEncodingRules.DER).ReadSequence();
+        var writer = new AsnWriter(AsnEncodingRules.DER);
+        using (writer.PushSequence())
+        {
+            foreach (var uri in uris) writer.WriteCharacterString(UniversalTagNumber.IA5String, uri, new Asn1Tag(TagClass.ContextSpecific, 6));
+            while (rest.HasData) writer.WriteEncodedValue(rest.ReadEncodedValue().Span);
+        }
+        return new X509Extension(SubjectAlternativeName, writer.Encode(), false);
     }
 
     /// <summary>Whether the certificate may be used for both ends of a TLS connection.</summary>

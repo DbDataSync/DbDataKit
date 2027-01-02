@@ -181,7 +181,7 @@ public sealed class ProxySourcesThroughConsoleTests : IAsyncLifetime
         Assert.Contains(entries, e => e is { Command: "source.write", Target: "sales", Outcome: "ok", UserName: "Ada Admin" });
         var reads = entries.Where(e => e.Command == "source.query").ToList();
         Assert.Equal(2, reads.Count);
-        Assert.All(reads, e => Assert.Equal(($"dbdatakit:runner:{Group}:runner-1", Group, "sales", "ok", "peer:runner-1", "for run:42"), (e.ConsoleId, e.UserId, e.Target, e.Outcome, e.TokenId, e.Detail)));
+        Assert.All(reads, e => Assert.Equal((DbDataKit.Trust.SuiteName.Of(caller.TrustDomain()!, DbDataKit.Trust.SuiteKinds.Runner, Group, "runner-1").ToString(), Group, "sales", "ok", "peer:runner-1", "for run:42"), (e.ConsoleId, e.UserId, e.Target, e.Outcome, e.TokenId, e.Detail)));
         Assert.DoesNotContain(entries, e => JsonSerializer.Serialize(e).Contains("Pa55-word", StringComparison.Ordinal));
     }
 

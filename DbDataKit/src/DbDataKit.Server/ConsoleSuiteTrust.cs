@@ -140,6 +140,9 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IConsoleKeys, IDisposable
 
     public string RootFingerprint => Authority.Fingerprint;
 
+    /// <summary>The suite's trust domain, which the signer's root carries.</summary>
+    public string TrustDomain => SuiteCertificates.TrustDomainOf(Authority.Root) ?? throw new InvalidDataException("The suite's root names no trust domain.");
+
     public string RootPem => Authority.Root.ExportCertificatePem();
 
     public string? ConsoleThumbprint => _consoleThumbprint();
@@ -361,7 +364,7 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IConsoleKeys, IDisposable
     }
 
     /// <summary>
-    /// The host service the console runs under, as the host names itself (<c>dbdatakit:host::h-4f2c</c>); null when the console runs under no host, or
+    /// The host service the console runs under, as the host names itself (<c>spiffe://suite.example.com/host/h-4f2c</c>); null when the console runs under no host, or
     /// the host holds no certificate yet. The host of the console's machine holds the node of a zone that names no machine.
     /// </summary>
     public Func<CancellationToken, Task<string?>>? OwnHost { get; init; }
@@ -377,7 +380,7 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IConsoleKeys, IDisposable
 
     /// <summary>
     /// A vault node's certificate for the host that presented <paramref name="caller"/>: the zone whose node the policy places on the host's machine
-    /// (the machine its certificate names; the console's own machine for a zone that names none) names it, <c>dbdatakit:vault:&lt;zone&gt;:&lt;machine&gt;</c>.
+    /// (the machine its certificate names; the console's own machine for a zone that names none) names it, <c>spiffe://&lt;trust domain&gt;/vault/&lt;zone&gt;/&lt;machine&gt;</c>.
     /// The request is signed with the host's key, and the signer checks the placement again against the policy it signed. Throws
     /// <see cref="SuiteTrustRefusedException"/> saying why not.
     /// Design: docs/vaults.md#the-nodes-certificate
@@ -385,7 +388,7 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IConsoleKeys, IDisposable
     public async Task<TrustAnswer> VaultAsync(X509Certificate2? caller, string? request, HeldNumber? held, PeerProof? proof, CancellationToken ct)
     {
         var (host, machine, placed, consoleMachine) = await PlacedAsync(caller, request, proof, null, "a vault node's certificate", ct);
-        var node = SuiteName.Of(SuiteKinds.Vault, placed.Zone.Name, machine);
+        var node = SuiteName.Of(TrustDomain, SuiteKinds.Vault, placed.Zone.Name, machine);
         var issued = await Refused(() => _signer.VaultAsync(caller!, request, proof!, node, consoleMachine, ct));
         _alerts?.Raise(DbDataKit.Monitoring.NotificationKinds.PeerJoined, $"The signer issued a suite certificate to {node}, the vault node of the zone {placed.Zone.Name} on {machine}.");
         return new TrustAnswer(issued.Certificate, issued.Issuing, issued.Authority, await PublishAsync(Held(caller, held), ct, host));
@@ -393,14 +396,14 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IConsoleKeys, IDisposable
 
     /// <summary>
     /// The certificate of the zone's reconciler for the host that presented <paramref name="caller"/>, on a machine that holds a node of the zone:
-    /// <c>dbdatakit:reconciler:&lt;zone&gt;:&lt;machine&gt;</c>, checked as <see cref="VaultAsync"/> checks a node's. Only it signs in at the cluster's role
+    /// <c>spiffe://&lt;trust domain&gt;/reconciler/&lt;zone&gt;/&lt;machine&gt;</c>, checked as <see cref="VaultAsync"/> checks a node's. Only it signs in at the cluster's role
     /// that writes the zone's rules, and its key stays in the host's key folder. Throws <see cref="SuiteTrustRefusedException"/> saying why not.
     /// Design: docs/vaults.md#the-zones-rules
     /// </summary>
     public async Task<TrustAnswer> ReconcilerAsync(X509Certificate2? caller, string? request, HeldNumber? held, PeerProof? proof, CancellationToken ct)
     {
         var (host, machine, placed, consoleMachine) = await PlacedAsync(caller, request, proof, null, "a zone's reconciler's certificate", ct);
-        var name = SuiteName.Of(SuiteKinds.Reconciler, placed.Zone.Name, machine);
+        var name = SuiteName.Of(TrustDomain, SuiteKinds.Reconciler, placed.Zone.Name, machine);
         var issued = await Refused(() => _signer.VaultAsync(caller!, request, proof!, name, consoleMachine, ct));
         _alerts?.Raise(DbDataKit.Monitoring.NotificationKinds.PeerJoined, $"The signer issued a suite certificate to {name}, which writes the OpenBao rules of the zone {placed.Zone.Name} on {machine}.");
         return new TrustAnswer(issued.Certificate, issued.Issuing, issued.Authority, await PublishAsync(Held(caller, held), ct, host));
@@ -622,7 +625,7 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IConsoleKeys, IDisposable
     /// Design: docs/suite-trust.md#link-health
     /// </summary>
     public void Delivered(RegisteredInstance instance) =>
-        Links?.Succeeded(DbDataKit.Monitoring.LinkNames.Policy, PolicyPeer(instance), PartExpires(new SuiteName(instance.Kind, instance.Group, instance.InstanceId)), SuiteTrustKeeper.PolicyStops);
+        Links?.Succeeded(DbDataKit.Monitoring.LinkNames.Policy, PolicyPeer(instance), PartExpires(instance.Kind, instance.Group), SuiteTrustKeeper.PolicyStops);
 
     // a peer that fetched the policy or renewed with it: the server of its instance id, when the console manages it (a host is not a server here)
     private void Fetched(SuiteName peer)
@@ -676,10 +679,16 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IConsoleKeys, IDisposable
     private Dictionary<string, SignedPart> _parts = new(StringComparer.Ordinal);
 
     /// <summary>The part of the last policy the signer signed that <paramref name="peer"/> is sent; null when none was signed for it yet.</summary>
-    public string? PartFor(SuiteName peer) => PolicyParts.KeyOf(peer) is { } key ? _parts.GetValueOrDefault(key)?.Text : null;
+    public string? PartFor(SuiteName peer) => PartFor(peer.Kind, peer.Group);
+
+    /// <summary>The part of the last policy the signer signed that a peer of <paramref name="kind"/> in <paramref name="group"/> is sent; null when none was signed for it yet.</summary>
+    public string? PartFor(string kind, string? group) => PolicyParts.KeyOf(kind, group) is { } key ? _parts.GetValueOrDefault(key)?.Text : null;
 
     /// <summary>When a peer that holds the part <paramref name="peer"/> was last sent stops its secret reads, source reads and calls from peers.</summary>
-    public DateTimeOffset? PartExpires(SuiteName peer) => PolicyParts.KeyOf(peer) is { } key ? _parts.GetValueOrDefault(key)?.Expires : null;
+    public DateTimeOffset? PartExpires(SuiteName peer) => PartExpires(peer.Kind, peer.Group);
+
+    // when a peer of the kind and group stops, by the part it holds
+    private DateTimeOffset? PartExpires(string kind, string? group) => PolicyParts.KeyOf(kind, group) is { } key ? _parts.GetValueOrDefault(key)?.Expires : null;
 
     // the parts the console signs with every policy: one for each group of the servers it manages, and the hosts'
     private HashSet<string> PartKeys()
@@ -689,7 +698,7 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IConsoleKeys, IDisposable
         try
         {
             foreach (var instance in _registry.All())
-                if (SuiteKinds.All.Contains(instance.Kind) && PolicyParts.KeyOf(new SuiteName(instance.Kind, instance.Group, instance.InstanceId)) is { } key) keys.Add(key);
+                if (SuiteKinds.All.Contains(instance.Kind) && PolicyParts.KeyOf(instance.Kind, instance.Group) is { } key) keys.Add(key);
         }
         catch (InvalidDataException)
         {

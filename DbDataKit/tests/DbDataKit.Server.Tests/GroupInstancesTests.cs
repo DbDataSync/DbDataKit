@@ -18,7 +18,7 @@ public sealed class GroupInstancesTests : IDisposable
     private static readonly Uri Third = new("https://gw-c.example.com:7822/");
 
     private static JoinedServer Joined(Uri address) =>
-        new("gw-sales", "sales", "gateway", address, "", [], ServerRole.Admin, "sales", "token", "ada", DateTimeOffset.UtcNow);
+        new("gw-sales", "sales", "gateway", address, "", [], ServerRole.Admin, "sales", "token", "ada", DateTimeOffset.UtcNow) { TrustDomain = DbDataKit.Trust.LocalSuiteIssuer.TestDomain };
 
     private InstanceRegistry Registry() => new(Path.Combine(directory, "instances.yaml"));
 

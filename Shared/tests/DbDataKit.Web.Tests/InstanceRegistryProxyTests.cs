@@ -15,6 +15,7 @@ public sealed class InstanceRegistryProxyTests : IDisposable
     private static JoinedServer Joined(string id, string name, string product, string? flight) =>
         new(id, name, product, new Uri("https://winsrv01.example.com:7880/"), "def", [], ServerRole.Admin, "windows", "token-1", "user-7", DateTimeOffset.UtcNow)
         {
+            TrustDomain = DbDataKit.Trust.LocalSuiteIssuer.TestDomain,
             Listeners = flight is null ? null : new Dictionary<string, string[]> { [DbDataKit.Trust.JoinedProxy.FlightListenSetting] = [flight] },
         };
 

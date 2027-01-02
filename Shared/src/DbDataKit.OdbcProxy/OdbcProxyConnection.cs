@@ -30,7 +30,7 @@ public sealed record OdbcProxyEndpoint(Uri Address, string Group, string? Instan
 
     /// <summary>What a caller expects of the proxy's certificate.</summary>
     public DbDataKit.Trust.SuiteExpectation Expect => Instance is { } instance
-        ? DbDataKit.Trust.SuiteExpectation.Exactly(DbDataKit.Trust.SuiteName.Of(DbDataKit.Trust.SuiteKinds.Proxy, Group, instance))
+        ? new DbDataKit.Trust.SuiteExpectation([DbDataKit.Trust.SuiteKinds.Proxy], [Group], instance)
         : DbDataKit.Trust.SuiteExpectation.Exactly(DbDataKit.Trust.SuiteKinds.Proxy, Group);
 
     /// <summary>The joined proxy <paramref name="proxy"/> as the published policy lists it: its Flight listener, and only its own certificate taken.</summary>

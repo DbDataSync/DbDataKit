@@ -112,12 +112,12 @@ public sealed class ProxyRig : IAsyncDisposable
             + $"  - caller: gateway/{GatewayGroup}\n    read_source: budget\n    proxy: proxy/{ProxyGroup}\n",
             "trust-policy.yaml");
         var trust = Path.Combine(folder, "trust");
-        var proxy = await AdmitAsync(suite, trust, SuiteName.Of(SuiteKinds.Proxy, ProxyGroup, ProxyInstance));
-        var caller = await AdmitAsync(suite, trust, SuiteName.Of(SuiteKinds.Runner, Group, "runner-1"));
-        var stranger = await AdmitAsync(suite, trust, SuiteName.Of(SuiteKinds.Runner, OtherGroup, "runner-2"));
-        var console = await AdmitAsync(suite, trust, SuiteName.Of(SuiteKinds.Console, null, "console-1"));
-        var gateway = await AdmitAsync(suite, trust, SuiteName.Of(SuiteKinds.Gateway, GatewayGroup, "gateway-1"));
-        var otherGateway = await AdmitAsync(suite, trust, SuiteName.Of(SuiteKinds.Gateway, OtherGatewayGroup, "gateway-2"));
+        var proxy = await AdmitAsync(suite, trust, SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Proxy, ProxyGroup, ProxyInstance));
+        var caller = await AdmitAsync(suite, trust, SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Runner, Group, "runner-1"));
+        var stranger = await AdmitAsync(suite, trust, SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Runner, OtherGroup, "runner-2"));
+        var console = await AdmitAsync(suite, trust, SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Console, null, "console-1"));
+        var gateway = await AdmitAsync(suite, trust, SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Gateway, GatewayGroup, "gateway-1"));
+        var otherGateway = await AdmitAsync(suite, trust, SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Gateway, OtherGatewayGroup, "gateway-2"));
         // the policy the proxy holds lists every certificate issued above
         suite.Publish(proxy, caller, stranger, console, gateway, otherGateway);
         var failures = DbDataKit.Logs.LogBook.Open(Directory.CreateDirectory(Path.Combine(folder, "log")).FullName);

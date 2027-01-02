@@ -117,14 +117,14 @@ public sealed class ConsoleLinkTests : IAsyncLifetime
         // the Runner group to run a task; nothing else, and no other group
         await gateway.PublishAsync(app);
         var policy = gateway.Trust.Policy()!.Policy;
-        var r = SuiteName.Of("runner", "eu", "runner-7");
-        var g = SuiteName.Of("gateway", "edge", "gateway-9");
+        var r = SuiteName.Of(LocalSuiteIssuer.TestDomain, "runner", "eu", "runner-7");
+        var g = SuiteName.Of(LocalSuiteIssuer.TestDomain, "gateway", "edge", "gateway-9");
         Assert.True(policy.MayCall(r, g, "data"));
         Assert.True(policy.MayCall(r, g, "lineage"));
         Assert.True(policy.MayCall(g, r, "runs"));
         Assert.False(policy.MayCall(g, r, "packages"));
-        Assert.False(policy.MayCall(SuiteName.Of("runner", "us", "runner-8"), g, "data"));
-        Assert.False(policy.MayCall(SuiteName.Of("gateway", "dmz", "gateway-8"), r, "runs"));
+        Assert.False(policy.MayCall(SuiteName.Of(LocalSuiteIssuer.TestDomain, "runner", "us", "runner-8"), g, "data"));
+        Assert.False(policy.MayCall(SuiteName.Of(LocalSuiteIssuer.TestDomain, "gateway", "dmz", "gateway-8"), r, "runs"));
 
         // the list says the link is whole, and no group lacks a partner
         var (status, list) = await List();
@@ -297,7 +297,7 @@ public sealed class ConsoleLinkTests : IAsyncLifetime
         Assert.Contains("The trust policy has no rule for the link of Runner group eu and Gateway group edge, so their calls are refused", (string)link["problem"]!, StringComparison.Ordinal);
         // the published policy no longer lets the Runner group call the Gateway group
         await gateway.PublishAsync(app);
-        Assert.False(gateway.Trust.Policy()!.Policy.MayCall(SuiteName.Of("runner", "eu", "runner-7"), SuiteName.Of("gateway", "edge", "gateway-1"), "data"));
+        Assert.False(gateway.Trust.Policy()!.Policy.MayCall(SuiteName.Of(LocalSuiteIssuer.TestDomain, "runner", "eu", "runner-7"), SuiteName.Of(LocalSuiteIssuer.TestDomain, "gateway", "edge", "gateway-1"), "data"));
         // linking again writes the rules back
         var (_, again) = await Link(ConsoleRole.Admin, new { from = "runner-1", to = "gateway-1" });
         Assert.Equal([RunnerRule, GatewayRule], again!["rules"]!.AsArray().Select(x => (string)x!));

@@ -25,7 +25,7 @@ internal sealed class FakeConsole : IAsyncDisposable
 
     public FakeConsole(int status, object answer)
     {
-        _credential = _suite.Peer(DbDataKit.Trust.SuiteName.Of("console", null, "console-1"), "127.0.0.1", "localhost");
+        _credential = _suite.Peer(DbDataKit.Trust.SuiteName.Of(DbDataKit.Trust.LocalSuiteIssuer.TestDomain, "console", null, "console-1"), "127.0.0.1", "localhost");
         _context = SslStreamCertificateContext.Create(_credential.WithKey(), _credential.Chain(), offline: true);
         Thumbprint = _suite.RootFingerprint;
         _status = status;
@@ -48,7 +48,7 @@ internal sealed class FakeConsole : IAsyncDisposable
     public async Task<DbDataKit.Trust.SuiteTrustFolder> HostAsync(string directory)
     {
         var folder = new DbDataKit.Trust.SuiteTrustFolder(directory, new DbDataKit.Trust.FileSuiteKeys(System.IO.Path.Combine(directory, "keys.json")));
-        await _suite.AdmitAsync(folder, DbDataKit.Trust.SuiteName.Of("host", null, "machine-1"), ["127.0.0.1"], []);
+        await _suite.AdmitAsync(folder, DbDataKit.Trust.SuiteName.Of(DbDataKit.Trust.LocalSuiteIssuer.TestDomain, "host", null, "machine-1"), ["127.0.0.1"], []);
         return folder;
     }
 

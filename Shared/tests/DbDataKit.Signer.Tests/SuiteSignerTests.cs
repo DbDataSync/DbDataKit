@@ -21,7 +21,7 @@ public sealed class SuiteSignerTests : IDisposable
 
     public SuiteSignerTests()
     {
-        _signer = new SuiteSigner(_secrets, _secrets, _folder, _clock);
+        _signer = new SuiteSigner(_secrets, _secrets, _folder, _clock, LocalSuiteIssuer.TestDomain);
         _client = new SignerClient(new LocalSignerChannel(_signer));
     }
 
@@ -51,7 +51,7 @@ public sealed class SuiteSignerTests : IDisposable
         return (join with { Proof = Base64Url.Encode(proof) }, key);
     }
 
-    private static SuiteName Runner(string instance = "runner-1", string group = "default") => SuiteName.Of(SuiteKinds.Runner, group, instance);
+    private static SuiteName Runner(string instance = "runner-1", string group = "default") => SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Runner, group, instance);
 
     // a proof of a call signed with key, for the name certificate carries, as a peer makes it with its own certificate
     private PeerProof Prove(ECDsa key, X509Certificate2 certificate, string call, string request) =>
@@ -146,7 +146,7 @@ public sealed class SuiteSignerTests : IDisposable
         Assert.Contains("was revoked", await RefusedAsync(() => _client.RenewAsync(certificate, request, Prove(key, certificate, ProofCalls.Renew, request), Ct)));
 
         // a certificate another authority issued is not one of the signer's
-        using var stranger = new SuiteSigner(new MemorySecrets(), new MemorySecrets(), _folder + "-other", _clock);
+        using var stranger = new SuiteSigner(new MemorySecrets(), new MemorySecrets(), _folder + "-other", _clock, LocalSuiteIssuer.TestDomain);
         try
         {
             var otherClient = new SignerClient(new LocalSignerChannel(stranger));
@@ -173,8 +173,8 @@ public sealed class SuiteSignerTests : IDisposable
         var (host, key) = await HostAsync("m2.example.com", "h-2");
         using var _ = host;
         var request = Convert.ToBase64String(SuiteCredential.Request(SuiteCredential.NewKey()));
-        var node = SuiteName.Of(SuiteKinds.Vault, "work", "m2.example.com");
-        var reconciler = SuiteName.Of(SuiteKinds.Reconciler, "work", "m2.example.com");
+        var node = SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Vault, "work", "m2.example.com");
+        var reconciler = SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Reconciler, "work", "m2.example.com");
 
         // a proof made for one call, or for one name, is refused by every other
         Assert.Contains("for another call or name", await RefusedAsync(() => _client.RenewAsync(host, request, Prove(key, ProofCalls.Vault, node, request), Ct)));
@@ -186,12 +186,29 @@ public sealed class SuiteSignerTests : IDisposable
         var proof = Prove(key, host, ProofCalls.Renew, request);
         await _client.RenewAsync(host, request, proof, Ct);
         Assert.Contains("used before", await RefusedAsync(() => _client.RenewAsync(host, request, proof, Ct)));
-        using var restarted = new SuiteSigner(_secrets, _secrets, _folder, _clock);
+        using var restarted = new SuiteSigner(_secrets, _secrets, _folder, _clock, LocalSuiteIssuer.TestDomain);
         var again = new SignerClient(new LocalSignerChannel(restarted));
         Assert.Contains("used before", await RefusedAsync(() => again.RenewAsync(host, request, proof, Ct)));
         // once its life is over the nonce leaves the records, and the proof is refused for its time
         _clock.Advance(PeerProof.NonceLife + TimeSpan.FromMinutes(1));
         Assert.Contains("check the peer's clock", await RefusedAsync(() => again.RenewAsync(host, request, proof, Ct)));
+    }
+
+    [Fact]
+    public async Task The_trust_domain_given_at_setup_is_written_into_the_root_and_kept_whatever_a_restart_is_given()
+    {
+        await _signer.EnsureAsync(Ct);
+        Assert.Equal(LocalSuiteIssuer.TestDomain, _signer.TrustDomain);
+        using var restarted = new SuiteSigner(_secrets, _secrets, _folder, _clock, "another.test");
+        await restarted.EnsureAsync(Ct);
+        Assert.Equal(LocalSuiteIssuer.TestDomain, restarted.TrustDomain);
+
+        // a signer given none makes one of its own
+        var secrets = new MemorySecrets();
+        using var made = new SuiteSigner(secrets, secrets, _folder + "-made", _clock);
+        await made.EnsureAsync(Ct);
+        Assert.Matches("^dbdatakit-[0-9a-f]{12}$", made.TrustDomain);
+        Assert.Throws<ArgumentException>(() => new SuiteSigner(secrets, secrets, _folder + "-bad", _clock, "Not A Domain"));
     }
 
     [Fact]
@@ -262,7 +279,7 @@ public sealed class SuiteSignerTests : IDisposable
         var join = new HostJoinRequest(JoinTokenText.VerifierFor(token), null, stated, Base64Url.Encode(RandomNumberGenerator.GetBytes(32)), [],
             Convert.ToBase64String(SuiteCredential.Request(key)));
         var proof = JoinTokenText.KeyFor(token)!.Sign(HostJoinProof.Join((await _client.AuthorityAsync(Ct)).Fingerprint, join));
-        var issued = await _client.HostJoinAsync(join with { Proof = Base64Url.Encode(proof) }, SuiteName.Of(SuiteKinds.Host, null, id), Ct);
+        var issued = await _client.HostJoinAsync(join with { Proof = Base64Url.Encode(proof) }, SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Host, null, id), Ct);
         return (X509CertificateLoader.LoadCertificate(Convert.FromBase64String(issued.Certificate)), key);
     }
 
@@ -287,7 +304,7 @@ public sealed class SuiteSignerTests : IDisposable
             await RefusedAsync(() => HostJoinAsync(other, "runner-1.example.com", "h-2")));
         // a second join as a machine that holds a certificate is refused, also with a token made for it, until the machine is forgotten
         var again = await RecordAsync(HostJoinPaths.Product, machine: "runner-1.example.com");
-        Assert.Contains("the machine runner-1.example.com holds a host's certificate already (dbdatakit:host::h-1",
+        Assert.Contains("the machine runner-1.example.com holds a host's certificate already (spiffe://suite.test/host/h-1",
             await RefusedAsync(() => HostJoinAsync(again, "runner-1.example.com", "h-3")));
         Assert.Equal(2, await _client.RevokeAsync("h-1", Ct));
         var (rejoined, _) = await HostJoinAsync(again, "runner-1.example.com", "h-3");
@@ -327,7 +344,7 @@ public sealed class SuiteSignerTests : IDisposable
         Assert.Equal("runner-1.example.com", await _signer.Records.ReadAsync(book => book.Certificates.Single(c => c.Fingerprint == fingerprint).Machine, Ct));
 
         var again = await RecordAsync(HostJoinPaths.Product, machine: "runner-1.example.com");
-        Assert.Contains("the machine runner-1.example.com holds a host's certificate already (dbdatakit:host::h-1",
+        Assert.Contains("the machine runner-1.example.com holds a host's certificate already (spiffe://suite.test/host/h-1",
             await RefusedAsync(() => HostJoinAsync(again, "runner-1.example.com", "h-2")));
     }
 
@@ -340,7 +357,7 @@ public sealed class SuiteSignerTests : IDisposable
         var (host, key) = await HostAsync("m2.example.com", "h-2");
         using var _ = host;
         var request = Convert.ToBase64String(SuiteCredential.Request(SuiteCredential.NewKey()));
-        var node = SuiteName.Of(SuiteKinds.Vault, "work", "m2.example.com");
+        var node = SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Vault, "work", "m2.example.com");
 
         var issued = await _client.VaultAsync(host, request, Prove(key, ProofCalls.Vault, node, request), node, consoleMachine: false, Ct);
         using (var certificate = X509CertificateLoader.LoadCertificate(Convert.FromBase64String(issued.Certificate)))
@@ -352,13 +369,13 @@ public sealed class SuiteSignerTests : IDisposable
         // the request is signed with the host's key, for the machine its certificate names, of the zone that places a node there
         Assert.Contains("not signed with the key", await RefusedAsync(() => _client.VaultAsync(host, request, Prove(SuiteCredential.NewKey(), ProofCalls.Vault, node, request), node, false, Ct)));
         Assert.Contains("of the machine m2.example.com", await RefusedAsync(() =>
-            _client.VaultAsync(host, request, Prove(key, ProofCalls.Vault, SuiteName.Of(SuiteKinds.Vault, "work", "m1.example.com"), request), SuiteName.Of(SuiteKinds.Vault, "work", "m1.example.com"), false, Ct)));
+            _client.VaultAsync(host, request, Prove(key, ProofCalls.Vault, SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Vault, "work", "m1.example.com"), request), SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Vault, "work", "m1.example.com"), false, Ct)));
         Assert.Contains("places no node of the zone 'other'", await RefusedAsync(() =>
-            _client.VaultAsync(host, request, Prove(key, ProofCalls.Vault, SuiteName.Of(SuiteKinds.Vault, "other", "m2.example.com"), request), SuiteName.Of(SuiteKinds.Vault, "other", "m2.example.com"), false, Ct)));
+            _client.VaultAsync(host, request, Prove(key, ProofCalls.Vault, SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Vault, "other", "m2.example.com"), request), SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Vault, "other", "m2.example.com"), false, Ct)));
         var (outside, outsideKey) = await HostAsync("m9.example.com", "h-9");
         using (outside)
             Assert.Contains("places no node of the zone 'work' on the machine m9.example.com", await RefusedAsync(() =>
-                _client.VaultAsync(outside, request, Prove(outsideKey, ProofCalls.Vault, SuiteName.Of(SuiteKinds.Vault, "work", "m9.example.com"), request), SuiteName.Of(SuiteKinds.Vault, "work", "m9.example.com"), false, Ct)));
+                _client.VaultAsync(outside, request, Prove(outsideKey, ProofCalls.Vault, SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Vault, "work", "m9.example.com"), request), SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Vault, "work", "m9.example.com"), false, Ct)));
         // only a host asks for one
         var (join, runnerKey) = await JoinAsync(await RecordAsync());
         using var runner = X509CertificateLoader.LoadCertificate(Convert.FromBase64String((await _client.JoinAsync(join, Runner(), Ct)).Certificate));
@@ -383,19 +400,19 @@ public sealed class SuiteSignerTests : IDisposable
         var (host, key) = await HostAsync("m2.example.com", "h-2");
         using var _ = host;
         var request = Convert.ToBase64String(SuiteCredential.Request(SuiteCredential.NewKey()));
-        var reconciler = SuiteName.Of(SuiteKinds.Reconciler, "work", "m2.example.com");
+        var reconciler = SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Reconciler, "work", "m2.example.com");
 
         var issued = await _client.VaultAsync(host, request, Prove(key, ProofCalls.Vault, reconciler, request), reconciler, consoleMachine: false, Ct);
         using (var certificate = X509CertificateLoader.LoadCertificate(Convert.FromBase64String(issued.Certificate)))
             Assert.Equal(reconciler, SuiteCertificates.NameOf(certificate));
         // the same checks as a node's: the host's own machine, a zone that places a node there
         Assert.Contains("of the machine m2.example.com", await RefusedAsync(() =>
-            _client.VaultAsync(host, request, Prove(key, ProofCalls.Vault, SuiteName.Of(SuiteKinds.Reconciler, "work", "m1.example.com"), request), SuiteName.Of(SuiteKinds.Reconciler, "work", "m1.example.com"), false, Ct)));
+            _client.VaultAsync(host, request, Prove(key, ProofCalls.Vault, SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Reconciler, "work", "m1.example.com"), request), SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Reconciler, "work", "m1.example.com"), false, Ct)));
         Assert.Contains("places no node of the zone 'other'", await RefusedAsync(() =>
-            _client.VaultAsync(host, request, Prove(key, ProofCalls.Vault, SuiteName.Of(SuiteKinds.Reconciler, "other", "m2.example.com"), request), SuiteName.Of(SuiteKinds.Reconciler, "other", "m2.example.com"), false, Ct)));
+            _client.VaultAsync(host, request, Prove(key, ProofCalls.Vault, SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Reconciler, "other", "m2.example.com"), request), SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Reconciler, "other", "m2.example.com"), false, Ct)));
         // no other kind is issued this way
         Assert.Contains("names no vault node or reconciler", await RefusedAsync(() =>
-            _client.VaultAsync(host, request, Prove(key, ProofCalls.Vault, SuiteName.Of(SuiteKinds.Runner, "work", "m2.example.com"), request), SuiteName.Of(SuiteKinds.Runner, "work", "m2.example.com"), false, Ct)));
+            _client.VaultAsync(host, request, Prove(key, ProofCalls.Vault, SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Runner, "work", "m2.example.com"), request), SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Runner, "work", "m2.example.com"), false, Ct)));
 
         // a policy that no longer places a node on the machine revokes the reconciler's certificate; forgetting the host revokes the one issued after
         var dropped = await _client.PublishAsync(ThreeNodes.Replace("m2.example.com", "m4.example.com", StringComparison.Ordinal), null, Ct);
@@ -478,7 +495,7 @@ public sealed class SuiteSignerTests : IDisposable
         var (host, key) = await HostAsync("console.example.com", "h-1");
         using var _ = host;
         var request = Convert.ToBase64String(SuiteCredential.Request(SuiteCredential.NewKey()));
-        var node = SuiteName.Of(SuiteKinds.Vault, TrustPolicy.DefaultZone, "console.example.com");
+        var node = SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Vault, TrustPolicy.DefaultZone, "console.example.com");
         Assert.Contains("places no node of the zone 'main'", await RefusedAsync(() => _client.VaultAsync(host, request, Prove(key, ProofCalls.Vault, node, request), node, false, Ct)));
         var issued = await _client.VaultAsync(host, request, Prove(key, ProofCalls.Vault, node, request), node, consoleMachine: true, Ct);
         using var certificate = X509CertificateLoader.LoadCertificate(Convert.FromBase64String(issued.Certificate));
@@ -490,7 +507,7 @@ public sealed class SuiteSignerTests : IDisposable
     {
         var product = DbDataKit.Hosting.Startup.SuiteServices.OdbcProxy64.DataFolder;
         var (join, _) = await JoinAsync(await RecordAsync(product, "windows"), product: product, group: "windows", instance: "proxy-1");
-        await _client.JoinAsync(join, SuiteName.Of(SuiteKinds.Proxy, "windows", "proxy-1"), Ct);
+        await _client.JoinAsync(join, SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Proxy, "windows", "proxy-1"), Ct);
         JoinedProxy[] named =
         [
             new("winsrv01", "proxy-1", "windows", new Uri("https://winsrv01:7881")),
@@ -557,7 +574,7 @@ public sealed class SuiteSignerTests : IDisposable
         await _client.JoinAsync(join, Runner(), Ct);
 
         // the command revokes the console's certificate alone, and the next policy lists it
-        Assert.Equal(["dbdatakit:console::console-1"], await _signer.RevokeConsoleAsync(Ct));
+        Assert.Equal(["spiffe://suite.test/console/console-1"], await _signer.RevokeConsoleAsync(Ct));
         using var old = X509CertificateLoader.LoadCertificate(Convert.FromBase64String(issued.Certificate));
         var authority = await _client.AuthorityAsync(Ct);
         var policy = PublishedPolicy.Verify((await _client.PublishAsync(null, null, Ct)).Text, authority.Root, "the test", _clock.GetUtcNow());
@@ -568,7 +585,7 @@ public sealed class SuiteSignerTests : IDisposable
         Assert.Equal("console-1", SuiteCertificates.NameOf(renewed)!.Instance);
         // the machine's command (`dbdatakit signer revoke-console`) revokes the new certificate; with none current it revokes nothing
         var command = await SignerService.AnswerMachineAsync(_signer, """{"call":"revoke-console"}""", Ct);
-        Assert.Equal(["dbdatakit:console::console-1"], command["revoked"]!.AsArray().Select(n => (string?)n));
+        Assert.Equal(["spiffe://suite.test/console/console-1"], command["revoked"]!.AsArray().Select(n => (string?)n));
         Assert.Empty((await SignerService.AnswerMachineAsync(_signer, """{"call":"revoke-console"}""", Ct))["revoked"]!.AsArray());
     }
 
@@ -655,7 +672,7 @@ public sealed class SuiteSignerTests : IDisposable
         var stored = System.Text.Json.Nodes.JsonNode.Parse(_secrets.Values[SuiteSigner.AuthorityName.ToString()])!.AsObject();
         Assert.True(stored.Remove("KeyList"));
         _secrets.Values[SuiteSigner.AuthorityName.ToString()] = stored.ToJsonString();
-        using var older = new SuiteSigner(_secrets, _secrets, _folder, _clock);
+        using var older = new SuiteSigner(_secrets, _secrets, _folder, _clock, LocalSuiteIssuer.TestDomain);
         var client = new SignerClient(new LocalSignerChannel(older));
         Assert.Null((await older.StatusAsync(Ct)).KeyList);
         Assert.Contains("dbdatakit signer replace-keys", await RefusedAsync(() => client.PublishAsync(null, null, Ct)));
@@ -694,7 +711,7 @@ public sealed class SuiteSignerTests : IDisposable
         var socket = Path.Combine(folder, "signer.sock");
         Directory.CreateDirectory(folder);
         var secrets = new MemorySecrets();
-        using var other = new SuiteSigner(secrets, secrets, Path.Combine(folder, "records"), _clock);
+        using var other = new SuiteSigner(secrets, secrets, Path.Combine(folder, "records"), _clock, LocalSuiteIssuer.TestDomain);
         using var listener = new System.Net.Sockets.Socket(System.Net.Sockets.AddressFamily.Unix, System.Net.Sockets.SocketType.Stream, System.Net.Sockets.ProtocolType.Unspecified);
         listener.Bind(new System.Net.Sockets.UnixDomainSocketEndPoint(socket));
         listener.Listen();

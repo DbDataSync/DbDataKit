@@ -67,13 +67,22 @@ public sealed class SuiteSigner : IDisposable
     /// <param name="provider">The same store, read.</param>
     /// <param name="folder">The signer's folder, where its records are kept.</param>
     /// <param name="clock">The clock.</param>
-    public SuiteSigner(ISecretStore secrets, ISecretProvider provider, string folder, TimeProvider? clock = null)
+    /// <param name="trustDomain">The trust domain the administrator gave at setup, which the signer writes into the root it makes at its first start;
+    /// null for one it makes (<see cref="SuiteTrustDomain.Generate"/>). A signer that holds its keys already keeps the trust domain of its root.</param>
+    public SuiteSigner(ISecretStore secrets, ISecretProvider provider, string folder, TimeProvider? clock = null, string? trustDomain = null)
     {
+        if (trustDomain is not null && SuiteTrustDomain.Problem(trustDomain) is { } problem) throw new ArgumentException(char.ToUpperInvariant(problem[0]) + problem[1..] + ".", nameof(trustDomain));
         _secrets = secrets;
         _provider = provider;
         _clock = clock ?? TimeProvider.System;
+        _trustDomain = trustDomain;
         Records = new SignerRecords(folder, _clock);
     }
+
+    private readonly string? _trustDomain;
+
+    /// <summary>The suite's trust domain, which the root carries and every name the signer issues for is in.</summary>
+    public string TrustDomain => Authority.TrustDomain;
 
     /// <summary>The signer's records.</summary>
     public SignerRecords Records { get; }
@@ -115,7 +124,7 @@ public sealed class SuiteSigner : IDisposable
                 else
                 {
                     var now = _clock.GetUtcNow();
-                    using var root = SuiteRoot.Create("s-" + Convert.ToHexString(RandomNumberGenerator.GetBytes(6)).ToLowerInvariant(), now);
+                    using var root = SuiteRoot.Create("s-" + Convert.ToHexString(RandomNumberGenerator.GetBytes(6)).ToLowerInvariant(), now, _trustDomain ?? SuiteTrustDomain.Generate());
                     var made = root.MakeAuthority(now, SuiteKeyList.NumberAt(now, null), _publisher.KeyId);
                     // the root first: a start that stops between the two writes makes both again, and nothing was issued under the first
                     await WriteAsync(RootName, root.Export(), ct);
@@ -189,7 +198,7 @@ public sealed class SuiteSigner : IDisposable
             throw new SignerRefusedException("the token's verifier is missing or not a 32-byte key");
         if (token.Product is not { } product || (product != HostJoinPaths.Product && SuiteKinds.ForProduct(product) is null))
             throw new SignerRefusedException($"the token is for '{token.Product}', which is not a server or a machine that joins the suite");
-        if (token.Group is { } group && SuiteName.Parse($"{SuiteName.Scheme}:runner:{group}:x") is null)
+        if (token.Group is { } group && !SuiteName.IsGroup(group))
             throw new SignerRefusedException($"the token's group '{group}' is not a group name (letters, digits and . _ -)");
         if (token.ExpiresAt is not { } expires || expires <= now || expires > now + JoinTokenText.MaxLifetime + SuiteClock.Tolerance)
             throw new SignerRefusedException($"a join token lives at most {JoinTokenText.MaxLifetime.TotalHours:0} hours from now");
@@ -238,7 +247,7 @@ public sealed class SuiteSigner : IDisposable
         if (join.InstanceId is null || join.Address is null || !Uri.TryCreate(join.Address, UriKind.Absolute, out var address))
             throw new SignerRefusedException("the join names no instance or no address");
         SuiteName name;
-        try { name = SuiteName.Of(kind, group, join.InstanceId); }
+        try { name = SuiteName.Of(TrustDomain, kind, SuiteKinds.NameGroup(kind, group), join.InstanceId); }
         catch (ArgumentException ex) { throw new SignerRefusedException(ex.Message, ex); }
         if (expected is not null && expected != name) throw new SignerRefusedException($"the console asked for a certificate for {expected}, and the token and the join give {name}");
         return Issued(await IssueAsync(join.CertificateRequest, name, [address.IdnHost], token.Ceiling, null, ct, spend: verifier));
@@ -265,7 +274,12 @@ public sealed class SuiteSigner : IDisposable
         return Issued(certificate);
     }
 
-    private SuiteName? Expected(string? text) => text is null ? null : SuiteName.Parse(text) ?? throw new SignerRefusedException($"'{text}' is not a suite name");
+    private SuiteName? Expected(string? text)
+    {
+        if (text is null) return null;
+        var name = SuiteName.Read(text, out var problem) ?? throw new SignerRefusedException(problem!);
+        return name.Domain == TrustDomain ? name : throw new SignerRefusedException($"{name} is not in the suite's trust domain {TrustDomain}");
+    }
 
     private async Task<SignerTokenRow> WaitingTokenAsync(string verifier, CancellationToken ct)
     {
@@ -284,7 +298,7 @@ public sealed class SuiteSigner : IDisposable
         var now = _clock.GetUtcNow();
         if (request.Instance is not { } instance) throw new SignerRefusedException("the request names no console");
         SuiteName name;
-        try { name = SuiteName.Of(SuiteKinds.Console, null, instance); }
+        try { name = SuiteName.Of(TrustDomain, SuiteKinds.Console, null, instance); }
         catch (ArgumentException ex) { throw new SignerRefusedException(ex.Message, ex); }
         var current = await Records.ReadAsync(book => book.Certificates.FirstOrDefault(c => c.RevokedAt is null && c.NotAfter > now
             && SuiteName.Parse(c.Name) is { Kind: SuiteKinds.Console }), ct);
@@ -862,7 +876,7 @@ public sealed class SuiteSigner : IDisposable
     }
 
     /// <summary>
-    /// The part <paramref name="key"/> (<see cref="PolicyParts.KeyOf"/>) of the last policy the signer signed, signed again with the same number and
+    /// The part <paramref name="key"/> (<see cref="PolicyParts.KeyOf(SuiteName)"/>) of the last policy the signer signed, signed again with the same number and
     /// issued now: a command on the signer's machine, for a peer that cannot reach the console, whose host imports the file
     /// (<c>dbdatakit policy import</c>). Throws <see cref="SignerRefusedException"/> before the signer signed a policy, or for a key that is no part.
     /// Design: docs/suite-trust.md#a-peer-that-cannot-reach-the-console
