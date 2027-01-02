@@ -64,7 +64,7 @@ public static class MemberCompatibility
         var changes = new List<(string, string, string, string?)>();
         foreach (var (member, type) in before.OrderBy(m => m.Key, StringComparer.Ordinal))
             if (!after.TryGetValue(member, out var now)) changes.Add((member, ColumnChanges.Removed, type, null));
-            else if (!string.Equals(Normal(type), Normal(now), StringComparison.Ordinal)) changes.Add((member, ColumnChanges.Retyped, type, now));
+            else if (!TypeChanges.KeepsReaders(type, now)) changes.Add((member, ColumnChanges.Retyped, type, now));
         return changes;
     }
 
@@ -118,5 +118,4 @@ public static class MemberCompatibility
             ["text"] = s.Text(owners),
         })]);
 
-    private static string Normal(string type) => string.Concat(type.Where(c => !char.IsWhiteSpace(c))).ToLowerInvariant();
 }

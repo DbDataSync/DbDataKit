@@ -50,9 +50,6 @@ internal static class BuildLineage
     /// </summary>
     public static LineageGraph Design(ProjectContext ctx, Func<string, ConnectionDefinition> connectionOf, string project = "local") => Describe(ctx, connectionOf, project, _ => NodeReports.None).Graph;
 
-    /// <summary>The kind of a Build model's node in the dependency graph.</summary>
-    public const string ModelNodeKind = "build-model";
-
     /// <summary>
     /// <see cref="Design"/> with each model as a node of the dependency graph (<see cref="PackageNode"/>), and each edge into a model's table or one of its columns naming that node. A node is made for every model the project
     /// builds and for every native model (whose rows its engine-native query gives, from the tables its <c>reads:</c> names). Its writes are the model's table on each connection it is built for, with the columns and their types
@@ -208,7 +205,7 @@ internal static class BuildLineage
         foreach (var model in ctx.Project.BuiltModels.OrderBy(m => m.Definition.Name, StringComparer.Ordinal))
         {
             var def = model.Definition;
-            var key = new PackageNodeKey(project, ModelNodeKind, def.Name);
+            var key = new PackageNodeKey(project, NodeKinds.BuildModel, def.Name);
             var declaredColumns = def.IsCopy && def.From is { } origin
                 ? built.TryGetValue(origin, out var ob) && !ob.Definition.IsCopy ? ob.Definition.Columns : declared.TryGetValue(origin, out var od) ? od.Columns : []
                 : def.Columns;
@@ -219,7 +216,7 @@ internal static class BuildLineage
         }
         foreach (var d in declared.Values.Where(d => d.IsNative).OrderBy(d => d.Name, StringComparer.Ordinal))
         {
-            var key = new PackageNodeKey(project, ModelNodeKind, d.Name);
+            var key = new PackageNodeKey(project, NodeKinds.BuildModel, d.Name);
             var tables = (d.Connections ?? ctx.Config.DefaultConnections).Select(c => DatasetId(c, d.Name)).Distinct(StringComparer.Ordinal).ToList();
             foreach (var table in tables) owners.TryAdd(table, key);
             described.Add((key, d.Columns, d.Grain, tables, reportsOf(d.Name)));
