@@ -173,6 +173,10 @@ The confirmation (above) is the Runner's own: `PUT /api/v1/bindings/<channel>/in
 
 A channel can be **emptied** (`DELETE /api/v1/bindings/<channel>/integration/<package>/<slot>`, `runner.package.unbind`, the confirmation it held taken out with it), refused (409) while the version the channel serves or has staged declares the slot. Not built: a runner screen of the copies beside the Bindings page, sending a secret **value** from the Bindings page (the Runner's Packages page does it).
 
+### What a run learns of another package's binding
+
+A run can ask which connection its own channel binds a slot of another package of its group to (`SlotBinding` of the runner protocol, `Run.SlotBindingAsync(package, slot)` in `DbDataKit.Jobs`). The answer is the connection's name, or that the slot is unbound, by the rule a run's own slots follow (a read slot the channel leaves unbound answers its production channel's binding). It carries no address and no login, and a run never asks about another channel. Build's `preflight` uses it to compare the slot a model reads a replication mapping's table through with the Sync package's target slot: `sales-dw`'s `warehouse` bound to `dw-test` and `erp-sync`'s `warehouse` bound to `dw-prod` is a warning naming both (`DbDataBuild/docs/models.md`, "Reading the table a replication mapping writes").
+
 ### An agent's model slot on a Runner
 
 An agent a package depends on is a definition of kind `agent` on the Runner, and its model slot is bound per channel like a package's slot:

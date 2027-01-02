@@ -58,7 +58,7 @@ internal static class OperationsPackage
             return null;
         }
 
-        return new BuiltPackage(package, manifest, text, PackageSources.Files(root, []), []);
+        return new BuiltPackage(package, manifest, text, PackageSources.Files(root, []), []) { Replications = PackageSources.Replications(root) };
     }
 
     /// <summary>

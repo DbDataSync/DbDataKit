@@ -91,6 +91,9 @@ internal interface IRunBackend
     /// </summary>
     Task<bool> KeepFailureAsync(DbDataKit.Failures.FailureDetail detail, CancellationToken ct);
 
+    /// <summary>The connection the run's channel binds a slot of another package to (SlotBinding), or null when it binds none.</summary>
+    Task<string?> SlotBindingAsync(string package, string slot, CancellationToken ct);
+
     // ---- engine work (EnqueueWork, ClaimWork, StartWork, FinishWork, ReleaseWork, IsCancelRequested, WorkState; plan 28c E11): the owner's queue, for the run's own owner only
     Task<Guid> EnqueueWorkAsync(string kind, string subject, string part, string resource, string lane, string? payload, CancellationToken ct);
 

@@ -185,6 +185,13 @@ internal sealed class GrpcRunBackend : IRunBackend, IAsyncDisposable
         return reply.Kept;
     }
 
+    public async Task<string?> SlotBindingAsync(string package, string slot, CancellationToken ct)
+    {
+        var request = new SlotBindingRequest { Package = package, Slot = slot };
+        var reply = await CallAsync(h => _client.SlotBindingAsync(request, h, cancellationToken: ct).ResponseAsync).ConfigureAwait(false);
+        return reply.Bound ? reply.Connection : null;
+    }
+
     public async Task FailStepAsync(string name, string key, string error, IReadOnlyDictionary<string, long>? counts, CancellationToken ct)
     {
         var request = new FailStepRequest { Name = name, Key = key, Error = error ?? "" };
