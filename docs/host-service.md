@@ -1765,8 +1765,8 @@ the host runs one:
   ```
 
 - The trust policy places a node on the machine ([vaults.md](vaults.md#a-zones-vault)). The host reads the policy it holds from the console and
-  looks for its machine among the zones' nodes, by the name the machine joined the console with. A zone that names no node has its one node on the
-  console's machine.
+  looks for its machine among the zones' nodes, by the name the machine joined the console with. The console's machine runs a node only where the
+  policy names it, as any other machine; setup names it for the zone of a policy that names no zones when the host of that machine first joins.
 
 The host takes the rest from the policy: the zone, the node's name and the address the other nodes and the services reach it at (both the
 machine's name), the other nodes of the zone, and whether the node votes. For example, with this zone in the policy, the host of
@@ -1849,7 +1849,9 @@ The host of the machine that runs the console holds a suite certificate of its o
 ([Joining a console on another machine](#joining-a-console-on-another-machine)). Nobody types a command for it:
 
 1. Once the console's container runs and passes its health check, a host that holds no suite certificate runs `dbdatakit-console setup invite host
-   --machine <the machine's full host name>` in the console's container. The console makes a token for that machine that names no service.
+   --machine <the machine's full host name> --vault-node` in the console's container. The console makes a token for that machine that names no
+   service. When the trust policy names no zones and no vault yet, it also names the machine there as the machine of the OpenBao node of zone
+   `main` ([vaults.md](vaults.md#a-zones-vault)), so the policy the join brings back places that node on this machine.
 2. The host joins the console with that token at the console's listener for peers on the machine's loopback address (`https://127.0.0.1:7802`),
    under the machine's full host name. The console issues the host its certificate and gives it the policy. The host keeps both in
    `host-keys/suite`.

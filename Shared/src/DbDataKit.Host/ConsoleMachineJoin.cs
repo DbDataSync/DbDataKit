@@ -25,8 +25,9 @@ public static class HostMachine
 /// The host of the console's machine joins its own console, so it holds a suite certificate of its own (<c>spiffe://&lt;trust domain&gt;/host/&lt;id&gt;</c>) and the
 /// published policy, as a host that joined a console elsewhere with <c>dbdatakit join</c> does. Nobody types a command: when the host holds no
 /// certificate and the console's container runs, the host has the console make a machine's token for the machine's full host name that names no
-/// service (<c>setup invite host --machine</c>, run in the console's container as the console's account), and spends it at the console's listener
-/// for peers, published on this machine, under that name. The services beside the console keep joining it as they did (<see cref="ServiceJoins"/>); the host's certificate is for
+/// service (<c>setup invite host --machine --vault-node</c>, run in the console's container as the console's account), and spends it at the console's listener
+/// for peers, published on this machine, under that name. The same command names the machine in the trust policy as the machine of the OpenBao node
+/// of its one zone when the policy names no zones and no vault yet, so the policy the join brings back places the node here. The services beside the console keep joining it as they did (<see cref="ServiceJoins"/>); the host's certificate is for
 /// what the host itself asks of the console: its policy, its renewals and its vault node's certificate.
 /// Design: docs/host-service.md#the-host-of-the-consoles-machine
 /// </summary>
@@ -53,7 +54,7 @@ public sealed class ConsoleMachineJoin(HostSettings settings, IServiceContainers
         using (var held = folder.Certificate())
             if (held is not null) return true;
         var (exit, stdout, stderr) = await platform.ExecAsync(console,
-            [ServiceJoins.ConsoleProgram, "setup", "invite", "host", "--machine", Machine, "--url", ServiceJoins.ConsoleAddress, "--minutes", ServiceJoins.TokenMinutes.ToString(System.Globalization.CultureInfo.InvariantCulture), "--format", "json"], cancel);
+            [ServiceJoins.ConsoleProgram, "setup", "invite", "host", "--machine", Machine, "--vault-node", "--url", ServiceJoins.ConsoleAddress, "--minutes", ServiceJoins.TokenMinutes.ToString(System.Globalization.CultureInfo.InvariantCulture), "--format", "json"], cancel);
         JsonNode? data;
         try { data = JsonNode.Parse(stdout)?["data"]; }
         catch (System.Text.Json.JsonException e) { throw new ServiceJoinException($"The console's `setup invite host` did not answer with JSON (exit {exit}): {stderr.Trim()}", e); }

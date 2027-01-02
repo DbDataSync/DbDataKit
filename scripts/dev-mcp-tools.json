@@ -1380,11 +1380,11 @@
                         },
                         "console_machine": {
                           "type": "boolean",
-                          "description": "True when the node runs on the console's own machine."
+                          "description": "True when the node's machine is the one the console's address names."
                         },
                         "joined": {
                           "type": "boolean",
-                          "description": "True when the machine's host has joined the console (the console's own machine always has)."
+                          "description": "True when the machine's host has joined the console."
                         }
                       },
                       "required": [

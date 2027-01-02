@@ -23,6 +23,7 @@ public sealed class HostVaultRulesTests : IDisposable
           - name: work
             groups: [runner/eu, gateway/main]
             secrets: [connections/erp/*, db/orders]
+            vault: {nodes: [{machine: work-1.example.com}]}
           - name: dmz
             groups: [gateway/dmz]
             secrets: [connections/web/*]

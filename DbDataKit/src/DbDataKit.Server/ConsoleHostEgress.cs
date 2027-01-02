@@ -81,7 +81,7 @@ public sealed class ConsoleHostEgress(ConsoleConfigDistribution distribution, Co
 
     /// <summary>
     /// The OpenBao nodes a Runner beside the console reads its secrets from: port 8200 of each node of its group's zones (of the one zone, when the policy
-    /// names none). A node on the console's machine is this machine, which a service reaches at <c>host.internal</c>.
+    /// names none). A node on the machine the console's address names is this machine, which a service reaches at <c>host.internal</c>.
     /// Design: docs/vaults.md#a-zones-vault
     /// </summary>
     private List<string> VaultEntries(RegisteredInstance runner)
@@ -91,7 +91,7 @@ public sealed class ConsoleHostEgress(ConsoleConfigDistribution distribution, Co
         var group = new DbDataKit.Trust.PeerSelector(DbDataKit.Trust.SuiteKinds.Runner, runner.Group ?? ServerGroup.Default);
         var console = settings?.Public.Host;
         return [.. policy.ZonesOrDefault.Where(z => policy.Zones.Count == 0 || z.Has(group)).Select(z => z.Keeps).Where(v => v.RunBySuite)
-            .SelectMany(v => v.OnConsoleMachine ? [ThisMachine] : v.Nodes.Select(n => string.Equals(n.Machine, console, StringComparison.OrdinalIgnoreCase) ? ThisMachine : $"https://{n.Machine}:{DbDataKit.Trust.TrustZoneVault.ApiPort}"))
+            .SelectMany(v => v.Nodes.Select(n => string.Equals(n.Machine, console, StringComparison.OrdinalIgnoreCase) ? ThisMachine : $"https://{n.Machine}:{DbDataKit.Trust.TrustZoneVault.ApiPort}"))
             .Distinct(StringComparer.OrdinalIgnoreCase)];
     }
 

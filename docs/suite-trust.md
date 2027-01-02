@@ -333,8 +333,9 @@ with `machine`), the console records it with the signer, and the command the con
 
 A machine's token joins only by the machine's join (`dbdatakit join`); a server's join with it is refused and leaves the token unspent. The signer
 writes the token's name into the host's certificate, not the name the joining host states. The name matters beyond the host itself: the
-signer issues a zone's vault node and reconciler certificates to the host whose certificate names a machine the policy places a node on, and a host
-of the zone's cluster hands the zone's seal key only to such a host. So a token made for `runner-1.example.com` gets a certificate for
+signer issues a zone's vault node and reconciler certificates to the host whose certificate names a machine the policy names as a node, and a host
+of the zone's cluster hands the zone's seal key only to such a host. The policy names the machine of every node, the console's own included, so
+the signer never takes the console's word for which host is on its machine ([vaults.md](vaults.md#a-zones-vault)). So a token made for `runner-1.example.com` gets a certificate for
 `runner-1.example.com` and nothing more. The host's certificate names that machine, spelled as the token spells it; a host that joins under another
 name is refused.
 
@@ -419,7 +420,8 @@ What the policy allows:
   Runner tells it that a task wrote a dataset (`POST /api/v1/cache/changed`), and `lineage`, where a Runner reads its lineage graph
   (`GET /api/v1/lineage`). Every other path of a service's management API is the console's alone, whatever the policy says.
 - Each zone names the groups that belong to it, the secrets its vault holds, the zones it may copy secrets to, and its vault: an OpenBao cluster
-  the suite runs on the machines it names, or a vault your organisation runs ([vaults.md](vaults.md#a-zones-vault)). When the policy names zones, a
+  the suite runs on the machines it names, or a vault your organisation runs ([vaults.md](vaults.md#a-zones-vault)). A policy with no zones names
+  the vault of its one zone, `main`, under `vault:` at its top. When the policy names zones, a
   rule that reads a secret or a source grants only what a zone of the caller's group holds. A rule outside the group's zones is refused when the
   policy is read, naming its line.
 - `stale_days` is the staleness ceiling below, from 1 to 30 days, 7 when it is not set.
@@ -475,7 +477,8 @@ and the parts of both sides then name each other. With `caller: runner` and `cal
 certificates of every Runner group, `runner/eu` included, though `runner/eu` is in the zone `work`; it still holds no rule and no secret name of `work`.
 Write a call across zones with the caller's group (`runner/eu`) to tell the other zone only about that group.
 
-The hosts' part (`host`) holds each zone's name and vault, which tell a host the vault nodes it runs, and no group, secret or rule; and the
+The hosts' part (`host`) holds each zone's name and vault (for a policy that names no zones, the `vault:` at its top), which tell a host the vault
+nodes it runs, and no group, secret or rule; and the
 certificates of the console, the hosts and the vault nodes.
 
 A zone's reconciler part (`reconciler/work`) holds the zone with its groups and secrets, without the zones it copies to; each rule that reads secrets whose caller is a group of
