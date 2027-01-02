@@ -4,7 +4,7 @@ import { useSearchParams } from 'react-router-dom'
 import { CodeEditor, ErrorBanner, PRODUCTION, RecordingReview, recordingOfArguments, useIsAdmin, useReleaseChannels, type ReleaseChannels } from '@dbdatakit/shell'
 import { ConsoleShell } from '../ConsoleShell'
 import {
-  agentsApi, buildTarget, targetLine, connectLines, keyReferenceFor, providerTemplate, cost, eventWord, percent, promptingMeaning, promptingName, sessions, statusWord, tokenState, waitingOn,
+  agentsApi, connectLines, keyReferenceFor, providerTemplate, cost, eventWord, percent, promptingMeaning, promptingName, sessions, statusWord, tokenState, waitingOn,
   type AgentDetail, type Approval, type McpClient, type AuditRow, type ConversationView, type Diagnostic, type MadeToken, type PolicyChange, type ProviderTest, type ProviderView, type MemoryItem, againstLimit } from '../agents'
 import { outsideApi } from '../outsideConnections'
 import { BindingsPanel } from './BindingsPage'
@@ -77,42 +77,11 @@ export function ApprovalPrompt({ approval, onAnswer, busy, channels }: { approva
 
 // ---- AG15: chat ----
 
-/** The Build server, project and workspace an agent works on (plan 27a AG14): the server is asked as the signed-in person, so the lists are what that person sees. */
-function BuildTargetPicker({ server, project, workspace, onChange, withWorkspace }: {
-  server: string; project: string; workspace: string; withWorkspace: boolean; onChange: (next: { server: string; project: string; workspace: string }) => void
-}) {
-  const targets = useQuery({ queryKey: ['agents', 'build-targets', server, project], queryFn: () => agentsApi.buildTargets(server || undefined, project || undefined), retry: false })
-  return (
-    <div style={{ margin: '8px 0' }} data-testid="build-target">
-      <div className="hint">Work on a Build project (optional): the server is asked as you.</div>
-      <select value={server} onChange={(e) => onChange({ server: e.target.value, project: '', workspace: '' })} aria-label="Build server" data-testid="build-server">
-        <option value="">No Build project</option>
-        {targets.data?.servers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-      </select>
-      {server && (
-        <select value={project} onChange={(e) => onChange({ server, project: e.target.value, workspace: '' })} aria-label="Project" data-testid="build-project">
-          <option value="">Choose a project…</option>
-          {targets.data?.projects?.map((p) => <option key={p.id} value={p.id}>{p.id}</option>)}
-        </select>
-      )}
-      {server && project && withWorkspace && (
-        <select value={workspace} onChange={(e) => onChange({ server, project, workspace: e.target.value })} aria-label="Draft" data-testid="build-workspace">
-          <option value="">No draft (read only)</option>
-          {targets.data?.workspaces?.map((w) => <option key={w.id} value={w.id}>{w.name ?? w.id}</option>)}
-        </select>
-      )}
-      <ErrorBanner error={targets.error} />
-    </div>
-  )
-}
-
 function ChatTab() {
   const channels = useReleaseChannels()
   const client = useQueryClient()
-  const isAdmin = useIsAdmin()
   const [agent, setAgent] = useState('')
   const [selected, setSelected] = useState<string | null>(null)
-  const [where, setWhere] = useState({ server: '', project: '', workspace: '' })
   const [message, setMessage] = useState('')
   const [openTurn, setOpenTurn] = useState<number | null>(null)
   const agents = useQuery({ queryKey: ['agents', 'definitions'], queryFn: agentsApi.definitions })
@@ -121,7 +90,7 @@ function ChatTab() {
     queryKey: ['agents', 'conversation', selected], queryFn: () => agentsApi.conversation(selected!), enabled: selected !== null,
     refetchInterval: (q) => (q.state.data?.running || waitingOn(q.state.data?.approvals ?? []) ? 700 : false),
   })
-  const start = useMutation({ mutationFn: () => agentsApi.start(agent, undefined, buildTarget(where.server, where.project, where.workspace)), onSuccess: async (c) => { setSelected(c.id); await client.invalidateQueries({ queryKey: ['agents', 'conversations'] }) } })
+  const start = useMutation({ mutationFn: () => agentsApi.start(agent), onSuccess: async (c) => { setSelected(c.id); await client.invalidateQueries({ queryKey: ['agents', 'conversations'] }) } })
   const send = useMutation({
     mutationFn: () => agentsApi.send(selected!, message),
     onSuccess: async () => { setMessage(''); await client.invalidateQueries({ queryKey: ['agents', 'conversation', selected] }) },
@@ -145,8 +114,6 @@ function ChatTab() {
               {agents.data?.map((a) => <option key={a.name} value={a.name}>{a.title ?? a.name}{a.modelBound ? '' : ' (no model bound)'}</option>)}
             </select>{' '}
             <button type="button" className="btn btn-sm btn-primary" disabled={!agent || start.isPending} onClick={() => start.mutate()} data-testid="chat-start">Start</button>
-            {isAdmin && <BuildTargetPicker {...where} withWorkspace onChange={setWhere} />}
-            {isAdmin && <div className="hint" data-testid="chat-target-line">Works on: {targetLine(buildTarget(where.server, where.project, where.workspace))}</div>}
           </div>
           <ErrorBanner error={start.error ?? agents.error} />
           {list.data?.length === 0 && <div className="hint" data-testid="chat-none">No conversation yet.</div>}
@@ -157,7 +124,7 @@ function ChatTab() {
               </button>
             </div>
           ))}
-          <MemoriesPanel work={where.server && where.project && where.workspace ? `${where.server}/${where.project}/${where.workspace}` : undefined} />
+          <MemoriesPanel />
         </div>
       </div>
       <div className="card" style={{ flex: '1 1 480px' }}>
@@ -364,23 +331,23 @@ function ModelsTab() {
 
 // ---- AG19: what agents remember, listed, edited and deleted by the person it is about ----
 
-function MemoriesPanel({ work }: { work?: string }) {
+function MemoriesPanel() {
   const client = useQueryClient()
   const [editing, setEditing] = useState<string | null>(null)
   const [text, setText] = useState('')
-  const memories = useQuery({ queryKey: ['agents', 'memories', work ?? ''], queryFn: () => agentsApi.memories(work) })
+  const memories = useQuery({ queryKey: ['agents', 'memories'], queryFn: agentsApi.memories })
   const refresh = () => client.invalidateQueries({ queryKey: ['agents', 'memories'] })
-  const edit = useMutation({ mutationFn: (m: MemoryItem) => agentsApi.editMemory(m.id, text, m.kind === 'work' ? work : undefined), onSuccess: () => { setEditing(null); refresh() } })
-  const forget = useMutation({ mutationFn: (m: MemoryItem) => agentsApi.forgetMemory(m.id, m.kind === 'work' ? work : undefined), onSuccess: refresh })
+  const edit = useMutation({ mutationFn: (m: MemoryItem) => agentsApi.editMemory(m.id, text), onSuccess: () => { setEditing(null); refresh() } })
+  const forget = useMutation({ mutationFn: (m: MemoryItem) => agentsApi.forgetMemory(m.id), onSuccess: refresh })
   return (
     <details style={{ marginTop: 16 }} data-testid="memories" open>
       <summary><strong>What agents remember</strong> ({memories.data?.length ?? 0})</summary>
-      <p className="hint">Only you see what is kept about you. A memory about the work is seen by whoever opens that draft. Deleting one removes it from the next turn. A memory never holds a secret.</p>
+      <p className="hint">Only you see what is kept about you. Deleting one removes it from the next turn. A memory never holds a secret.</p>
       <ErrorBanner error={memories.error ?? edit.error ?? forget.error} />
       {memories.data?.length === 0 && <div className="hint" data-testid="memories-none">Nothing is remembered.</div>}
       {memories.data?.map((m) => (
         <div key={m.id} data-testid="memory" data-kind={m.kind} style={{ margin: '6px 0' }}>
-          <span className="hint">{m.kind === 'person' ? 'about you' : 'about this work'}{m.agent ? ` · ${m.agent}` : ''}</span>
+          <span className="hint">about you{m.agent ? ` · ${m.agent}` : ''}</span>
           {editing === m.id ? (
             <form onSubmit={(e) => { e.preventDefault(); if (text.trim()) edit.mutate(m) }}>
               <textarea value={text} onChange={(e) => setText(e.target.value)} rows={2} maxLength={500} style={{ width: '100%' }} data-testid="memory-input" aria-label="Memory" />
@@ -498,29 +465,7 @@ function AgentsTab() {
         </div>
       </div>
       <div style={{ flex: '1 1 520px', minWidth: 0 }}>
-        <BuildHelperInstall />
         {name ? <AgentEditor key={name} name={name} /> : <div className="hint">Choose an agent.</div>}
-      </div>
-    </div>
-  )
-}
-
-/** Makes the build-helper agent from what a Build server offers an agent, and its skill (plan 27a AG14). */
-function BuildHelperInstall() {
-  const client = useQueryClient()
-  const isAdmin = useIsAdmin()
-  const [where, setWhere] = useState({ server: '', project: '', workspace: '' })
-  const install = useMutation({ mutationFn: () => agentsApi.installBuildHelper(where.server, where.project), onSuccess: () => client.invalidateQueries({ queryKey: ['agents'] }) })
-  if (!isAdmin) return null
-  return (
-    <div className="card" style={{ marginBottom: 12 }} data-testid="build-helper-install">
-      <div className="card-body">
-        <strong>The build helper</strong>
-        <div className="hint">An agent that works in a draft of a Build project, as you, with Build's own skill. It is made from the commands the chosen server offers an agent (reads, and changes to the project's files in a draft); never a command that reaches a database.</div>
-        <BuildTargetPicker {...where} withWorkspace={false} onChange={setWhere} />
-        <button type="button" className="btn btn-sm btn-primary" disabled={!where.server || !where.project || install.isPending} onClick={() => install.mutate()} data-testid="build-helper-make">Make or update the build helper</button>
-        {install.isSuccess && <span className="hint" data-testid="build-helper-done"> The build helper is ready: choose it in Chat with a project and a draft.</span>}
-        <ErrorBanner error={install.error} />
       </div>
     </div>
   )

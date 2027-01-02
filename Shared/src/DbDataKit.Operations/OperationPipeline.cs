@@ -217,7 +217,9 @@ public sealed class OperationPipeline
     /// <param name="approver">Asks the person when an agent's step needs it; null means nobody can be asked, so such a step is refused.</param>
     /// <param name="session">The conversation or MCP session, for steps approved once; null asks every time.</param>
     /// <param name="cancellation">Stops the handler.</param>
-    public async Task<OperationResult> InvokeAsync(Operation operation, OperationCaller caller, JsonNode? input, IOperationApprover? approver = null, OperationSession? session = null, CancellationToken cancellation = default)
+    /// <param name="callerNow">Makes the caller again once the person has answered a prompt, so that what they hold then decides what runs; null keeps <paramref name="caller"/>.</param>
+    public async Task<OperationResult> InvokeAsync(Operation operation, OperationCaller caller, JsonNode? input, IOperationApprover? approver = null, OperationSession? session = null, CancellationToken cancellation = default,
+        Func<OperationCaller>? callerNow = null)
     {
         ArgumentNullException.ThrowIfNull(operation);
         ArgumentNullException.ThrowIfNull(caller);
@@ -287,6 +289,13 @@ public sealed class OperationPipeline
                     return Refuse(call, OperationErrorKinds.NotApproved, $"{caller.Person} did not approve '{operation.Name}'{(string.IsNullOrWhiteSpace(decision.Note) ? "" : $" ({decision.Note})")}. Nothing ran and nothing changed.");
                 }
                 call.Approval = OperationApprovals.Approved;
+                // the answer may be long in coming: the step runs with what the person holds now, not with what they held when it was asked
+                if (callerNow is not null)
+                {
+                    call.Caller = caller = callerNow() with { Channel = caller.Channel };
+                    var held = NeedsChecked.Of(operation, caller, input as JsonObject ?? new JsonObject());
+                    if (held.Failed.Count > 0) return Refuse(call, OperationErrorKinds.Role, held.Refusal(operation));
+                }
                 if (setting == Prompting.AskOnce) session?.Approved(operation.Name);
             }
         }
