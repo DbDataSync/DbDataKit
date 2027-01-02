@@ -364,32 +364,17 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IConsoleKeys, IDisposable
     }
 
     /// <summary>
-    /// The host service the console runs under, as the host names itself (<c>spiffe://suite.example.com/host/h-4f2c</c>); null when the console runs under no host, or
-    /// the host holds no certificate yet. The host of the console's machine holds the node of a zone that names no machine.
-    /// </summary>
-    public Func<CancellationToken, Task<string?>>? OwnHost { get; init; }
-
-    /// <summary>
-    /// <see cref="OwnHost"/> for a console its host service started: the host's report of the machine (the host API's call <c>config</c>) names it.
-    /// Null when no host started the console.
-    /// </summary>
-    public static Func<CancellationToken, Task<string?>>? OwnHostFromEnvironment(Func<string, string?>? environment = null) =>
-        (environment ?? Environment.GetEnvironmentVariable)(DbDataKit.Secrets.Store.HostApiProtocol.VariableName) is { Length: > 0 } endpoint
-            ? ct => Task.Run(() => (string?)DbDataKit.Secrets.Store.HostApiProtocol.GetConfig(endpoint, TimeSpan.FromSeconds(10))["machine"]?["host"], ct)
-            : null;
-
-    /// <summary>
     /// A vault node's certificate for the host that presented <paramref name="caller"/>: the zone whose node the policy places on the host's machine
-    /// (the machine its certificate names; the console's own machine for a zone that names none) names it, <c>spiffe://&lt;trust domain&gt;/vault/&lt;zone&gt;/&lt;machine&gt;</c>.
+    /// (the machine its certificate names) names it, <c>spiffe://&lt;trust domain&gt;/vault/&lt;zone&gt;/&lt;machine&gt;</c>.
     /// The request is signed with the host's key, and the signer checks the placement again against the policy it signed. Throws
     /// <see cref="SuiteTrustRefusedException"/> saying why not.
     /// Design: docs/vaults.md#the-nodes-certificate
     /// </summary>
     public async Task<TrustAnswer> VaultAsync(X509Certificate2? caller, string? request, HeldNumber? held, PeerProof? proof, CancellationToken ct)
     {
-        var (host, machine, placed, consoleMachine) = await PlacedAsync(caller, request, proof, null, "a vault node's certificate", ct);
+        var (host, machine, placed) = await PlacedAsync(caller, request, proof, null, "a vault node's certificate", ct);
         var node = SuiteName.Of(TrustDomain, SuiteKinds.Vault, placed.Zone.Name, machine);
-        var issued = await Refused(() => _signer.VaultAsync(caller!, request, proof!, node, consoleMachine, ct));
+        var issued = await Refused(() => _signer.VaultAsync(caller!, request, proof!, node, ct));
         _alerts?.Raise(DbDataKit.Monitoring.NotificationKinds.PeerJoined, $"The signer issued a suite certificate to {node}, the vault node of the zone {placed.Zone.Name} on {machine}.");
         return new TrustAnswer(issued.Certificate, issued.Issuing, issued.Authority, await PublishAsync(Held(caller, held), ct, host));
     }
@@ -402,9 +387,9 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IConsoleKeys, IDisposable
     /// </summary>
     public async Task<TrustAnswer> ReconcilerAsync(X509Certificate2? caller, string? request, HeldNumber? held, PeerProof? proof, CancellationToken ct)
     {
-        var (host, machine, placed, consoleMachine) = await PlacedAsync(caller, request, proof, null, "a zone's reconciler's certificate", ct);
+        var (host, machine, placed) = await PlacedAsync(caller, request, proof, null, "a zone's reconciler's certificate", ct);
         var name = SuiteName.Of(TrustDomain, SuiteKinds.Reconciler, placed.Zone.Name, machine);
-        var issued = await Refused(() => _signer.VaultAsync(caller!, request, proof!, name, consoleMachine, ct));
+        var issued = await Refused(() => _signer.VaultAsync(caller!, request, proof!, name, ct));
         _alerts?.Raise(DbDataKit.Monitoring.NotificationKinds.PeerJoined, $"The signer issued a suite certificate to {name}, which writes the OpenBao rules of the zone {placed.Zone.Name} on {machine}.");
         return new TrustAnswer(issued.Certificate, issued.Issuing, issued.Authority, await PublishAsync(Held(caller, held), ct, host));
     }
@@ -420,11 +405,10 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IConsoleKeys, IDisposable
         return read();
     }
 
-    // the host that presented caller, its machine, and the zone's node the last signed policy places there (the console's own machine holds the node of
-    // a zone that names none); refused when the caller is not a host, carries no proof, or the policy places no node on its machine. A call the
+    // the host that presented caller, its machine, and the zone's node the last signed policy names there; refused when the caller is not a host, carries no proof, or the policy places no node on its machine. A call the
     // console answers about its host's own name (call) has its proof checked here too: made for that call, with the host's key, in the clock tolerance;
     // the signer takes each nonce once
-    private async Task<(SuiteName Host, string Machine, (TrustZone Zone, TrustVaultNode Node) Placed, bool ConsoleMachine)> PlacedAsync(X509Certificate2? caller,
+    private async Task<(SuiteName Host, string Machine, (TrustZone Zone, TrustVaultNode Node) Placed)> PlacedAsync(X509Certificate2? caller,
         string? request, PeerProof? proof, string? call, string what, CancellationToken ct, bool proven = true)
     {
         var host = Known(caller);
@@ -434,16 +418,9 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IConsoleKeys, IDisposable
         var machine = SuiteCertificates.AddressesOf(caller!).FirstOrDefault() ?? throw new SuiteTrustRefusedException($"the certificate of {host} names no machine");
         if (_authority is null) await EnsureAsync(ct);
         var policy = _published?.Policy ?? throw new SuiteTrustRefusedException("the console holds no signed policy yet");
-        string? own;
-        try { own = OwnHost is null ? null : await OwnHost(ct); }
-        catch (Exception ex) when (ex is IOException or InvalidOperationException or InvalidDataException or TimeoutException)
-        {
-            throw new SuiteTrustRefusedException($"the console could not ask its own host service which host it is: {ex.Message}", ex);
-        }
-        var consoleMachine = own is not null && own == host.ToString();
-        if (policy.VaultNodeOn(machine, consoleMachine) is not { } placed)
+        if (policy.VaultNodeOn(machine) is not { } placed)
             throw new SuiteTrustRefusedException($"the trust policy places no zone's OpenBao node on the machine {machine}");
-        return (host, machine, placed, consoleMachine);
+        return (host, machine, placed);
     }
 
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, SealPending> _seals = new(StringComparer.Ordinal);
@@ -462,7 +439,7 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IConsoleKeys, IDisposable
     /// </summary>
     public async Task<SealAnswer> SealAsync(X509Certificate2? caller, string? request, PeerProof? proof, CancellationToken ct)
     {
-        var (host, machine, placed, consoleMachine) = await PlacedAsync(caller, request, proof, ProofCalls.Seal, "a zone's seal key", ct);
+        var (host, machine, placed) = await PlacedAsync(caller, request, proof, ProofCalls.Seal, "a zone's seal key", ct);
         var asked = ReadSeal(request, placed.Zone.Name, machine);
         var fingerprint = CertificateFingerprint.Of(caller!);
         if (_seals.TryGetValue(fingerprint, out var pending) && pending.Zone == asked.Zone && pending.Key == asked.Key && pending.Wrapped is { } waiting)
@@ -470,7 +447,7 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IConsoleKeys, IDisposable
             _seals.TryRemove(fingerprint, out _);
             return new SealAnswer(waiting, Waiting: false);
         }
-        var answer = await Refused(() => _signer.SealAsync(caller!, request!, proof!, consoleMachine, ct));
+        var answer = await Refused(() => _signer.SealAsync(caller!, request!, proof!, ct));
         if (answer.SealKey is { } made)
         {
             _seals.TryRemove(fingerprint, out _);
@@ -489,7 +466,7 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IConsoleKeys, IDisposable
     /// </summary>
     public async Task<SealWaiting> SealWaitingAsync(X509Certificate2? caller, string? request, PeerProof? proof, CancellationToken ct)
     {
-        var (_, _, placed, _) = await PlacedAsync(caller, request, proof, ProofCalls.SealWaiting, "the requests for a zone's seal key", ct);
+        var (_, _, placed) = await PlacedAsync(caller, request, proof, ProofCalls.SealWaiting, "the requests for a zone's seal key", ct);
         if (request != placed.Zone.Name) throw new SuiteTrustRefusedException($"the host's node is of the zone '{placed.Zone.Name}', and it asked for the requests of '{request}'");
         Sweep();
         var own = CertificateFingerprint.Of(caller!);
@@ -503,7 +480,7 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IConsoleKeys, IDisposable
     /// </summary>
     public async Task<SealWaiting> SealGivenAsync(X509Certificate2? caller, string? request, PeerProof? proof, CancellationToken ct)
     {
-        var (host, _, placed, _) = await PlacedAsync(caller, request, proof, ProofCalls.SealGiven, "a zone's seal key", ct);
+        var (host, _, placed) = await PlacedAsync(caller, request, proof, ProofCalls.SealGiven, "a zone's seal key", ct);
         SealGiven? given;
         try { given = JsonSerializer.Deserialize<SealGiven>(request ?? "", Json); }
         catch (JsonException ex) { throw new SuiteTrustRefusedException("the answer is not JSON of a request's id and a sealed key: " + ex.Message, ex); }
@@ -525,12 +502,12 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IConsoleKeys, IDisposable
     /// </summary>
     public async Task<SealWaiting> SealSetUpAsync(X509Certificate2? caller, string? request, PeerProof? proof, CancellationToken ct)
     {
-        var (host, _, placed, consoleMachine) = await PlacedAsync(caller, request, proof, ProofCalls.SealSetUp, "the record of a cluster's set-up", ct);
+        var (host, _, placed) = await PlacedAsync(caller, request, proof, ProofCalls.SealSetUp, "the record of a cluster's set-up", ct);
         VaultSetUpReport report;
         try { report = VaultSetUpReport.Read(request); }
         catch (ArgumentException ex) { throw new SuiteTrustRefusedException(ex.Message, ex); }
         if (report.Zone != placed.Zone.Name) throw new SuiteTrustRefusedException($"the host's node is of the zone '{placed.Zone.Name}', and it says it set up '{report.Zone}'");
-        await Refused(async () => { await _signer.SealSetUpAsync(caller!, request!, proof!, consoleMachine, ct); return 0; });
+        await Refused(async () => { await _signer.SealSetUpAsync(caller!, request!, proof!, ct); return 0; });
         _alerts?.Raise(DbDataKit.Monitoring.NotificationKinds.PeerJoined, $"{host} set up the OpenBao cluster {report.Cluster} of the zone {report.Zone} and revoked its root token.");
         return new SealWaiting([]);
     }
@@ -542,9 +519,9 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IConsoleKeys, IDisposable
     /// </summary>
     public async Task<SealState> SealStateAsync(X509Certificate2? caller, string? request, PeerProof? proof, CancellationToken ct)
     {
-        var (_, _, placed, consoleMachine) = await PlacedAsync(caller, request, proof, ProofCalls.SealState, "whether a zone's cluster is set up", ct);
+        var (_, _, placed) = await PlacedAsync(caller, request, proof, ProofCalls.SealState, "whether a zone's cluster is set up", ct);
         if (request != placed.Zone.Name) throw new SuiteTrustRefusedException($"the host's node is of the zone '{placed.Zone.Name}', and it asked about '{request}'");
-        return await Refused(() => _signer.SealStateAsync(caller!, request, proof!, consoleMachine, ct));
+        return await Refused(() => _signer.SealStateAsync(caller!, request, proof!, ct));
     }
 
     private static VaultSealRequest ReadSeal(string? request, string zone, string machine)
@@ -735,6 +712,25 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IConsoleKeys, IDisposable
     {
         var (policy, _, problem) = ReadPolicyFile();
         return (policy, problem);
+    }
+
+    /// <summary>
+    /// Names <paramref name="machine"/> as the machine of the OpenBao node of the one zone of a policy that names no zones (<c>vault: nodes:</c> at the
+    /// top of <c>trust-policy.yaml</c>), as setup does for the console's own machine when its host joins. Nothing changes when the policy names zones
+    /// or a vault already, or does not read: a person placed the nodes, or must fix the file first. Returns what it did, as a sentence.
+    /// Design: docs/vaults.md#a-zones-vault
+    /// </summary>
+    public (bool Written, string Said) NameDefaultVaultNode(string machine)
+    {
+        var (policy, text, problem) = ReadPolicyFile();
+        if (problem is not null) return (false, $"The trust policy does not read, so no vault node was named in it: {problem}");
+        if (policy.Zones.Count > 0) return (false, $"The trust policy names zones, and each names the machines of its own vault nodes, so {machine} was not added to one.");
+        if (policy.DefaultVault is { } vault)
+            return (false, vault.Nodes.Count == 0 ? $"The trust policy keeps the secrets of zone '{TrustPolicy.DefaultZone}' in {vault.Provider}, which runs no node of the suite's."
+                : $"The trust policy names the vault nodes of zone '{TrustPolicy.DefaultZone}' already: {string.Join(", ", vault.Nodes.Select(n => n.Machine))}.");
+        var written = (text ?? $"schema: {TrustPolicy.Schema}\n").TrimEnd('\n') + $"\nvault:\n  nodes:\n    - machine: {machine}\n";
+        if (SavePolicy(written) is { } refused) return (false, $"The trust policy was not changed: {refused}");
+        return (true, $"The trust policy names {machine} as the machine of the OpenBao node of zone '{TrustPolicy.DefaultZone}'.");
     }
 
     /// <summary>

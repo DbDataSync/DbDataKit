@@ -449,9 +449,7 @@ public sealed partial class HostVaultReconciler(HostVaultSecrets secrets, Func<S
         CancellationToken cancel)
     {
         if (policy.Policy.ZonesOrDefault.FirstOrDefault(z => z.Name == node.Zone) is not { Keeps.Provider: DbDataKit.Secrets.VaultKinds.OpenBao } zone) return [];
-        // a zone that names no machine has one node on the console's machine; only that node's host, which sees no other in the policy either, knows its name
-        IReadOnlyList<string> placed = zone.Keeps.Nodes.Count > 0 ? [.. zone.Keeps.Nodes.Select(n => n.Machine)]
-            : node.First && node.Peers.Count == 0 ? [node.Node] : [];
+        IReadOnlyList<string> placed = [.. zone.Keeps.Nodes.Select(n => n.Machine)];
         if (!placed.Contains(node.Node, StringComparer.OrdinalIgnoreCase)) return [];
         var servers = await RaftServersAsync(http, token, cancel);
         var departed = servers.Keys.Where(s => !placed.Contains(s, StringComparer.OrdinalIgnoreCase)).ToList();

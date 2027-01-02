@@ -102,12 +102,32 @@ zones:
 - `hashicorp-vault` or `azure-key-vault`: a vault your organisation runs. Such a zone names no nodes. The services of the zone read it through
   their vault connections ([A vault connection](#a-vault-connection)).
 
-What an OpenBao zone runs:
+What an OpenBao zone runs: a node on each machine its `nodes` names, and nowhere else, the console's own machine included. The voters are one,
+three or five: Raft accepts writes while a majority of the voters is up, so three survive one lost machine and five survive two. A node marked
+`voter: false` keeps a copy and answers reads, and does not vote.
 
-- The zone names no `vault:` section, or no `nodes`: one node, on the console's machine.
-- The zone names its nodes: a node on each machine. The voters are one, three or five: Raft accepts writes while a majority of the voters is up, so
-  three survive one lost machine and five survive two. A node marked `voter: false` keeps a copy and answers reads, and does not vote.
-- The policy names no zones at all: it has one zone, `main`, which holds every secret, with one node on the console's machine.
+A policy that names no zones at all has one zone, `main`, which holds every secret. It names that zone's vault at its top, in the same form:
+
+```yaml
+schema: trust-policy/1
+vault:
+  nodes:
+    - machine: console-1.example.com
+rules:
+  - caller: runner/eu
+    read_secrets: [connections/erp/*]
+```
+
+Setup writes this `vault:` when the host of the console's machine first joins: the host makes its own join token with
+`dbdatakit-console setup invite host --machine <its name> --vault-node`, and the console adds the machine to `trust-policy.yaml` when the policy
+names no zones and no vault yet. It prints `The trust policy names console-1.example.com as the machine of the OpenBao node of zone 'main'.` A
+policy that names zones, or a vault for `main` already, is left as it is. Until the policy names a machine, no node runs and the zone's secrets
+cannot be read; the Trust policy screen marks the zone so. A console that runs with no host service has no node.
+
+The signer issues a node's certificate, the zone's reconciler's and the seal key only to the host of a machine the policy it signed last names, and
+revokes them once a policy no longer names the machine, for zone `main` as for every other. Which machine is the console's never enters it: the
+policy says where each node runs, so a console that was taken over cannot place a node anywhere without changing the policy, and a change that adds
+a node is one the signer names as widening.
 
 The host service of each machine reads the policy and runs the node the policy places on its machine, with the zone's other machines as its peers
 ([host-service.md](host-service.md#the-vault-node)). A machine that holds a node and runs no service joins the console with a token that names no
@@ -122,7 +142,10 @@ The policy is refused when it is saved, with the line, when:
 
 - a zone has another number of voters: `the zone 'work' has 2 voting nodes; a cluster has one, three or five, so that a majority stays up (mark the
   others 'voter: false')`;
-- a machine holds nodes of two zones, or two zones would both put their node on the console's machine: a machine's host runs one node;
+- a zone names no `vault:`, or an `openbao` vault names no `nodes`: `the zone 'work' names no vault; name the machines of its OpenBao nodes under
+  'vault: nodes'`, or `the zone 'work' keeps its secrets in openbao and names no node`;
+- the policy names zones and a `vault:` at its top: with zones, each zone names its own;
+- a machine holds nodes of two zones: a machine's host runs one node;
 - a zone of `hashicorp-vault` or `azure-key-vault` names nodes;
 - a machine is not a DNS name or an IPv4 address.
 
@@ -133,7 +156,7 @@ The console's Trust policy screen, under Servers, lists each zone with its provi
 is marked, since its host cannot run the node until the machine joins. An agent reads the same list with the tool `zone_list`.
 
 On the gateway network ([host-service.md](host-service.md#the-gateway-network)), the console gives the host of its machine the Runner's outbound
-list with port 8200 of each node of the Runner group's zones added. A node on the console's machine is that machine, which the Runner reaches at
+list with port 8200 of each node of the Runner group's zones added. A node on the machine the console's address names is that machine, which the Runner reaches at
 `https://host.internal:8200`:
 
 ```
@@ -190,9 +213,9 @@ other's when they join.
 The host of the node's machine asks the console for it, with its own suite certificate:
 
 1. The host makes a new key, and signs the request with the key of its own certificate.
-2. The console finds the zone whose node the policy places on the machine the host's certificate names. A zone that names no machine has its node
-   on the console's machine: the console takes the host that runs it, as that host's report of the machine names it.
-3. The signer checks the same against the policy it signed last, and issues the certificate for the machine's name.
+2. The console finds the zone whose node the policy places on the machine the host's certificate names.
+3. The signer checks the same against the policy it signed last, and issues the certificate for the machine's name. It takes the machine from the
+   host's certificate and the placement from the policy alone.
 
 The host keeps the certificate in its key folder with the key wrapped under its master key (`vault-node.json`). It asks for a new one two thirds
 of the way through the certificate's 30 days, and at once when the policy moves the machine to another zone. It writes a new certificate into the
@@ -218,7 +241,7 @@ A zone's OpenBao nodes share one seal key, with which each node unseals itself a
 after a restart. Each host keeps it in its key folder, wrapped under its master key (`vault-seal.json`). No one else keeps it: the signer makes it
 and keeps only that it did, and the console carries it only sealed for one host. A host that loses it gets it again from a host of the cluster.
 
-The signer makes the key for the host of the cluster's first node: the zone's first node with a vote, or its one node on the console's machine.
+The signer makes the key for the host of the cluster's first node: the zone's first node with a vote.
 
 1. The host makes a P-256 key for the request, and signs a request naming the zone, its node and that key's public half with the key of its suite
    certificate.

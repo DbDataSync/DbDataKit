@@ -111,21 +111,21 @@ public sealed class SignerClient(ISignerChannel channel)
     /// Records that the host that presented <paramref name="host"/> set up a zone's cluster, as <paramref name="report"/> says it (a
     /// <see cref="DbDataKit.Trust.VaultSetUpReport"/>: the zone and the cluster's id), signed with its key.
     /// </summary>
-    public async Task SealSetUpAsync(X509Certificate2 host, string report, PeerProof proof, bool consoleMachine, CancellationToken ct) =>
+    public async Task SealSetUpAsync(X509Certificate2 host, string report, PeerProof proof, CancellationToken ct) =>
         await CallAsync(Call(SignerProtocol.SealSetUp) with
         {
-            Certificate = Convert.ToBase64String(host.RawData), Request = report, Proof = proof, ConsoleMachine = consoleMachine ? true : null,
+            Certificate = Convert.ToBase64String(host.RawData), Request = report, Proof = proof,
         }, ct);
 
     /// <summary>
     /// Whether the cluster of <paramref name="zone"/> was set up by the host of its first node, and that cluster's id, asked by the host that presented
     /// <paramref name="host"/>, whose node is of that zone, signed with its key.
     /// </summary>
-    public async Task<DbDataKit.Trust.SealState> SealStateAsync(X509Certificate2 host, string zone, PeerProof proof, bool consoleMachine, CancellationToken ct)
+    public async Task<DbDataKit.Trust.SealState> SealStateAsync(X509Certificate2 host, string zone, PeerProof proof, CancellationToken ct)
     {
         var answer = await CallAsync(Call(SignerProtocol.SealState) with
         {
-            Certificate = Convert.ToBase64String(host.RawData), Request = zone, Proof = proof, ConsoleMachine = consoleMachine ? true : null,
+            Certificate = Convert.ToBase64String(host.RawData), Request = zone, Proof = proof,
         }, ct);
         return new DbDataKit.Trust.SealState(answer.SetUp == true, answer.Cluster);
     }
@@ -134,21 +134,20 @@ public sealed class SignerClient(ISignerChannel channel)
     /// The zone's seal key for the host that presented <paramref name="host"/> and signed <paramref name="request"/> (a <see cref="DbDataKit.Trust.VaultSealRequest"/>)
     /// with its key: the answer holds the key sealed for the request, or says a host of the cluster gives it (<see cref="SignerAnswer.SealHeld"/>).
     /// </summary>
-    public async Task<SignerAnswer> SealAsync(X509Certificate2 host, string request, PeerProof proof, bool consoleMachine, CancellationToken ct) =>
+    public async Task<SignerAnswer> SealAsync(X509Certificate2 host, string request, PeerProof proof, CancellationToken ct) =>
         await CallAsync(Call(SignerProtocol.Seal) with
         {
-            Certificate = Convert.ToBase64String(host.RawData), Request = request, Proof = proof, ConsoleMachine = consoleMachine ? true : null,
+            Certificate = Convert.ToBase64String(host.RawData), Request = request, Proof = proof,
         }, ct);
 
     /// <summary>
     /// A vault node's certificate <paramref name="node"/> (or the certificate of the zone's reconciler on the node's machine) for the host that presented
-    /// <paramref name="host"/> and signed <paramref name="request"/> with its key; <paramref name="consoleMachine"/> when the console says the host is of its
-    /// own machine.
+    /// <paramref name="host"/> and signed <paramref name="request"/> with its key. The signer checks that the policy it signed last names the node's machine.
     /// </summary>
-    public async Task<SuiteIssued> VaultAsync(X509Certificate2 host, string? request, PeerProof? proof, SuiteName node, bool consoleMachine, CancellationToken ct) =>
+    public async Task<SuiteIssued> VaultAsync(X509Certificate2 host, string? request, PeerProof? proof, SuiteName node, CancellationToken ct) =>
         Issued(await CallAsync(Call(SignerProtocol.Vault) with
         {
-            Certificate = Convert.ToBase64String(host.RawData), Request = request, Proof = proof, Name = node.ToString(), ConsoleMachine = consoleMachine ? true : null,
+            Certificate = Convert.ToBase64String(host.RawData), Request = request, Proof = proof, Name = node.ToString(),
         }, ct));
 
     /// <summary>Revokes every current certificate of <paramref name="instance"/>; how many.</summary>

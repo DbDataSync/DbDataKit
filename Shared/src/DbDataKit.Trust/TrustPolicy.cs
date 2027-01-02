@@ -65,7 +65,7 @@ public sealed record TrustRule(
 /// <param name="Secrets">The secrets the zone's vault holds.</param>
 /// <param name="CopyTo">The zones this zone may copy secrets to.</param>
 /// <param name="Line">The line of the zone in its file, for messages; 0 when it came from a published policy.</param>
-/// <param name="Vault">Where the zone keeps its secrets; null for the default, one OpenBao node on the console's machine.</param>
+/// <param name="Vault">Where the zone keeps its secrets; null only for the one zone of a policy that names no zones and no <c>vault:</c>, which has no node yet.</param>
 public sealed record TrustZone(
     string Name,
     [property: JsonConverter(typeof(SelectorListJson))] IReadOnlyList<PeerSelector> Groups,
@@ -74,9 +74,9 @@ public sealed record TrustZone(
     [property: JsonIgnore] int Line = 0,
     TrustZoneVault? Vault = null)
 {
-    /// <summary>Where the zone keeps its secrets, the default when the file names none.</summary>
+    /// <summary>Where the zone keeps its secrets: OpenBao with no node when the policy names none.</summary>
     [JsonIgnore]
-    public TrustZoneVault Keeps => Vault ?? TrustZoneVault.Default;
+    public TrustZoneVault Keeps => Vault ?? TrustZoneVault.Unplaced;
 
     /// <summary>Whether the zone holds the secrets <paramref name="path"/> names (a path, or a pattern with a trailing <c>*</c>).</summary>
     public bool Holds(string path) => Secrets.Any(p => p.EndsWith('*') ? path.TrimEnd('*').StartsWith(p[..^1], StringComparison.Ordinal) : !path.EndsWith('*') && p == path);
@@ -87,15 +87,16 @@ public sealed record TrustZone(
 /// <summary>
 /// The vault a zone keeps its secrets in (<c>vault:</c> of a zone): an OpenBao cluster the suite runs (<see cref="Secrets.VaultKinds.OpenBao"/>), on
 /// the machines <see cref="Nodes"/> names, or a vault the customer runs (<see cref="Secrets.VaultKinds.HashiCorpVault"/>,
-/// <see cref="Secrets.VaultKinds.AzureKeyVault"/>), which names no node. An OpenBao zone that names no node has one, on the console's machine.
+/// <see cref="Secrets.VaultKinds.AzureKeyVault"/>), which names no node. The policy names the machine of every OpenBao node: no node runs anywhere
+/// the policy does not name.
 /// Design: docs/vaults.md#a-zones-vault
 /// </summary>
 /// <param name="Provider">One of <see cref="Secrets.VaultKinds.All"/>.</param>
-/// <param name="Nodes">The OpenBao nodes, each on a machine of its own; empty for one node on the console's machine, and for another provider.</param>
+/// <param name="Nodes">The OpenBao nodes, each on a machine of its own; empty for another provider.</param>
 public sealed record TrustZoneVault(string Provider, IReadOnlyList<TrustVaultNode> Nodes)
 {
-    /// <summary>A zone's vault when the policy names none: OpenBao, one node on the console's machine.</summary>
-    public static TrustZoneVault Default { get; } = new(Secrets.VaultKinds.OpenBao, []);
+    /// <summary>The vault of the one zone of a policy that names no zones and no <c>vault:</c>: OpenBao, with no node on any machine yet.</summary>
+    public static TrustZoneVault Unplaced { get; } = new(Secrets.VaultKinds.OpenBao, []);
 
     /// <summary>The port of OpenBao's API on a node's machine, where services read and the nodes forward requests.</summary>
     public const int ApiPort = 8200;
@@ -153,16 +154,12 @@ public sealed record TrustZoneVault(string Provider, IReadOnlyList<TrustVaultNod
     [JsonIgnore]
     public bool RunBySuite => Provider == Secrets.VaultKinds.OpenBao;
 
-    /// <summary>Whether the zone's one node runs on the console's machine, because the policy names no node.</summary>
-    [JsonIgnore]
-    public bool OnConsoleMachine => RunBySuite && Nodes.Count == 0;
-
     /// <summary>
-    /// Whether <paramref name="node"/> is the cluster's first node: the zone's first voting node, or its one node on the console's machine. Its host
-    /// is given the cluster's seal key by the signer and initialises the cluster; the other nodes join it.
+    /// Whether <paramref name="node"/> is the cluster's first node: the zone's first voting node. Its host is given the cluster's seal key by the
+    /// signer and initialises the cluster; the other nodes join it.
     /// </summary>
     public bool IsFirst(TrustVaultNode node) =>
-        OnConsoleMachine || string.Equals(Nodes.FirstOrDefault(n => n.Voter)?.Machine, node.Machine, StringComparison.OrdinalIgnoreCase);
+        string.Equals(Nodes.FirstOrDefault(n => n.Voter)?.Machine, node.Machine, StringComparison.OrdinalIgnoreCase);
 }
 
 /// <summary>An OpenBao node of a zone: the machine whose host runs it, by the name the console knows the machine by, and whether it votes.</summary>
@@ -179,6 +176,7 @@ public sealed record TrustVaultNode(string Machine, bool Voter = true);
 /// <code>
 /// schema: trust-policy/1
 /// stale_days: 7                  # a peer whose copy is older refuses secret reads, source reads and calls from peers
+/// # vault:                       # a policy that names no zones names its one zone's vault here, in the form of a zone's
 /// groups:
 ///   gateway/dmz:
 ///     stale_days: 2              # a group's own ceiling, in place of stale_days
@@ -187,9 +185,9 @@ public sealed record TrustVaultNode(string Machine, bool Voter = true);
 ///     groups: [runner/eu, gateway/main, proxy/windows]
 ///     secrets: [connections/erp/*]
 ///     copy_to: []                # the zones it may copy secrets to; none by default
-///     vault:                     # where its secrets are kept; one OpenBao node on the console's machine when left out
+///     vault:                     # where its secrets are kept
 ///       provider: openbao        # or hashicorp-vault, azure-key-vault (the customer's own)
-///       nodes:                   # OpenBao's machines: one, three or five voters
+///       nodes:                   # OpenBao's machines: one, three or five voters; an openbao zone names at least one
 ///         - machine: runner-1.example.com
 ///         - machine: runner-2.example.com
 ///         - machine: runner-3.example.com
@@ -225,28 +223,26 @@ public sealed record TrustPolicy(IReadOnlyList<TrustRule> Rules)
     /// <summary>The name of the one zone of a policy that names none.</summary>
     public const string DefaultZone = "main";
 
-    /// <summary>The zones, or for a policy that names none its one zone, <see cref="DefaultZone"/>, which holds every secret in one OpenBao node on the console's machine.</summary>
-    public IReadOnlyList<TrustZone> ZonesOrDefault => Zones.Count > 0 ? Zones : [new TrustZone(DefaultZone, [], ["*"], [])];
+    /// <summary>
+    /// The vault of the one zone of a policy that names no zones (<c>vault:</c> at the top of the file); null when the policy names zones, or names
+    /// none and no vault yet, when no node runs. Setup writes the console's machine here.
+    /// </summary>
+    public TrustZoneVault? DefaultVault { get; init; }
+
+    /// <summary>The zones, or for a policy that names none its one zone, <see cref="DefaultZone"/>, which holds every secret in <see cref="DefaultVault"/>.</summary>
+    public IReadOnlyList<TrustZone> ZonesOrDefault => Zones.Count > 0 ? Zones : [new TrustZone(DefaultZone, [], ["*"], [], Vault: DefaultVault)];
 
     /// <summary>
     /// The zone whose OpenBao node the policy places on <paramref name="machine"/> (a machine's name as it joined the console), and that node; null when
-    /// it places none there. <paramref name="consoleMachine"/> is true for the console's own machine, which holds the one node of a zone that names no
-    /// machine. A machine holds the node of one zone at most: the policy refuses a machine named by two zones.
+    /// it names no node there. Only the machines the policy names hold a node, the console's own included, and a machine holds the node of one zone at
+    /// most: the policy refuses a machine named by two zones.
     /// Design: docs/vaults.md#a-zones-vault
     /// </summary>
-    public (TrustZone Zone, TrustVaultNode Node)? VaultNodeOn(string machine, bool consoleMachine)
+    public (TrustZone Zone, TrustVaultNode Node)? VaultNodeOn(string machine)
     {
         foreach (var zone in ZonesOrDefault)
-        {
-            var vault = zone.Keeps;
-            if (!vault.RunBySuite) continue;
-            if (vault.OnConsoleMachine)
-            {
-                if (consoleMachine) return (zone, new TrustVaultNode(machine));
-                continue;
-            }
-            if (vault.Nodes.FirstOrDefault(n => string.Equals(n.Machine, machine, StringComparison.OrdinalIgnoreCase)) is { } node) return (zone, node);
-        }
+            if (zone.Keeps is { RunBySuite: true } vault && vault.Nodes.FirstOrDefault(n => string.Equals(n.Machine, machine, StringComparison.OrdinalIgnoreCase)) is { } node)
+                return (zone, node);
         return null;
     }
 
@@ -259,7 +255,7 @@ public sealed record TrustPolicy(IReadOnlyList<TrustRule> Rules)
     /// <summary>The staleness ceiling of the peers of <paramref name="group"/>: the group's own, or <see cref="StaleDays"/>.</summary>
     public int StaleDaysOf(PeerSelector group) => GroupStaleDays.TryGetValue(group.ToString(), out var days) ? days : StaleDays;
 
-    private static readonly string[] Keys = ["schema", "stale_days", "groups", "zones", "rules"];
+    private static readonly string[] Keys = ["schema", "stale_days", "vault", "groups", "zones", "rules"];
 
     /// <summary>The key a signed policy lists the peers' role ceilings under, which a policy's text may not hold (<see cref="PublishedPolicy.Ceilings"/>).</summary>
     public const string CeilingsKey = "ceilings";
@@ -346,10 +342,18 @@ public sealed record TrustPolicy(IReadOnlyList<TrustRule> Rules)
             case var other: throw Problem(file, other.Line, "'zones' is a list of zones");
         }
         if (zones.GroupBy(z => z.Name).FirstOrDefault(g => g.Count() > 1) is { } twice) throw Problem(file, twice.Last().Line, $"the zone '{twice.Key}' is named twice");
-        // a machine's host runs one vault node, so a machine holds the node of one zone; so does the console's machine
-        if (zones.Where(z => z.Keeps.OnConsoleMachine).Skip(1).FirstOrDefault() is { } second)
-            throw Problem(file, second.Line, $"the zone '{second.Name}' names no vault node, so its node would run on the console's machine, which holds the node of the zone '{zones.First(z => z.Keeps.OnConsoleMachine).Name}'; name the machines of its nodes under 'vault: nodes'");
-        if (zones.SelectMany(z => z.Keeps.Nodes.Select(n => (Zone: z, Node: n))).GroupBy(p => p.Node.Machine, StringComparer.OrdinalIgnoreCase).FirstOrDefault(g => g.Count() > 1) is { } shared)
+        TrustZoneVault? defaultVault = null;
+        var vaultLine = 0;
+        if (map.GetEntry("vault") is { } top)
+        {
+            vaultLine = top.Key.Line;
+            if (zones.Count > 0)
+                throw Problem(file, top.Key.Line, $"'vault' names the vault of the one zone '{DefaultZone}' of a policy that names no zones; with 'zones', each zone names its own under 'vault'");
+            defaultVault = ZoneVault(map, DefaultZone, file);
+        }
+        // a machine's host runs one vault node, so a machine holds the node of one zone
+        var placing = zones.Count > 0 || defaultVault is null ? zones : [new TrustZone(DefaultZone, [], ["*"], [], vaultLine, defaultVault)];
+        if (placing.SelectMany(z => z.Keeps.Nodes.Select(n => (Zone: z, Node: n))).GroupBy(p => p.Node.Machine, StringComparer.OrdinalIgnoreCase).FirstOrDefault(g => g.Count() > 1) is { } shared)
             throw Problem(file, shared.Last().Zone.Line, $"the machine '{shared.Key}' holds a vault node of {(shared.Select(p => p.Zone.Name).Distinct().Count() == 1 ? $"the zone '{shared.First().Zone.Name}' twice" : $"the zones '{shared.First().Zone.Name}' and '{shared.Last().Zone.Name}'")}; a machine holds one node");
         foreach (var zone in zones)
             if (zone.CopyTo.FirstOrDefault(t => t == zone.Name || zones.All(z => z.Name != t)) is { } bad)
@@ -363,7 +367,7 @@ public sealed record TrustPolicy(IReadOnlyList<TrustRule> Rules)
                 break;
             case var other: throw Problem(file, other.Line, "'rules' is a list of rules");
         }
-        return new TrustPolicy(rules) { Zones = zones, StaleDays = staleDays, GroupStaleDays = groupStale };
+        return new TrustPolicy(rules) { Zones = zones, DefaultVault = defaultVault, StaleDays = staleDays, GroupStaleDays = groupStale };
     }
 
     // a rule that reads a secret or a source grants only what a zone of its caller's group holds
@@ -399,9 +403,12 @@ public sealed record TrustPolicy(IReadOnlyList<TrustRule> Rules)
             if (group.Group is null) throw Problem(file, zone.GetEntry("groups")!.Value.Line, $"'groups': '{text}' names no group; a zone holds groups, such as {group.Kind}/eu");
             groups.Add(group);
         }
-        return new TrustZone(name, groups, List(zone, "secrets", file) ?? [], List(zone, "copy_to", file) ?? [], zone.Line, ZoneVault(zone, name, file));
+        var vault = ZoneVault(zone, name, file)
+            ?? throw Problem(file, zone.Line, $"the zone '{name}' names no vault; name the machines of its OpenBao nodes under 'vault: nodes', such as '- machine: runner-1.example.com', or the customer's vault under 'vault: provider'");
+        return new TrustZone(name, groups, List(zone, "secrets", file) ?? [], List(zone, "copy_to", file) ?? [], zone.Line, vault);
     }
 
+    // the vault a zone, or the file for its one zone, names; an OpenBao vault names the machine of each node, since no node runs where the policy names none
     private static TrustZoneVault? ZoneVault(YamlMapping zone, string name, string file)
     {
         switch (zone.Get("vault"))
@@ -424,6 +431,8 @@ public sealed record TrustPolicy(IReadOnlyList<TrustRule> Rules)
                         break;
                     case var other: throw Problem(file, other.Line, "'nodes' is a list of nodes, each with 'machine'");
                 }
+                if (provider == Secrets.VaultKinds.OpenBao && nodes.Count == 0)
+                    throw Problem(file, vault.Line, $"the zone '{name}' keeps its secrets in openbao and names no node; name the machine of each node under 'nodes', such as '- machine: runner-1.example.com'");
                 if (vault.GetEntry("nodes") is { } listed)
                 {
                     var voters = nodes.Count(n => n.Voter);

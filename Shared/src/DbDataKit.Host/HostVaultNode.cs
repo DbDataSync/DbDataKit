@@ -620,7 +620,7 @@ public sealed record HostVaultRecovery(string Zone, bool Configured, bool Report
 
 /// <summary>
 /// Where the trust policy places this machine's OpenBao node. Each zone of the policy names its vault: an OpenBao zone lists the machines of its nodes
-/// by the names they joined the console with, or names none and has one node on the console's machine. The host finds this machine among them by the
+/// by the names they joined the console with; a machine the policy does not name, the console's own included, runs no node. The host finds this machine among them by the
 /// name its suite certificate was issued for (the name it joined with), and runs that zone's node: the node's name and address are the machine's name,
 /// its peers are the zone's other machines, and it votes unless the policy says <c>voter: false</c>. The policy is the one the host holds, checked
 /// against the suite's root; a host that holds none, or no certificate, runs no node.
@@ -648,16 +648,16 @@ public sealed class HostVaultPlace(HostSettings settings, DbDataKit.Trust.SuiteT
         }
         if (policy is null) return (null, "the host holds no trust policy yet; it fetches one from the console once it has joined.");
         if (Machine() is not { } machine) return (null, "the host holds no suite certificate yet, so it does not know the name this machine joined the console with.");
-        return Of(policy.Policy, machine, settings.Services.Any(s => s.Service == Hosting.Startup.SuiteServices.Console), image);
+        return Of(policy.Policy, machine, image);
     }
 
     /// <summary>
-    /// The node <paramref name="policy"/> places on <paramref name="machine"/>, run from <paramref name="image"/>; <paramref name="consoleMachine"/> is
-    /// true on the machine that runs the console, which holds the node of a zone that names no machine.
+    /// The node <paramref name="policy"/> names on <paramref name="machine"/>, run from <paramref name="image"/>; the console's machine holds one only
+    /// where the policy names it, as any other machine.
     /// </summary>
-    public static (HostVaultNodeSettings? Node, string? Why) Of(DbDataKit.Trust.TrustPolicy policy, string machine, bool consoleMachine, string image)
+    public static (HostVaultNodeSettings? Node, string? Why) Of(DbDataKit.Trust.TrustPolicy policy, string machine, string image)
     {
-        if (policy.VaultNodeOn(machine, consoleMachine) is not { } placed) return (null, $"the trust policy places no zone's OpenBao node on this machine ({machine}).");
+        if (policy.VaultNodeOn(machine) is not { } placed) return (null, $"the trust policy places no zone's OpenBao node on this machine ({machine}).");
         var (zone, node) = placed;
         return (new HostVaultNodeSettings(image, zone.Name, node.Machine, node.Machine,
             [.. zone.Keeps.Nodes.Where(n => n != node).Select(n => n.Machine)]) { Voter = node.Voter, First = zone.Keeps.IsFirst(node) }, null);
@@ -896,7 +896,7 @@ public sealed class HostVaultSealKey(HostVaultSecrets secrets, DbDataKit.Trust.S
             {
                 return e.Message;
             }
-            if (policy?.VaultNodeOn(machine, consoleMachine: false) is not { } placed || placed.Zone.Name != zone || request.Zone != zone
+            if (policy?.VaultNodeOn(machine) is not { } placed || placed.Zone.Name != zone || request.Zone != zone
                 || !string.Equals(request.Node, machine, StringComparison.OrdinalIgnoreCase))
                 return $"the policy this host holds places no node of the zone '{zone}' on the machine {machine} of {check.Peer}";
             try { recipient = DbDataKit.Trust.VaultSealKey.ReadRequest(request.Key); }

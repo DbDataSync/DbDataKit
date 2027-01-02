@@ -249,9 +249,9 @@ public sealed class SuiteSignerTests : IDisposable
 
         // a proof made for one call, or for one name, is refused by every other
         Assert.Contains("for another call or name", await RefusedAsync(() => _client.RenewAsync(host, request, Prove(key, ProofCalls.Vault, node, request), Ct)));
-        Assert.Contains("for another call or name", await RefusedAsync(() => _client.VaultAsync(host, request, Prove(key, host, ProofCalls.Renew, request), node, false, Ct)));
-        Assert.Contains("for another call or name", await RefusedAsync(() => _client.VaultAsync(host, request, Prove(key, ProofCalls.Vault, node, request), reconciler, false, Ct)));
-        Assert.Contains("for another call or name", await RefusedAsync(() => _client.SealStateAsync(host, "work", Prove(key, host, ProofCalls.SealSetUp, "work"), false, Ct)));
+        Assert.Contains("for another call or name", await RefusedAsync(() => _client.VaultAsync(host, request, Prove(key, host, ProofCalls.Renew, request), node, Ct)));
+        Assert.Contains("for another call or name", await RefusedAsync(() => _client.VaultAsync(host, request, Prove(key, ProofCalls.Vault, node, request), reconciler, Ct)));
+        Assert.Contains("for another call or name", await RefusedAsync(() => _client.SealStateAsync(host, "work", Prove(key, host, ProofCalls.SealSetUp, "work"), Ct)));
 
         // a proof is taken once, and the signer keeps its nonces in its records: a replay after a restart is refused too
         var proof = Prove(key, host, ProofCalls.Renew, request);
@@ -291,14 +291,17 @@ public sealed class SuiteSignerTests : IDisposable
         var same = await _client.PublishAsync(null, null, Ct);
         Assert.Equal(first.Sequence, same.Sequence);
 
-        var wider = await _client.PublishAsync("schema: trust-policy/1\nzones:\n  - name: work\n    groups: [runner/eu]\n    secrets: [db/*]\nrules:\n  - caller: runner/eu\n    read_secrets: [db/login]\n", null, Ct);
+        var wider = await _client.PublishAsync("schema: trust-policy/1\nzones:\n  - name: work\n    groups: [runner/eu]\n    secrets: [db/*]\n    vault: {provider: hashicorp-vault}\nrules:\n  - caller: runner/eu\n    read_secrets: [db/login]\n", null, Ct);
         Assert.True(wider.Sequence > first.Sequence);
-        Assert.Equal(["runner/eu read the secret db/login"], wider.Widened);
+        Assert.Equal(["runner/eu read the secret db/login", "the zone work keep its secrets in hashicorp-vault"], wider.Widened);
         // the text it signs next, with none given, is the last one
         Assert.Empty((await _client.PublishAsync(null, null, Ct)).Widened);
         // a zone's vault widens: another place, and a machine, that will hold the zone's secrets
         var nodes = await _client.PublishAsync("schema: trust-policy/1\nzones:\n  - name: work\n    groups: [runner/eu]\n    secrets: [db/*]\n    vault:\n      nodes: [{machine: m1}]\nrules:\n  - caller: runner/eu\n    read_secrets: [db/login]\n", null, Ct);
         Assert.Equal(["the zone work keep its secrets in openbao", "the machine m1 hold a vault node of the zone work"], nodes.Widened);
+        // so does the machine named for the one zone of a policy that names no zones
+        Assert.Equal(["the zone main keep its secrets in openbao", "the machine console-1 hold a vault node of the zone main"],
+            (await _client.PublishAsync("schema: trust-policy/1\nvault: {nodes: [{machine: console-1}]}\n", null, Ct)).Widened);
 
         Assert.Contains("trust-policy", await RefusedAsync(() => _client.PublishAsync("schema: nonsense/9\n", null, Ct)));
 
@@ -430,7 +433,7 @@ public sealed class SuiteSignerTests : IDisposable
         var request = Convert.ToBase64String(SuiteCredential.Request(SuiteCredential.NewKey()));
         var node = SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Vault, "work", "m2.example.com");
 
-        var issued = await _client.VaultAsync(host, request, Prove(key, ProofCalls.Vault, node, request), node, consoleMachine: false, Ct);
+        var issued = await _client.VaultAsync(host, request, Prove(key, ProofCalls.Vault, node, request), node, Ct);
         using (var certificate = X509CertificateLoader.LoadCertificate(Convert.FromBase64String(issued.Certificate)))
         {
             Assert.Equal(node, SuiteCertificates.NameOf(certificate));
@@ -438,19 +441,19 @@ public sealed class SuiteSignerTests : IDisposable
         }
 
         // the request is signed with the host's key, for the machine its certificate names, of the zone that places a node there
-        Assert.Contains("not signed with the key", await RefusedAsync(() => _client.VaultAsync(host, request, Prove(SuiteCredential.NewKey(), ProofCalls.Vault, node, request), node, false, Ct)));
+        Assert.Contains("not signed with the key", await RefusedAsync(() => _client.VaultAsync(host, request, Prove(SuiteCredential.NewKey(), ProofCalls.Vault, node, request), node, Ct)));
         Assert.Contains("of the machine m2.example.com", await RefusedAsync(() =>
-            _client.VaultAsync(host, request, Prove(key, ProofCalls.Vault, SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Vault, "work", "m1.example.com"), request), SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Vault, "work", "m1.example.com"), false, Ct)));
+            _client.VaultAsync(host, request, Prove(key, ProofCalls.Vault, SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Vault, "work", "m1.example.com"), request), SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Vault, "work", "m1.example.com"), Ct)));
         Assert.Contains("places no node of the zone 'other'", await RefusedAsync(() =>
-            _client.VaultAsync(host, request, Prove(key, ProofCalls.Vault, SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Vault, "other", "m2.example.com"), request), SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Vault, "other", "m2.example.com"), false, Ct)));
+            _client.VaultAsync(host, request, Prove(key, ProofCalls.Vault, SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Vault, "other", "m2.example.com"), request), SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Vault, "other", "m2.example.com"), Ct)));
         var (outside, outsideKey) = await HostAsync("m9.example.com", "h-9");
         using (outside)
             Assert.Contains("places no node of the zone 'work' on the machine m9.example.com", await RefusedAsync(() =>
-                _client.VaultAsync(outside, request, Prove(outsideKey, ProofCalls.Vault, SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Vault, "work", "m9.example.com"), request), SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Vault, "work", "m9.example.com"), false, Ct)));
+                _client.VaultAsync(outside, request, Prove(outsideKey, ProofCalls.Vault, SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Vault, "work", "m9.example.com"), request), SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Vault, "work", "m9.example.com"), Ct)));
         // only a host asks for one
         var (join, runnerKey) = await JoinAsync(await RecordAsync());
         using var runner = X509CertificateLoader.LoadCertificate(Convert.FromBase64String((await _client.JoinAsync(join, Runner(), Ct)).Certificate));
-        Assert.Contains("is not a host", await RefusedAsync(() => _client.VaultAsync(runner, request, Prove(runnerKey, ProofCalls.Vault, node, request), node, false, Ct)));
+        Assert.Contains("is not a host", await RefusedAsync(() => _client.VaultAsync(runner, request, Prove(runnerKey, ProofCalls.Vault, node, request), node, Ct)));
 
         // a policy that no longer places the node revokes its certificate; forgetting the host revokes the one issued after
         var dropped = await _client.PublishAsync(ThreeNodes.Replace("m2.example.com", "m4.example.com", StringComparison.Ordinal), null, Ct);
@@ -459,7 +462,7 @@ public sealed class SuiteSignerTests : IDisposable
         Assert.Contains(policy.Revoked, r => r.Name == node.ToString());
         await _client.PublishAsync(ThreeNodes, null, Ct);
         _clock.Advance(TimeSpan.FromMinutes(1));
-        await _client.VaultAsync(host, request, Prove(key, ProofCalls.Vault, node, request), node, false, Ct);
+        await _client.VaultAsync(host, request, Prove(key, ProofCalls.Vault, node, request), node, Ct);
         Assert.Equal(2, await _client.RevokeAsync("h-2", Ct));
         Assert.Equal(2, (await _client.CertificatesAsync(null, Ct)).Count(c => c.Name == node.ToString() && c.RevokedAt is not null));
     }
@@ -473,17 +476,17 @@ public sealed class SuiteSignerTests : IDisposable
         var request = Convert.ToBase64String(SuiteCredential.Request(SuiteCredential.NewKey()));
         var reconciler = SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Reconciler, "work", "m2.example.com");
 
-        var issued = await _client.VaultAsync(host, request, Prove(key, ProofCalls.Vault, reconciler, request), reconciler, consoleMachine: false, Ct);
+        var issued = await _client.VaultAsync(host, request, Prove(key, ProofCalls.Vault, reconciler, request), reconciler, Ct);
         using (var certificate = X509CertificateLoader.LoadCertificate(Convert.FromBase64String(issued.Certificate)))
             Assert.Equal(reconciler, SuiteCertificates.NameOf(certificate));
         // the same checks as a node's: the host's own machine, a zone that places a node there
         Assert.Contains("of the machine m2.example.com", await RefusedAsync(() =>
-            _client.VaultAsync(host, request, Prove(key, ProofCalls.Vault, SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Reconciler, "work", "m1.example.com"), request), SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Reconciler, "work", "m1.example.com"), false, Ct)));
+            _client.VaultAsync(host, request, Prove(key, ProofCalls.Vault, SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Reconciler, "work", "m1.example.com"), request), SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Reconciler, "work", "m1.example.com"), Ct)));
         Assert.Contains("places no node of the zone 'other'", await RefusedAsync(() =>
-            _client.VaultAsync(host, request, Prove(key, ProofCalls.Vault, SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Reconciler, "other", "m2.example.com"), request), SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Reconciler, "other", "m2.example.com"), false, Ct)));
+            _client.VaultAsync(host, request, Prove(key, ProofCalls.Vault, SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Reconciler, "other", "m2.example.com"), request), SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Reconciler, "other", "m2.example.com"), Ct)));
         // no other kind is issued this way
         Assert.Contains("names no vault node or reconciler", await RefusedAsync(() =>
-            _client.VaultAsync(host, request, Prove(key, ProofCalls.Vault, SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Runner, "work", "m2.example.com"), request), SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Runner, "work", "m2.example.com"), false, Ct)));
+            _client.VaultAsync(host, request, Prove(key, ProofCalls.Vault, SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Runner, "work", "m2.example.com"), request), SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Runner, "work", "m2.example.com"), Ct)));
 
         // a policy that no longer places a node on the machine revokes the reconciler's certificate; forgetting the host revokes the one issued after
         var dropped = await _client.PublishAsync(ThreeNodes.Replace("m2.example.com", "m4.example.com", StringComparison.Ordinal), null, Ct);
@@ -491,7 +494,7 @@ public sealed class SuiteSignerTests : IDisposable
         Assert.Contains(PublishedPolicy.Verify(dropped.Text, authority.Root, "the test", _clock.GetUtcNow()).Revoked, r => r.Name == reconciler.ToString());
         await _client.PublishAsync(ThreeNodes, null, Ct);
         _clock.Advance(TimeSpan.FromMinutes(1));
-        await _client.VaultAsync(host, request, Prove(key, ProofCalls.Vault, reconciler, request), reconciler, false, Ct);
+        await _client.VaultAsync(host, request, Prove(key, ProofCalls.Vault, reconciler, request), reconciler, Ct);
         Assert.Equal(2, await _client.RevokeAsync("h-2", Ct));
         Assert.Equal(2, (await _client.CertificatesAsync(null, Ct)).Count(c => c.Name == reconciler.ToString() && c.RevokedAt is not null));
     }
@@ -507,7 +510,7 @@ public sealed class SuiteSignerTests : IDisposable
         using var request = VaultSealKey.NewRequestKey();
         var asked = new VaultSealRequest("work", "m1.example.com", Convert.ToBase64String(request.ExportSubjectPublicKeyInfo())).Text();
 
-        var answer = await _client.SealAsync(first, asked, Prove(firstKey, first, ProofCalls.Seal, asked), consoleMachine: false, Ct);
+        var answer = await _client.SealAsync(first, asked, Prove(firstKey, first, ProofCalls.Seal, asked), Ct);
         var key = VaultSealKey.Unwrap(answer.SealKey!, request, "work");
         Assert.Equal(VaultSealKey.Length, key.Length);
         // the signer keeps that it gave it, never the key
@@ -517,41 +520,41 @@ public sealed class SuiteSignerTests : IDisposable
 
         // a node that is not the first gets it from a host of the cluster
         var other = new VaultSealRequest("work", "m2.example.com", Convert.ToBase64String(request.ExportSubjectPublicKeyInfo())).Text();
-        var held = await _client.SealAsync(second, other, Prove(secondKey, second, ProofCalls.Seal, other), false, Ct);
+        var held = await _client.SealAsync(second, other, Prove(secondKey, second, ProofCalls.Seal, other), Ct);
         Assert.True(held.SealHeld);
         Assert.Null(held.SealKey);
         // the request names the host's own machine, in a zone that places a node there, signed with its key
         Assert.Contains("the host's certificate is of the machine m2.example.com", await RefusedAsync(() =>
-            _client.SealAsync(second, asked, Prove(secondKey, second, ProofCalls.Seal, asked), false, Ct)));
+            _client.SealAsync(second, asked, Prove(secondKey, second, ProofCalls.Seal, asked), Ct)));
         Assert.Contains("not signed with the key", await RefusedAsync(() =>
-            _client.SealAsync(second, other, Prove(SuiteCredential.NewKey(), second, ProofCalls.Seal, other), false, Ct)));
+            _client.SealAsync(second, other, Prove(SuiteCredential.NewKey(), second, ProofCalls.Seal, other), Ct)));
         var elsewhere = new VaultSealRequest("other", "m2.example.com", Convert.ToBase64String(request.ExportSubjectPublicKeyInfo())).Text();
         Assert.Contains("places no node of the zone 'other'", await RefusedAsync(() =>
-            _client.SealAsync(second, elsewhere, Prove(secondKey, second, ProofCalls.Seal, elsewhere), false, Ct)));
+            _client.SealAsync(second, elsewhere, Prove(secondKey, second, ProofCalls.Seal, elsewhere), Ct)));
 
         // once the first node's host says the cluster is set up, the signer makes no second key for the zone, and only that host may say so
         var report = new VaultSetUpReport("work", "c808c508-ed91-89e5-64f5-1211abd91324").Text();
         Assert.Contains("places no first node of the zone 'work'", await RefusedAsync(() =>
-            _client.SealSetUpAsync(second, report, Prove(secondKey, second, ProofCalls.SealSetUp, report), false, Ct)));
+            _client.SealSetUpAsync(second, report, Prove(secondKey, second, ProofCalls.SealSetUp, report), Ct)));
         // a report that names no cluster id, as a host of an earlier release sends it, is refused naming why
         Assert.Contains("a host of an earlier release sends only the zone", await RefusedAsync(() =>
-            _client.SealSetUpAsync(first, "work", Prove(firstKey, first, ProofCalls.SealSetUp, "work"), false, Ct)));
+            _client.SealSetUpAsync(first, "work", Prove(firstKey, first, ProofCalls.SealSetUp, "work"), Ct)));
         // any host of the zone may ask whether it is set up; until the first node's host says so, the answer is no
-        Assert.Equal(new SealState(false), await _client.SealStateAsync(second, "work", Prove(secondKey, second, ProofCalls.SealState, "work"), false, Ct));
+        Assert.Equal(new SealState(false), await _client.SealStateAsync(second, "work", Prove(secondKey, second, ProofCalls.SealState, "work"), Ct));
         Assert.Contains("places no node of the zone 'other'", await RefusedAsync(() =>
-            _client.SealStateAsync(second, "other", Prove(secondKey, second, ProofCalls.SealState, "other"), false, Ct)));
+            _client.SealStateAsync(second, "other", Prove(secondKey, second, ProofCalls.SealState, "other"), Ct)));
         Assert.Contains("not signed with the key", await RefusedAsync(() =>
-            _client.SealStateAsync(second, "work", Prove(SuiteCredential.NewKey(), second, ProofCalls.SealState, "work"), false, Ct)));
-        await _client.SealSetUpAsync(first, report, Prove(firstKey, first, ProofCalls.SealSetUp, report), false, Ct);
+            _client.SealStateAsync(second, "work", Prove(SuiteCredential.NewKey(), second, ProofCalls.SealState, "work"), Ct)));
+        await _client.SealSetUpAsync(first, report, Prove(firstKey, first, ProofCalls.SealSetUp, report), Ct);
         // every host of the zone gets the id of the cluster the first node's host set up, which it compares its node's with
-        Assert.Equal(new SealState(true, "c808c508-ed91-89e5-64f5-1211abd91324"), await _client.SealStateAsync(second, "work", Prove(secondKey, second, ProofCalls.SealState, "work"), false, Ct));
-        Assert.Equal(new SealState(true, "c808c508-ed91-89e5-64f5-1211abd91324"), await _client.SealStateAsync(first, "work", Prove(firstKey, first, ProofCalls.SealState, "work"), false, Ct));
+        Assert.Equal(new SealState(true, "c808c508-ed91-89e5-64f5-1211abd91324"), await _client.SealStateAsync(second, "work", Prove(secondKey, second, ProofCalls.SealState, "work"), Ct));
+        Assert.Equal(new SealState(true, "c808c508-ed91-89e5-64f5-1211abd91324"), await _client.SealStateAsync(first, "work", Prove(firstKey, first, ProofCalls.SealState, "work"), Ct));
         // after a person reset the cluster, the first node's host reports the new one, and the signer keeps its id in place of the old
         var reset = new VaultSetUpReport("work", "3c422f67-0523-15d7-6530-7272f41dc9ab").Text();
-        await _client.SealSetUpAsync(first, reset, Prove(firstKey, first, ProofCalls.SealSetUp, reset), false, Ct);
-        Assert.Equal("3c422f67-0523-15d7-6530-7272f41dc9ab", (await _client.SealStateAsync(second, "work", Prove(secondKey, second, ProofCalls.SealState, "work"), false, Ct)).Cluster);
+        await _client.SealSetUpAsync(first, reset, Prove(firstKey, first, ProofCalls.SealSetUp, reset), Ct);
+        Assert.Equal("3c422f67-0523-15d7-6530-7272f41dc9ab", (await _client.SealStateAsync(second, "work", Prove(secondKey, second, ProofCalls.SealState, "work"), Ct)).Cluster);
         Assert.Contains("\"cluster\": \"3c422f67-0523-15d7-6530-7272f41dc9ab\"", await File.ReadAllTextAsync(Directory.GetFiles(_folder, SignerRecords.FileName, SearchOption.AllDirectories).Single(), Ct));
-        var again = await _client.SealAsync(first, asked, Prove(firstKey, first, ProofCalls.Seal, asked), false, Ct);
+        var again = await _client.SealAsync(first, asked, Prove(firstKey, first, ProofCalls.Seal, asked), Ct);
         Assert.True(again.SealHeld);
         Assert.Null(again.SealKey);
 
@@ -561,16 +564,38 @@ public sealed class SuiteSignerTests : IDisposable
     }
 
     [Fact]
-    public async Task A_zone_that_names_no_machine_has_its_node_s_certificate_go_to_the_host_the_console_says_is_of_its_own_machine()
+    public async Task The_one_zone_s_node_goes_only_to_the_host_of_the_machine_the_policy_names_and_is_revoked_once_the_policy_names_another()
     {
-        var (host, key) = await HostAsync("console.example.com", "h-1");
-        using var _ = host;
+        var (console, consoleKey) = await HostAsync("console.example.com", "h-1");
+        var (other, otherKey) = await HostAsync("other.example.com", "h-2");
+        using var _ = console;
+        using var __ = other;
         var request = Convert.ToBase64String(SuiteCredential.Request(SuiteCredential.NewKey()));
-        var node = SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Vault, TrustPolicy.DefaultZone, "console.example.com");
-        Assert.Contains("places no node of the zone 'main'", await RefusedAsync(() => _client.VaultAsync(host, request, Prove(key, ProofCalls.Vault, node, request), node, false, Ct)));
-        var issued = await _client.VaultAsync(host, request, Prove(key, ProofCalls.Vault, node, request), node, consoleMachine: true, Ct);
-        using var certificate = X509CertificateLoader.LoadCertificate(Convert.FromBase64String(issued.Certificate));
-        Assert.Equal(node, SuiteCertificates.NameOf(certificate));
+        SuiteName Of(string kind, string machine) => SuiteName.Of(LocalSuiteIssuer.TestDomain, kind, TrustPolicy.DefaultZone, machine);
+        Task<SuiteIssued> Ask(X509Certificate2 host, ECDsa key, SuiteName name) => _client.VaultAsync(host, request, Prove(key, ProofCalls.Vault, name, request), name, Ct);
+
+        // a policy that names no machine for the zone gives no host its node, the console's machine included
+        await _client.PublishAsync("schema: trust-policy/1\n", null, Ct);
+        Assert.Contains("places no node of the zone 'main' on the machine console.example.com",
+            await RefusedAsync(() => Ask(console, consoleKey, Of(SuiteKinds.Vault, "console.example.com"))));
+
+        // setup names the console's machine: only its host gets the node's and the reconciler's certificates
+        await _client.PublishAsync("schema: trust-policy/1\nvault:\n  nodes:\n    - machine: console.example.com\n", null, Ct);
+        Assert.Contains("places no node of the zone 'main' on the machine other.example.com",
+            await RefusedAsync(() => Ask(other, otherKey, Of(SuiteKinds.Vault, "other.example.com"))));
+        var issued = await Ask(console, consoleKey, Of(SuiteKinds.Vault, "console.example.com"));
+        using (var certificate = X509CertificateLoader.LoadCertificate(Convert.FromBase64String(issued.Certificate)))
+            Assert.Equal(Of(SuiteKinds.Vault, "console.example.com"), SuiteCertificates.NameOf(certificate));
+        await Ask(console, consoleKey, Of(SuiteKinds.Reconciler, "console.example.com"));
+
+        // a policy that names another machine revokes the certificates of the machine it no longer names
+        await _client.PublishAsync("schema: trust-policy/1\nvault:\n  nodes:\n    - machine: other.example.com\n", null, Ct);
+        var certificates = await _client.CertificatesAsync(null, Ct);
+        Assert.NotNull(certificates.Single(c => c.Name == Of(SuiteKinds.Vault, "console.example.com").ToString()).RevokedAt);
+        Assert.NotNull(certificates.Single(c => c.Name == Of(SuiteKinds.Reconciler, "console.example.com").ToString()).RevokedAt);
+        Assert.Contains("places no node of the zone 'main' on the machine console.example.com",
+            await RefusedAsync(() => Ask(console, consoleKey, Of(SuiteKinds.Vault, "console.example.com"))));
+        await Ask(other, otherKey, Of(SuiteKinds.Vault, "other.example.com"));
     }
 
     [Fact]
@@ -602,7 +627,7 @@ public sealed class SuiteSignerTests : IDisposable
     [Fact]
     public async Task Each_group_s_part_is_signed_with_the_whole_policy_and_the_signer_s_machine_exports_it_again_for_a_peer_that_cannot_reach_the_console()
     {
-        const string text = "schema: trust-policy/1\ngroups:\n  gateway/dmz:\n    stale_days: 2\nzones:\n  - name: work\n    groups: [runner/eu, gateway/main]\n    secrets: [db/*]\n" +
+        const string text = "schema: trust-policy/1\ngroups:\n  gateway/dmz:\n    stale_days: 2\nzones:\n  - name: work\n    groups: [runner/eu, gateway/main]\n    secrets: [db/*]\n    vault: {nodes: [{machine: w1}]}\n" +
             "  - name: dmz\n    groups: [gateway/dmz]\n    secrets: [web/*]\n    vault:\n      nodes: [{machine: m1}]\nrules:\n  - caller: runner/eu\n    call: gateway/main\n  - caller: gateway/dmz\n    read_secrets: [web/login]\n";
         Assert.Contains("signed no policy yet", (await SignerService.AnswerMachineAsync(_signer, """{"call":"export-policy","part":"runner/eu"}""", Ct))["error"]!.GetValue<string>());
         var signed = await _client.PublishAsync(text, null, Ct, parts: ["runner/eu", "gateway/dmz", PolicyParts.Hosts]);

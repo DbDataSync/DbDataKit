@@ -65,7 +65,9 @@ export function TrustZonesView({ zones }: { zones: ZoneList }) {
                 <td className="mono">{zone.secrets.join(', ') || 'none'}</td>
                 <td data-testid={`trust-zone-provider-${zone.name}`}>{providers[zone.provider] ?? zone.provider}</td>
                 <td data-testid={`trust-zone-nodes-${zone.name}`}>
-                  {zone.nodes.length === 0 && <span className="hint">the vault's own servers</span>}
+                  {zone.nodes.length === 0 && (zone.provider === 'openbao'
+                    ? <span data-tone="warn" data-testid="trust-zone-no-node">no machine named, so no node runs and the zone's secrets cannot be read; name one under <span className="mono">vault: nodes:</span></span>
+                    : <span className="hint">the vault's own servers</span>)}
                   {zone.nodes.map((node) => (
                     <div key={node.machine} className="mono" data-testid={`trust-zone-node-${node.machine}`}>
                       {node.machine}

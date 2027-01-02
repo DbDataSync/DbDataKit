@@ -40,6 +40,9 @@ public sealed class ConsoleMachineJoinTests : IDisposable
             zones:
               - name: work
                 groups: [runner/eu]
+                vault:
+                  nodes:
+                    - machine: console-1.example.com
             """, "trust-policy.yaml");
         var joins = new List<(Uri Console, string Machine, string Token)>();
         var join = new ConsoleMachineJoin(settings, platform, ConsoleSigningKey.Generate, "console-1.example.com", (console, thumbprint, token, machine, _, request, _) =>
@@ -54,7 +57,7 @@ public sealed class ConsoleMachineJoinTests : IDisposable
         Assert.True(await join.EnsureAsync("console-container", CancellationToken.None));
 
         // the console's own command made a token for this machine naming no service, and the host joined under that name on the machine's loopback address
-        Assert.Equal(["dbdatakit-console", "setup", "invite", "host", "--machine", "console-1.example.com", "--url", "https://console:7800", "--minutes", "15", "--format", "json"], platform.Commands.Single());
+        Assert.Equal(["dbdatakit-console", "setup", "invite", "host", "--machine", "console-1.example.com", "--vault-node", "--url", "https://console:7800", "--minutes", "15", "--format", "json"], platform.Commands.Single());
         Assert.Equal((new Uri("https://127.0.0.1:7802"), "console-1.example.com", "k7d2mq4x5vbn6r3ta2wq4zj7pa"), joins.Single());
         var folder = settings.SuiteTrust();
         Assert.Equal(new Uri("https://127.0.0.1:7802"), folder.Console());
@@ -64,7 +67,7 @@ public sealed class ConsoleMachineJoinTests : IDisposable
         Assert.True(await join.EnsureAsync("console-container", CancellationToken.None));
         Assert.Single(platform.Commands);
 
-        // the zone names no node, so its one node is on the console's machine, under the name the host joined with
+        // the policy the console's setup wrote names the console's machine, under the name the host joined with, as the zone's node
         var (node, why) = new HostVaultPlace(settings, folder).Current();
         Assert.Null(why);
         Assert.Equal(("work", "console-1.example.com", Image), (node!.Zone, node.Node, node.Image));
@@ -75,7 +78,7 @@ public sealed class ConsoleMachineJoinTests : IDisposable
     {
         var settings = Settings();
         var platform = new Exec($$$"""{"data":{"token":"k7d2mq4x5vbn6r3ta2wq4zj7pa","suite_root":"{{{Thumbprints.Format(authority.Fingerprint)}}}","console":"https://console:7802"}}""");
-        var policy = TrustPolicy.Read("schema: trust-policy/1\n", "trust-policy.yaml");
+        var policy = TrustPolicy.Read("schema: trust-policy/1\nvault: {nodes: [{machine: console-1.example.com}]}\n", "trust-policy.yaml");
         await new ConsoleMachineJoin(settings, platform, ConsoleSigningKey.Generate, "console-1.example.com", (_, _, _, machine, _, request, _) =>
         {
             using var certificate = authority.Issue(request, SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Host, null, "h-1"), [machine], Now);

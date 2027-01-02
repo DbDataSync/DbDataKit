@@ -85,38 +85,36 @@ public sealed class HostVaultNodeTests : IDisposable
                   provider: azure-key-vault
             """);
 
-        var (node, why) = HostVaultPlace.Of(policy, "Runner-2.example.com", consoleMachine: false, Image);
+        var (node, why) = HostVaultPlace.Of(policy, "Runner-2.example.com", Image);
         Assert.Null(why);
         Assert.Equal(("work", "runner-2.example.com", "https://runner-2.example.com:8200", true), (node!.Zone, node.Node, node.ApiAddress, node.Voter));
         Assert.Equal(["runner-1.example.com", "runner-3.example.com", "report-1.example.com"], node.Peers);
         Assert.Equal(Image, node.Image);
-        Assert.False(HostVaultPlace.Of(policy, "report-1.example.com", false, Image).Node!.Voter);
-        Assert.Equal(("dmz", 0), (HostVaultPlace.Of(policy, "gw-1.example.com", false, Image).Node!.Zone, HostVaultPlace.Of(policy, "gw-1.example.com", false, Image).Node!.Peers.Count));
+        Assert.False(HostVaultPlace.Of(policy, "report-1.example.com", Image).Node!.Voter);
+        Assert.Equal(("dmz", 0), (HostVaultPlace.Of(policy, "gw-1.example.com", Image).Node!.Zone, HostVaultPlace.Of(policy, "gw-1.example.com", Image).Node!.Peers.Count));
 
         // a machine no zone names, the console's machine among them when every zone names its nodes, runs none
-        var (none, reason) = HostVaultPlace.Of(policy, "runner-9.example.com", consoleMachine: true, Image);
+        var (none, reason) = HostVaultPlace.Of(policy, "runner-9.example.com", Image);
         Assert.Null(none);
         Assert.Contains("places no zone's OpenBao node on this machine (runner-9.example.com)", reason, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void A_zone_that_names_no_node_and_a_policy_that_names_no_zone_have_their_node_on_the_console_s_machine()
+    public void The_console_s_machine_runs_the_one_zone_s_node_only_when_the_policy_names_it()
     {
-        var (main, _) = HostVaultPlace.Of(DbDataKit.Trust.TrustPolicy.Empty, "console-1.example.com", consoleMachine: true, Image);
-        Assert.Equal(("main", "console-1.example.com", 0), (main!.Zone, main.Node, main.Peers.Count));
-        Assert.Null(HostVaultPlace.Of(DbDataKit.Trust.TrustPolicy.Empty, "runner-1.example.com", consoleMachine: false, Image).Node);
+        // a policy that names no zones and no vault places no node, the console's machine included
+        var (none, why) = HostVaultPlace.Of(DbDataKit.Trust.TrustPolicy.Empty, "console-1.example.com", Image);
+        Assert.Null(none);
+        Assert.Contains("places no zone's OpenBao node on this machine (console-1.example.com)", why, StringComparison.Ordinal);
 
         var policy = Policy("""
-            zones:
-              - name: work
-                groups: [runner/eu]
-              - name: dmz
-                groups: [gateway/dmz]
-                vault:
-                  nodes:
-                    - machine: gw-1.example.com
+            vault:
+              nodes:
+                - machine: console-1.example.com
             """);
-        Assert.Equal("work", HostVaultPlace.Of(policy, "console-1.example.com", consoleMachine: true, Image).Node!.Zone);
+        var (main, _) = HostVaultPlace.Of(policy, "Console-1.example.com", Image);
+        Assert.Equal(("main", "console-1.example.com", 0, true), (main!.Zone, main.Node, main.Peers.Count, main.First));
+        Assert.Null(HostVaultPlace.Of(policy, "runner-1.example.com", Image).Node);
     }
 
     [Fact]
