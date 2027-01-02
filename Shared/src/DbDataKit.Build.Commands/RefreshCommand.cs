@@ -333,9 +333,29 @@ internal static class RefreshCommand
             stepsOf[item.Position] = ids;
             byUnit[item.Position] = item;
         }
+        // the mappings the loads of this run read, run on the Runner before them (Design: DbDataBuild/DESIGN.md#107-mapping-runs-in-a-refresh); a refresh no Runner runs runs none, and says which
+        var readModels = items.Select(i => i.Entry.Model).ToHashSet(StringComparer.Ordinal);
+        var mappingRuns = loadsFile.MappingRuns.Where(r => r.ReadBy.Any(readModels.Contains)).ToList();
+        var mappingRunner = MappingRuns.Runner;
+        if (mappingRuns.Count > 0 && mappingRunner is null)
+        {
+            output.WriteLine($"Not run: {string.Join(", ", mappingRuns.Select(r => $"the mapping `{r.Reference}`"))}. A Runner runs a mapping before the loads that read its table; here they read the rows the table holds.");
+            mappingRuns = [];
+        }
+        output.Payload("mapping_runs", mappingRuns.Select(r => new { mapping = r.Reference, model = r.Model, package = r.Package, replication = r.Replication, read_by = r.ReadBy }).ToList());
+        var onFailure = plan?.Settings.OnFailure ?? OnFailureModes.Continue;
+        units.InsertRange(0, mappingRuns.Select(r => RefreshUnit.ForMapping(r, onFailure)));
+
         IReadOnlySet<string>? everyModel = null;
         DependencyGraph? projectGraph = null;
         IReadOnlySet<string> Downstream(string model)
+        {
+            // what reads a mapping's table: the loads that read it, and what reads those
+            if (mappingRuns.FirstOrDefault(r => string.Equals(r.Model, model, StringComparison.OrdinalIgnoreCase)) is { } mapping)
+                return mapping.ReadBy.SelectMany(reader => DownstreamOfLoad(reader).Append(reader)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            return DownstreamOfLoad(model);
+        }
+        IReadOnlySet<string> DownstreamOfLoad(string model)
         {
             if (loadGraph != null) return loadGraph.Descendants(model).Keys.ToHashSet(StringComparer.OrdinalIgnoreCase);
             // a loads file compiled before the graph was carried: it is read from the project when a load fails or is skipped, and only then. A project that cannot be read leaves nothing to go by, so everything after is taken as reading it
@@ -345,7 +365,10 @@ internal static class RefreshCommand
         var limits = new SessionLimits(config.Connections.Where(c => c.Value.MaxParallel != null).ToDictionary(c => c.Key, c => c.Value.MaxParallel!.Value, StringComparer.Ordinal));
         LimitsObserver?.Invoke(limits);
         var originAccess = new OriginAccess(config, env, limits);
-        var execution = new RefreshExecution(units, (unit, session, ct) => PrepareAsync(byUnit[unit.Position], stepsOf[unit.Position], inputs[byUnit[unit.Position]], scripts, context, session, originAccess, dryRun ? output.WriteLine : null, ct), Downstream);
+        var execution = new RefreshExecution(units, (unit, session, ct) => PrepareAsync(byUnit[unit.Position], stepsOf[unit.Position], inputs[byUnit[unit.Position]], scripts, context, session, originAccess, dryRun ? output.WriteLine : null, ct), Downstream)
+        {
+            RunMapping = mappingRunner,
+        };
         // plan 23a FQ14: with a results directory, a model that reads a dataset a check blocks does not run, and says which check
         // plan 35 I3: a refresh run as a Runner task reads the blocks the Runner keeps, unless a results directory is named
         var resultsDirectory = checkResults ?? env(ModelQuality.ResultsVariable);
@@ -380,7 +403,7 @@ internal static class RefreshCommand
     private static Func<RefreshSummary, ModelQualityOutcome?>? ChecksAfter(string root, string connection, LoginSettings read, string runId, bool dryRun, string? resultsDirectory, Func<string, string?> env)
     {
         if (dryRun) return null;
-        static List<string> Loaded(RefreshSummary summary) => summary.Loads.GroupBy(l => l.Unit.Model, StringComparer.Ordinal).Where(g => g.All(l => l.Status == LoadStatus.Done)).Select(g => g.Key).ToList();
+        static List<string> Loaded(RefreshSummary summary) => summary.Loads.Where(l => l.Unit.Mapping is null).GroupBy(l => l.Unit.Model, StringComparer.Ordinal).Where(g => g.All(l => l.Status == LoadStatus.Done)).Select(g => g.Key).ToList();
         if (!string.IsNullOrWhiteSpace(resultsDirectory)) return summary => ModelQuality.Run(root, connection, read, Loaded(summary), runId, resultsDirectory, env);
         if (ModelQuality.Runner is { } runner) return summary => ModelQuality.Run(root, connection, read, Loaded(summary), runId, ModelQuality.RunnerResultsIn, () => runner, env);
         return null;

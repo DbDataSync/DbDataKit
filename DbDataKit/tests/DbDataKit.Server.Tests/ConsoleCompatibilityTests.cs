@@ -32,11 +32,11 @@ public sealed class ConsoleCompatibilityTests : IAsyncLifetime
     private bool gatewayAnswers = true;
 
     private static DependencyNode Copy(params string[] columns) =>
-        new(LineageIdentity.SuiteObject("runner-1~prod", "sync-mapping", "erp-copy", "erp/orders"),
-            new PackageNode(new PackageNodeKey("erp-copy", "sync-mapping", "erp/orders"), [], [new TableWrite(Staging, [.. columns.Select(c => new WrittenColumn(c, "numeric"))], ["order_id"])], NodeReports.None));
+        new(LineageIdentity.SuiteObject("runner-1~prod", NodeKinds.SyncMapping, "erp-copy", "erp/orders"),
+            new PackageNode(new PackageNodeKey("erp-copy", NodeKinds.SyncMapping, "erp/orders"), [], [new TableWrite(Staging, [.. columns.Select(c => new WrittenColumn(c, "numeric"))], ["order_id"])], NodeReports.None));
 
     private static readonly DependencyNode Semantic = new("dbdatakit://gateway-1~prod/semantic-model/sales/retail_sales",
-        new PackageNode(new PackageNodeKey("sales", "semantic-model", "retail_sales"), [new TableRead(Staging, ["order_id", "amount"])], [], NodeReports.None));
+        new PackageNode(new PackageNodeKey("sales", NodeKinds.SemanticModel, "retail_sales"), [new TableRead(Staging, ["order_id", "amount"])], [], NodeReports.None));
 
     public async ValueTask InitializeAsync()
     {
@@ -96,7 +96,7 @@ public sealed class ConsoleCompatibilityTests : IAsyncLifetime
         Assert.True(held == HttpStatusCode.Conflict, warning?.ToJsonString());
         Assert.Equal(ConsoleCompatibility.Code, (string?)warning!["code"]);
         var finding = Assert.Single(CompatibilityJson.Read(warning["findings"]));
-        Assert.Equal(("semantic-model", "retail_sales", "sales", "amount"), (finding.Kind, finding.Name, finding.Project, finding.Column));
+        Assert.Equal((NodeKinds.SemanticModel, "retail_sales", "sales", "amount"), (finding.Kind, finding.Name, finding.Project, finding.Column));
         Assert.Contains("'retail_sales' of 'sales'", (string)warning["error"]!);
         Assert.Empty(moves);
 

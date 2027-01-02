@@ -325,7 +325,7 @@ internal static class ApplyCommand
         if (result.Refresh is { } refreshed)
         {
             output.Payload("outcome", refreshed.Outcome);
-            output.Payload("results", refreshed.Loads.Select(l => new { model = l.Unit.Model, member = l.Unit.Membership, load = l.Unit.Load, state = l.State, reason = l.Reason, status = l.Status, rows = l.Rows, duration_ms = l.DurationMs, detail = l.Detail, note = l.Note }).ToList());
+            output.Payload("results", refreshed.Loads.Select(l => new { model = l.Unit.Model, member = l.Unit.Membership, load = l.Unit.Load, mapping = l.Unit.Mapping?.Reference, state = l.State, reason = l.Reason, status = l.Status, rows = l.Rows, duration_ms = l.DurationMs, detail = l.Detail, note = l.Note }).ToList());
             output.Payload("warnings", (mode.Warnings ?? []).Concat(refreshed.Warnings).ToList());
         }
         if (result.Moved is { Count: > 0 } movedInputs)

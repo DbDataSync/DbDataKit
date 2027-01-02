@@ -34,30 +34,27 @@ public sealed partial class RunnerScheduler
     {
         public Task<StartedRun> StartAsync(string package, string task, IReadOnlyDictionary<string, string> inputs, Action<string> note, CancellationToken ct) =>
             scheduler.StartForAsync(runId, caller, payload, packageDirectory, package, task, inputs, note, ct);
+
+        public string? Refusal(string package, string task, IReadOnlyDictionary<string, string> inputs)
+        {
+            try
+            {
+                scheduler.Allowed(caller, payload, packageDirectory, package, task, inputs);
+                return null;
+            }
+            catch (TaskStartRefusedException ex)
+            {
+                // recovery: the refusal is the answer, in the words a start would fail with
+                return ex.Message;
+            }
+        }
     }
 
     private async Task<StartedRun> StartForAsync(Guid callerRun, TaskRef caller, WorkPayload payload, string packageDirectory, string package, string task, IReadOnlyDictionary<string, string> inputs,
         Action<string> note, CancellationToken ct)
     {
-        var target = new TaskRef(package, caller.Channel, task);
+        var (target, served, depth) = Allowed(caller, payload, packageDirectory, package, task, inputs);
         string Refused(string why) => $"{caller} may not start {target}: {why}.";
-
-        // what the package may start is what its own published files say its models read; nothing a run sends widens it
-        if (ReplicationStarts.Refusal(RecordedReplications.Read(packageDirectory), package, task, inputs) is { } refusal) throw new TaskStartRefusedException(Refused(refusal));
-        if (_options.Packages is not null && !_options.Packages.Contains(package))
-            throw new TaskStartRefusedException(Refused($"the package '{package}' is not served by this Runner group"));
-        if (_projections.Get(package, caller.Channel, task) is null)
-            throw new TaskStartRefusedException(Refused(_projections.ListByChannel(caller.Channel).Any(r => r.Package == package)
-                ? $"the version of '{package}' served in '{caller.Channel}' has no task '{task}'"
-                : $"the package '{package}' is not served in the channel '{caller.Channel}'"));
-        Served served;
-        try { served = Find(target); }
-        catch (InvalidOperationException ex) { throw new TaskStartRefusedException(Refused(ex.Message), ex); }
-
-        // a start is a link of the chain a trigger is: the same guard bounds both, so a loop of starts ends
-        var depth = payload.TriggerDepth + 1;
-        if (depth > _options.Triggers.MaxChainDepth)
-            throw new TaskStartRefusedException(Refused($"it would run at depth {depth} of a chain of triggered and started runs, deeper than the limit of {_options.Triggers.MaxChainDepth}"));
 
         var source = $"run {callerRun:D} of {caller}";
         while (true)
@@ -96,6 +93,34 @@ public sealed partial class RunnerScheduler
             note($"Run {other.RunId:D} of {target} is queued or going; waiting for its end before starting one.");
             await WaitForEndAsync(other, callerRun, ct).ConfigureAwait(false);
         }
+    }
+
+    /// <summary>
+    /// The checks a start passes before anything is queued: the caller's record allows it, the group serves the package and the channel serves the task, and the chain of starts stays within its depth. Throws
+    /// <see cref="TaskStartRefusedException"/> with the sentence that names both tasks and why; answers the task, where it is served, and the depth the started run would have.
+    /// </summary>
+    private (TaskRef Target, Served Served, int Depth) Allowed(TaskRef caller, WorkPayload payload, string packageDirectory, string package, string task, IReadOnlyDictionary<string, string> inputs)
+    {
+        var target = new TaskRef(package, caller.Channel, task);
+        string Refused(string why) => $"{caller} may not start {target}: {why}.";
+
+        // what the package may start is what its own published files say its models read; nothing a run sends widens it
+        if (ReplicationStarts.Refusal(RecordedReplications.Read(packageDirectory), package, task, inputs) is { } refusal) throw new TaskStartRefusedException(Refused(refusal));
+        if (_options.Packages is not null && !_options.Packages.Contains(package))
+            throw new TaskStartRefusedException(Refused($"the package '{package}' is not served by this Runner group"));
+        if (_projections.Get(package, caller.Channel, task) is null)
+            throw new TaskStartRefusedException(Refused(_projections.ListByChannel(caller.Channel).Any(r => r.Package == package)
+                ? $"the version of '{package}' served in '{caller.Channel}' has no task '{task}'"
+                : $"the package '{package}' is not served in the channel '{caller.Channel}'"));
+        Served served;
+        try { served = Find(target); }
+        catch (InvalidOperationException ex) { throw new TaskStartRefusedException(Refused(ex.Message), ex); }
+
+        // a start is a link of the chain a trigger is: the same guard bounds both, so a loop of starts ends
+        var depth = payload.TriggerDepth + 1;
+        if (depth > _options.Triggers.MaxChainDepth)
+            throw new TaskStartRefusedException(Refused($"it would run at depth {depth} of a chain of triggered and started runs, deeper than the limit of {_options.Triggers.MaxChainDepth}"));
+        return (target, served, depth);
     }
 
     /// <summary>

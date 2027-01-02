@@ -79,8 +79,8 @@ public sealed class StateVerifierTests : IDisposable
         Insert(db, "notifications", "reader_position", ("reader_id", "Alice"), ("last_seen_id", 1L), ("updated_at", T0));
 
         Insert(db, "definitions", "definition_version", ("kind", "app"), ("name", "sales"), ("version", 1L), ("hash", "abc"), ("content", "content: 1"), ("depends_on", new Json("""["model:orders@1", "model:items@2"]""")), ("published_by", "Alice"), ("published_at", T0));
-        Insert(db, "definitions", "definition_serving", ("kind", "app"), ("name", "sales"), ("channel", "live"), ("version", 1L), ("switched_at", T0), ("switched_by", "Alice"));
-        Insert(db, "definitions", "definition_event", ("action", "publish"), ("kind", "app"), ("name", "sales"), ("channel", "live"), ("version", 1L), ("actor_id", "Alice"), ("happened_at", T0));
+        Insert(db, "definitions", "deployment_serving", ("kind", "app"), ("name", "sales"), ("deployment", "live"), ("version", 1L), ("switched_at", T0), ("switched_by", "Alice"));
+        Insert(db, "definitions", "deployment_event", ("action", "publish"), ("kind", "app"), ("name", "sales"), ("deployment", "live"), ("version", 1L), ("actor_id", "Alice"), ("happened_at", T0));
 
         Insert(db, "runner_progress", "checkpoint_head", ("package", "p"), ("channel", "main"), ("task", "t"), ("name", "since"), ("item_key", ""), ("row_version", 1L), ("updated_at", T0));
         Insert(db, "runner_progress", "checkpoint_part", ("package", "p"), ("channel", "main"), ("task", "t"), ("name", "since"), ("item_key", ""), ("part", "value"), ("value_type", "decimal"),

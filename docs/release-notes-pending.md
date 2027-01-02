@@ -2771,6 +2771,24 @@ Each item below used to get a message of its own naming what replaced it. It now
 
 - **New: a Build project's connection file takes an `odbc_proxy` section** (`engine: odbc`, `access: readonly`, no address or login). In a Runner task the Runner opens it and the task reads its rows and its catalog (tables, columns, primary keys) through it, with parameters written `@name`; outside a Runner task opening it fails naming the connection. Before, Build refused such a file. What to do: nothing.
 
+## One backup set for every server
+
+- **Changed: under the host service every server writes a snapshot every day into `/etc/dbdatakit/backups/<service>` and keeps seven.** Each
+  snapshot holds the server's state and a copy of the part of its volume a restore needs (`volume.json`, `volume/`), never a key. The host mounts
+  the folder at `/backup` in each service's container, so each container is made again at the host's next start. Keep the folder on another disk, or
+  copy it off the machine. How often and how many: the Restore page's State tab, card Backup set, or the operations `backup-set show` and
+  `backup-set set` (`backup.yml` of the console's configuration repository). A server run as a program writes into `<directory>/<service>` of that
+  set, or where its own `state.housekeeping.backup_directory` says (`docs/backup-and-recovery.md`, "The backup set").
+- **New: the Monitoring page shows how old each server's newest snapshot is**, with a warning when it is more than twice its interval old or no folder
+  is set, and a failure when the last one failed, with why.
+- **New: a server writes no snapshot when the disk of its backup folder would keep less than 1 GiB free** beside room for one more snapshot as large
+  as its newest; the Monitoring page says how much is free and how much is needed. What to do: free space there, lower `keep`, or move the folder.
+- **New: `every_hours` of the backup set is from 1 to 720 and `keep` from 1 to 100**, and a server run as a program refuses a set's folder inside its
+  own volume (its report says why). What to do: nothing, unless a value outside those was set.
+- **Changed: the console holds back a server whose `connection` holds a password written out** (a Gateway's `state.connection` with
+  `Password=hunter2`), as it already did for `password:` and `connection_string`, and no snapshot copies a configuration file that holds one
+  (`volume.json` names it). What to do: replace the value with a secret reference (`Password=secret:state-db`).
+
 ## A server's role ceiling is in the signed policy, not its certificate
 
 - **Changed: a trusted suite peer's certificate carries exactly one URI, its name, and a server's role ceiling is listed by the signer in the signed policy (`published-policy/1`, `signer-records/1`, both changed in place), under `ceilings`, by the server's name.** The signer writes it from the join token it recorded and keeps it through each renewal; `ceilings` in `trust-policy.yaml` fails naming the line, so the console cannot raise a ceiling. A certificate of an earlier release carries the ceiling as a second URI (`dbdatakit-ceiling:...`) and is refused by every peer. What to do: forget each server and machine on the console and join it again with a new join token; to change a server's ceiling later, join it again with a token that names the roles you want.
@@ -2793,3 +2811,17 @@ Each item below used to get a message of its own naming what replaced it. It now
 
 - **New: a run of a replication's task takes `mappings`, a JSON list of mapping names, with `run_all`.** It makes one pass of each and ends. While a run of the task is going, it is queued behind it and not refused (`DbDataRunner/README.md`, "Running named mappings of a replication").
 - **Changed: a replication set published by this version has the key `wait_for_running` on the drain's input `mappings`, and an older Runner refuses the package.** What to do: upgrade the Runners before publishing replication sets from this version.
+
+## A group keeps what it serves by deployment
+
+- **Breaking: the state module `definitions` of every Runner and Gateway group keeps what is served by deployment and names each channel by a stable id, and does not convert what it kept by channel name.** When a Runner or a Gateway first opens its state after the upgrade, the module's new version drops what each channel served, its activation and staged holds, the instance status and the events; every published version and its files stay. The service starts and logs a warning naming the state database and the module `definitions`. The Packages screen of the Runner and the Gateway's definition screens show nothing served, and no task runs, until a version is served again. What to do: after the upgrade, publish each definition again, or promote a stored version again, to every channel that served it (on the Runner's Packages screen, **Switch** to the version in each channel; on the Gateway, publish it from the Workspace again). Nothing else changes: the routes, the commands and the screens name channels as before.
+
+## A release's need names the readers that may read any member
+
+- **Added: a need in a release file (`release/1`) takes `any_member`, the readers of the release that may read any member of the model it needs, each as `<project>/<kind>:<name>` (a dashboard with semantic SQL, an app with code).** A need with `any_member` may leave out `reads`. A reader written another way fails, naming the file, the line and the need. Nothing to do for a file that has no such key.
+
+## A Build refresh runs the replication mappings its models read
+
+- **New: a refresh on a Runner runs, before its loads, the mapping of each periodic replication that a loaded model reads, and the loads that read its table start once that run has ended.** The run is the Sync package's replication task in the same channel, with `run_all: true` and the mapping; when the replication's own run is going, it waits for it and then runs. A failed run skips the models that read the table (`skipped: upstream failed`, naming the mapping) under the plan's `on_failure`. A continuous replication's mapping is not run. `connection refresh` on the command line runs no mapping and says so. The JSON document of `connection refresh` adds `mapping_runs` and a `mapping` on each result (`DbDataBuild/DESIGN.md`, "Mapping runs in a refresh"). What to do: nothing.
+- **Changed: `rendered/replications.json` (`build-replications/1`) records `continuous` for each reference, and `rendered/<connection>/loads.yml` carries a `replications:` list when a loaded model reads such a mapping.** A package published before this version is refused by a Runner of this version, naming the file and saying to publish it again. What to do: publish each Build project that reads a replication mapping again from the Workspace.
+- **New: Build's `preflight` warns when the Runner would not run a mapping the package's models read in the channel**, naming the mapping, the Sync package and the reason; the runner protocol adds `CheckStart` (`Run.StartRefusalAsync` in `DbDataKit.Jobs`), which answers whether a start would be allowed and starts nothing. What to do: nothing.

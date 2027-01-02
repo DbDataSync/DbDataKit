@@ -83,11 +83,11 @@ public sealed class GatewayBuildNodesTests : IDisposable
         }
 
         // the model reads `amount` of its table by the data source's slot: the column its measure uses, and not `margin`, which no member uses
-        var model = Node("semantic-model", "sales");
+        var model = Node(NodeKinds.SemanticModel, "sales");
         Assert.Equal("""{"postgres://@warehouse/mart.fct_orders":{"columns":["amount"]}}""", model["reads"]!.ToJsonString());
         Assert.Equal("{}", model["writes"]!.ToJsonString());
         // the page reads the model by its definition name, with the member its widget uses, typed as the project's catalog declares it
-        var page = Node("page", "orders_overview");
+        var page = Node(NodeKinds.Page, "orders_overview");
         Assert.Equal("""{"semantic-model:sales":{"attributes":["orders.total"],"types":{"orders.total":"number"}}}""", page["reads"]!.ToJsonString());
     }
 
@@ -96,7 +96,7 @@ public sealed class GatewayBuildNodesTests : IDisposable
     {
         Models(Catalog.Replace("\"column\": \"amount\"", "\"column\": \"margin\"", StringComparison.Ordinal));
         GatewayBuildNodes.WriteModels(_folder, "sales-dw", []);
-        var read = Assert.Single(Assert.Single(PackageLineage.ReadDocument(File.ReadAllText(Path.Combine(_folder, GatewayBuildNodes.FileOf("semantic-model", "sales"))), "sales").Nodes).Reads);
+        var read = Assert.Single(Assert.Single(PackageLineage.ReadDocument(File.ReadAllText(Path.Combine(_folder, GatewayBuildNodes.FileOf(NodeKinds.SemanticModel, "sales"))), "sales").Nodes).Reads);
         Assert.Equal(("postgres://@warehouse/mart.fct_orders", 0), (read.Table, read.Columns.Count));
     }
 
@@ -111,7 +111,7 @@ public sealed class GatewayBuildNodesTests : IDisposable
 
         var package = AppPackage.FromFolder(_folder);
         var node = Assert.Single(PackageLineage.ReadDocument(Encoding.UTF8.GetString(package.Files[PackageLineage.Path]), "app").Nodes);
-        Assert.Equal(("orders-app", "app", "orders"), (node.Key.Project, node.Key.Kind, node.Key.Name));
+        Assert.Equal(("orders-app", NodeKinds.App, "orders"), (node.Key.Project, node.Key.Kind, node.Key.Name));
         Assert.Equal(["entity-model:notes", "entity-model:territories", "semantic-model:sales"], node.EntityModelReads.Select(r => r.Model).Order(StringComparer.Ordinal));
         // an entity it may only read is not written; one it proposes changes to is written through the model's web calls
         Assert.Equal(["entity-model:notes"], node.EntityModelWrites.Select(w => w.Model));

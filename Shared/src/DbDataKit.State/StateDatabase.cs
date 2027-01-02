@@ -96,6 +96,16 @@ public partial class StateDatabase
     public static StateDatabase OpenSqliteForImport(string sqliteFilePath, StateLayout layout, string? appliedBy = null, TimeProvider? time = null) =>
         new(StateEngineIds.Sqlite, SqliteConnectionString(sqliteFilePath), layout, appliedBy, time, migrate: false);
 
+    private readonly List<string> _notices = [];
+
+    /// <summary>
+    /// What opening the database did that the service must tell its administrator: each clean break of a module (<see cref="StateModule.Breaks"/>) applied to data the database held,
+    /// naming the module and what to do. Empty for a new database and for one already at every module's version.
+    /// </summary>
+    public IReadOnlyList<string> Notices { get { lock (_notices) return [.. _notices]; } }
+
+    internal void AddNotice(string notice) { lock (_notices) _notices.Add(notice); }
+
     /// <summary>Applies every missing migration of the layout (what opening a database does) to a database opened for import; from then on it behaves like any other.</summary>
     public void ApplyMigrations()
     {

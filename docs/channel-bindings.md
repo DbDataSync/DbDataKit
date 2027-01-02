@@ -179,7 +179,9 @@ A run can ask which connection its own channel binds a slot of another package o
 
 ### A run starts a task of another package
 
-A run can start a task of another package its Runner group serves in the run's own channel, and wait for that run's end (`StartTask` of the runner protocol, `Run.StartTaskAsync(package, task, inputs)` in `DbDataKit.Jobs`). The answer is the started run's id, its outcome as the run history names it (`succeeded`, `failed`, `stopped`), and the failure's words when it failed. Build's refresh uses it to run the replication mappings its models read before it builds them.
+A run can start a task of another package its Runner group serves in the run's own channel, and wait for that run's end (`StartTask` of the runner protocol, `Run.StartTaskAsync(package, task, inputs)` in `DbDataKit.Jobs`). The answer is the started run's id, its outcome as the run history names it (`succeeded`, `failed`, `stopped`), and the failure's words when it failed. Build's refresh uses it to run the replication mappings its models read before it builds them (`DbDataBuild/DESIGN.md`, "Mapping runs in a refresh").
+
+A run can also ask whether a start would be allowed, without starting anything (`CheckStart`, `Run.StartRefusalAsync(package, task, inputs)`). The answer is null when the Runner would start it, or the sentence the start would fail with (below). Build's `preflight` asks it for each mapping the package's models read, so a Sync package the channel does not serve is a warning before the version is served, not a skipped model at the first refresh.
 
 What a run may start comes from its own published package, never from a list an administrator writes. A Build package's `rendered/replications.json` (`build-replications/1`) records each replication mapping its models read, with the Sync package and the replication. The Runner reads that file from the calling run's version and allows one kind of start: the replication's task (it has the replication's name) with the inputs `run_all: true` and `mappings`, a JSON array of mapping names that a model of the package reads. `ReplicationStarts.Inputs(["orders"])` in `DbDataKit.Build.Models` gives those inputs.
 
@@ -189,7 +191,7 @@ For example, the model `fct_orders` of the package `sales-dw` reads the mapping 
 - a mapping no model reads: `... none of its models reads the mapping 'invoices' of the replication 'erp'; they read 'orders'.`
 - another input, such as `requests`, or no `mappings`: the sentence names the input.
 - a package or task the channel does not serve: `... the package 'erp-sync' is not served in the channel 'prod'.`
-- a run in the sandbox: `... runs in the sandbox, where a run cannot start another task, so erp-sync/prod/erp was not started.` The Runner gives the call only to a run in a process of its own (the suite's engines, and author code an administrator allowed to run unsandboxed). A run of a version written for hosted connections cannot make it, in the sandbox or in its fallback process.
+- a run in the sandbox: `... runs in the sandbox, where a run cannot start another task, so erp-sync/prod/erp was not started.` (`CheckStart` answers `... would not be started.`) The Runner gives the call only to a run in a process of its own (the suite's engines, and author code an administrator allowed to run unsandboxed). A run of a version written for hosted connections cannot make it, in the sandbox or in its fallback process.
 
 How the started run runs:
 

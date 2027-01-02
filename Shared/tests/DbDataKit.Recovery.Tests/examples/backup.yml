@@ -1,0 +1,4 @@
+schema: backup-set/1
+directory: /srv/dbdatakit-backups
+every_hours: 24
+keep: 7

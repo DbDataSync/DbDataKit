@@ -8,7 +8,23 @@ namespace DbDataKit.State.Engines.Snapshots;
 /// <param name="Directory">The folder that holds one sub-folder per backup, <c>state-&lt;UTC time&gt;</c>. It is made when missing and should be a disk other than the state database's.</param>
 /// <param name="Keep">How many backups stay: the newest ones; older ones this job wrote are removed after a successful new one. At least 1.</param>
 /// <param name="Verify">Check the written snapshot against its own manifest (every file's hash, size and row count) before it counts as a backup.</param>
-public sealed record StateBackupSettings(string Directory, int Keep = 7, bool Verify = true);
+public sealed record StateBackupSettings(string Directory, int Keep = 7, bool Verify = true)
+{
+    /// <summary>
+    /// What else the backup holds, written into the snapshot's folder while it is still <c>.partial</c> (the copy of the server's volume): a failure
+    /// there fails the backup, so a folder named <c>state-&lt;time&gt;</c> always holds all of it. Null: the state alone.
+    /// </summary>
+    public Func<string, CancellationToken, Task>? Also { get; init; }
+
+    /// <summary>Reads the free bytes of the disk that holds a folder; null reads the disk's own (<see cref="StateBackupJob.FreeBytesOf"/>).</summary>
+    public Func<string, long?>? FreeSpace { get; init; }
+}
+
+/// <summary>
+/// A snapshot refused before anything was written, because the backup folder's disk has less free space than the floor
+/// (<see cref="StateBackupJob.FreeSpaceFloor"/> plus the size of the newest snapshot). The message says how much is free and how much is needed.
+/// </summary>
+public sealed class StateBackupSpaceException(string message) : IOException(message);
 
 /// <summary>What one backup did.</summary>
 /// <param name="Directory">The new backup's folder.</param>
@@ -36,6 +52,23 @@ public sealed partial class StateBackupJob(StateDatabase state, IReadOnlyList<St
         !System.IO.Directory.Exists(directory) ? [] :
         [.. System.IO.Directory.EnumerateDirectories(directory).Where(d => BackupName.IsMatch(Path.GetFileName(d)) && File.Exists(Path.Combine(d, "manifest.json"))).OrderByDescending(d => Path.GetFileName(d), StringComparer.Ordinal)];
 
+    /// <summary>
+    /// What a snapshot leaves free on its disk at the least: 1 GiB, beside room for one more snapshot as large as the newest. A backup folder on the
+    /// disk of the state database or the services' volumes would otherwise fill it, and stop them.
+    /// </summary>
+    public const long FreeSpaceFloor = 1L << 30;
+
+    /// <summary>The free bytes of the disk that holds <paramref name="folder"/>, or null when the disk cannot say.</summary>
+    public static long? FreeBytesOf(string folder)
+    {
+        try { return new DriveInfo(Path.GetFullPath(folder)).AvailableFreeSpace; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            // recovery: a disk that cannot say is not refused; the write itself fails if it is full
+            return null;
+        }
+    }
+
     public async Task<StateBackupResult> RunAsync(CancellationToken ct)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(settings.Keep, 1);
@@ -43,6 +76,7 @@ public sealed partial class StateBackupJob(StateDatabase state, IReadOnlyList<St
         var started = _time.GetTimestamp();
         var root = Path.GetFullPath(settings.Directory);
         System.IO.Directory.CreateDirectory(root);
+        CheckFreeSpace(root);
         var name = $"state-{_time.GetUtcNow().UtcDateTime.ToString("yyyyMMdd'T'HHmmss'Z'", CultureInfo.InvariantCulture)}";
         var final = Path.Combine(root, name);
         for (var i = 2; System.IO.Directory.Exists(final); i++) final = Path.Combine(root, $"{name}-{i}");   // two backups in one second
@@ -54,6 +88,7 @@ public sealed partial class StateBackupJob(StateDatabase state, IReadOnlyList<St
         try
         {
             written = await StateSnapshotWriter.WriteAsync(state, modules, scope, partial, new SnapshotOptions { ExportEvenIfInUse = true }, null, ct).ConfigureAwait(false);
+            if (settings.Also is { } also) await also(partial, ct).ConfigureAwait(false);
             if (settings.Verify)
             {
                 var check = await new StateSnapshotService().VerifyAsync(partial, null, ct).ConfigureAwait(false);
@@ -83,4 +118,29 @@ public sealed partial class StateBackupJob(StateDatabase state, IReadOnlyList<St
 
         return new StateBackupResult(final, written.Rows, written.Tables, written.PayloadFiles, written.PayloadBytes, verified, pruned, _time.GetElapsedTime(started));
     }
+
+    // refuses the snapshot before anything is written when the disk would keep less than the floor free
+    private void CheckFreeSpace(string root)
+    {
+        if ((settings.FreeSpace ?? FreeBytesOf)(root) is not { } free) return;
+        var newest = List(root).FirstOrDefault() is { } last ? SizeOf(last) : 0;
+        var needed = newest + FreeSpaceFloor;
+        if (free < needed)
+            throw new StateBackupSpaceException(
+                $"No snapshot was written: the disk of the backup folder has {Bytes(free)} free, and a snapshot needs {Bytes(needed)} ({Bytes(newest)} for a snapshot as large as the newest, and {Bytes(FreeSpaceFloor)} left free). Free space on that disk, lower `keep`, or move the backup folder to another disk.");
+    }
+
+    private static long SizeOf(string folder)
+    {
+        try { return new DirectoryInfo(folder).EnumerateFiles("*", SearchOption.AllDirectories).Sum(f => f.Length); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // recovery: a snapshot that cannot be measured counts as empty; the floor still applies
+            return 0;
+        }
+    }
+
+    private static string Bytes(long bytes) => bytes >= 1L << 30
+        ? (bytes / (double)(1L << 30)).ToString("0.#", CultureInfo.InvariantCulture) + " GiB"
+        : (bytes / (double)(1L << 20)).ToString("0.#", CultureInfo.InvariantCulture) + " MiB";
 }

@@ -176,6 +176,7 @@ public static class GatewayManagementHost
             State = stateSettings,
             StateFrom = $"file {serverYaml}",
             BackupBase = dataDirectory,
+            Backup = app.Services.GetService<DbDataKit.Recovery.ServerBackup>() is { } backup ? backup.Plan : null,
             StateDatabase = state,
             RunsService = DbDataGateway.Server.State.GatewayState.ServiceId,
             Modules = [.. DbDataGateway.Server.State.GatewayState.Modules.Select(m => m.Name)],

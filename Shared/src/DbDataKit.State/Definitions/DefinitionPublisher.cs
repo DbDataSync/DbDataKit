@@ -14,7 +14,11 @@ public sealed record ArtifactRef(string Path, string Sha256, long Size, string? 
 public sealed record DefinitionArtifact(string Path, string Sha256, long Size, string? MediaType, Guid PayloadId);
 
 /// <summary>What a channel has of a definition: the active version (null when none), the one before it, and the staged one.</summary>
-public sealed record DefinitionHead(string Kind, string Name, string Channel, int? Active, int? Previous, int? Staged);
+public sealed record DefinitionHead(string Kind, string Name, string Channel, int? Active, int? Previous, int? Staged)
+{
+    /// <summary>The named deployment this is what of; null for a channel's own (its implicit deployment).</summary>
+    public string? Deployment { get; init; }
+}
 
 /// <summary>What a slot is bound to in a channel.</summary>
 public sealed record DefinitionBinding(string Channel, string Kind, string Name, string Slot, string BoundTo, int Revision, string BoundBy, DateTimeOffset BoundAt);
@@ -37,13 +41,21 @@ public sealed record ResolvedSlot(string Slot, SlotAccess Access, string? BoundT
 /// <param name="Format">The format of the manifest (24a UC01, numbered from 1 per kind); null takes what the kind reads from the manifest (<see cref="DefinitionKind.FormatOf"/>), or 1.</param>
 /// <param name="Build">The build record the version was deployed from, as the text the publisher sent and signed (where it was built, the commit, what its checks found); stored with the version as it is, null when none was sent.</param>
 public sealed record PublishRequest(string Kind, string Name, string Manifest, string By, string Channel = DefinitionStore.Production, PublishMode? Mode = null, IReadOnlyList<string>? DependsOn = null,
-    string? Note = null, IReadOnlyList<ArtifactRef>? Artifacts = null, string? Progress = null, int? ExpectedVersion = null, int? Format = null, string? Signature = null, string? Signer = null, string? Build = null, string? Hold = null);
+    string? Note = null, IReadOnlyList<ArtifactRef>? Artifacts = null, string? Progress = null, int? ExpectedVersion = null, int? Format = null, string? Signature = null, string? Signer = null, string? Build = null, string? Hold = null)
+{
+    /// <summary>The named deployment the version goes into (registered with <see cref="DefinitionDeployments.Register"/>); null puts it in <see cref="Channel"/>'s implicit deployment.</summary>
+    public string? Deployment { get; init; }
+}
 
 /// <summary>
 /// A staged version that waits for an administrator (<see cref="PublishRequest.Hold"/>): it is prepared as any staged version is, and is not activated by itself; an administrator's activation ends the wait.
 /// <paramref name="Reason"/> is what the publisher said it waits for (a preflight on the staged version, by whom).
 /// </summary>
-public sealed record StagedHold(string Kind, string Name, string Channel, int Version, string Reason, string HeldBy, DateTimeOffset HeldAt);
+public sealed record StagedHold(string Kind, string Name, string Channel, int Version, string Reason, string HeldBy, DateTimeOffset HeldAt)
+{
+    /// <summary>The named deployment the hold is in; null for a channel's own.</summary>
+    public string? Deployment { get; init; }
+}
 
 /// <summary>What a publish did: the version, whether anything changed (the same content again changes nothing), and the mode it took.</summary>
 public sealed record PublishResult(DefinitionVersion Version, bool Changed, PublishMode Mode);
@@ -55,7 +67,11 @@ public sealed record ActivationResult(bool Activated, StageProgress Progress, De
 /// What a pointer change hands the work that must happen in the same transaction (plan 30 section 3.5): the connection and transaction the change is written on, and the versions it moves between
 /// (<paramref name="From"/> null when nothing was active). The work runs after the pointer moved and before the transaction commits; if it throws, the pointer does not move.
 /// </summary>
-public sealed record DefinitionChange(DbConnection Connection, DbTransaction Transaction, string Kind, string Name, string Channel, int? From, int To);
+public sealed record DefinitionChange(DbConnection Connection, DbTransaction Transaction, string Kind, string Name, string Channel, int? From, int To)
+{
+    /// <summary>The named deployment the pointer moved in; null for a channel's own.</summary>
+    public string? Deployment { get; init; }
+}
 
 /// <summary>
 /// Plan 30's life cycle on the <c>definitions</c> module (R15): publish (serve or stage), activate, switch, rollback, retire and bind, each in one transaction with an event, each with an
@@ -151,7 +167,8 @@ public sealed partial class DefinitionPublisher
         {
             using var connection = _database.OpenConnection();
             using var transaction = connection.BeginTransaction();
-            var head = ReadHead(connection, transaction, request.Kind, request.Name, request.Channel);
+            var place = request.Deployment is { } deployment ? Named(connection, transaction, deployment) : ForWrite(connection, transaction, request.Channel, now);
+            var head = ReadHead(connection, transaction, request.Kind, request.Name, place);
             var active = head is { Active: > 0 } ? _store.ReadVersion(connection, transaction, request.Kind, request.Name, head.Active) : null;
             var staged = head?.Staged is { } s ? _store.ReadVersion(connection, transaction, request.Kind, request.Name, s) : null;
 
@@ -165,7 +182,7 @@ public sealed partial class DefinitionPublisher
                 // the same content staged again: a hold asked now holds it, so the wait the publisher asked for is there either way
                 if (staged?.Hash == hash && request.Hold is not null)
                 {
-                    PutHold(connection, transaction, request.Kind, request.Name, request.Channel, staged.Version, request.Hold, request.By, now);
+                    PutHold(connection, transaction, request.Kind, request.Name, place, staged.Version, request.Hold, request.By, now);
                     transaction.Commit();
                 }
                 return new PublishResult(staged?.Hash == hash ? staged : active!, false, mode);
@@ -200,19 +217,19 @@ public sealed partial class DefinitionPublisher
             if (mode == PublishMode.Serve)
             {
                 CheckInstancesRead(connection, transaction, request.Kind, request.Name, stored.Version, stored.Format);
-                if (_kinds is not null) CheckCanBeActive(connection, transaction, request.Kind, request.Name, request.Channel, stored, depends: stored.DependsOn);
+                if (_kinds is not null) CheckCanBeActive(connection, transaction, request.Kind, request.Name, place, stored, depends: stored.DependsOn);
                 var after = new Pointer(stored.Version, head is { Active: > 0 } ? head.Active : null, head?.Staged == stored.Version ? null : head?.Staged, head?.StagedAt, head?.StagedBy);
-                Save(connection, transaction, request.Kind, request.Name, request.Channel, after, head is not null, activeChanged: true, request.By, now);
-                Log(connection, transaction, "publish", request.Kind, request.Name, request.Channel, stored.Version, request.By, now);
+                Save(connection, transaction, request.Kind, request.Name, place, after, head is not null, activeChanged: true, request.By, now);
+                Log(connection, transaction, "publish", request.Kind, request.Name, place, stored.Version, request.By, now);
             }
             else
             {
-                CheckSlots(connection, transaction, request.Kind, request.Name, request.Channel, stored);
+                CheckSlots(connection, transaction, request.Kind, request.Name, place, stored);
                 var after = new Pointer(head?.Active ?? 0, head?.Previous, stored.Version, now, request.By);
-                Save(connection, transaction, request.Kind, request.Name, request.Channel, after, head is not null, activeChanged: false, request.By, now);
-                Log(connection, transaction, "stage", request.Kind, request.Name, request.Channel, stored.Version, request.By, now, request.Hold is null ? null : "hold: " + request.Hold);
-                if (request.Hold is not null) PutHold(connection, transaction, request.Kind, request.Name, request.Channel, stored.Version, request.Hold, request.By, now);
-                else RemoveHold(connection, transaction, request.Kind, request.Name, request.Channel);
+                Save(connection, transaction, request.Kind, request.Name, place, after, head is not null, activeChanged: false, request.By, now);
+                Log(connection, transaction, "stage", request.Kind, request.Name, place, stored.Version, request.By, now, request.Hold is null ? null : "hold: " + request.Hold);
+                if (request.Hold is not null) PutHold(connection, transaction, request.Kind, request.Name, place, stored.Version, request.Hold, request.By, now);
+                else RemoveHold(connection, transaction, request.Kind, request.Name, place);
             }
 
             transaction.Commit();
@@ -225,7 +242,7 @@ public sealed partial class DefinitionPublisher
     /// <summary>Makes the staged version active; the one it replaces becomes the previous version. Refused when nothing is staged, a dependency is not active, a slot is unbound or approval is missing.</summary>
     /// <param name="inTransaction">Work that must happen in the same transaction as the pointer (a progress migration, a projection rebuild); see <see cref="DefinitionChange"/>.</param>
     public DefinitionVersion Activate(string kind, string name, string by, string channel = DefinitionStore.Production, int? expectedVersion = null, string? note = null, Action<DefinitionChange>? inTransaction = null) =>
-        Run(kind, name, channel, connection => ActivateIn(connection.Connection, connection.Transaction, kind, name, channel, by, expectedVersion, "activate", note, inTransaction: inTransaction)
+        Run(kind, name, Target.Of(channel), connection => ActivateIn(connection.Connection, connection.Transaction, kind, name, connection.Place, by, expectedVersion, "activate", note, inTransaction: inTransaction)
             ?? throw new DefinitionConflictException($"The {kind} '{name}' was activated by someone else while this call was activating it; read it again.", expectedVersion ?? 0, 0));
 
     /// <summary>Activates the staged version when every instance in <paramref name="live"/> has it ready, in one transaction with the check; otherwise nothing changes and the progress says who is not ready.</summary>
@@ -237,11 +254,12 @@ public sealed partial class DefinitionPublisher
         {
             using var connection = _database.OpenConnection();
             using var transaction = connection.BeginTransaction();
-            var progress = Status.Progress(connection, transaction, kind, name, channel, live);
-            if (progress.StagedVersion is null) throw new DefinitionNotFoundException($"The {kind} '{name}' has nothing staged in channel '{channel}'.");
+            var place = ForWrite(connection, transaction, channel, now);
+            var progress = Status.Progress(connection, transaction, kind, name, place, live);
+            if (progress.StagedVersion is null) throw new DefinitionNotFoundException($"The {kind} '{name}' has nothing staged in {place}.");
             if (!progress.IsAllReady) return new ActivationResult(false, progress, null);
-            if (ReadHold(connection, transaction, kind, name, channel) is { } held && held.Version == progress.StagedVersion) return new ActivationResult(false, progress, null, Held: held);
-            var version = ActivateIn(connection, transaction, kind, name, channel, by, null, "activate", $"automatic: {progress.Describe()}", now, inTransaction);
+            if (ReadHold(connection, transaction, kind, name, place) is { } held && held.Version == progress.StagedVersion) return new ActivationResult(false, progress, null, Held: held);
+            var version = ActivateIn(connection, transaction, kind, name, place, by, null, "activate", $"automatic: {progress.Describe()}", now, inTransaction);
             if (version is null) return new ActivationResult(false, progress, null, AlreadyDone: true);
             transaction.Commit();
             return new ActivationResult(true, progress, version);
@@ -260,10 +278,11 @@ public sealed partial class DefinitionPublisher
         {
             using var connection = _database.OpenConnection();
             using var transaction = connection.BeginTransaction();
-            var progress = Status.Progress(connection, transaction, kind, name, channel, live);
-            if (progress.StagedVersion is null) throw new DefinitionNotFoundException($"The {kind} '{name}' has nothing staged in channel '{channel}'.");
+            var place = ForWrite(connection, transaction, channel, now);
+            var progress = Status.Progress(connection, transaction, kind, name, place, live);
+            if (progress.StagedVersion is null) throw new DefinitionNotFoundException($"The {kind} '{name}' has nothing staged in {place}.");
             var note = $"anyway: activated by {actor} with {progress.Describe()}{(string.IsNullOrWhiteSpace(reason) ? "" : $"; reason: {reason}")}{(extraNote is null ? "" : "; " + extraNote)}";
-            var version = ActivateIn(connection, transaction, kind, name, channel, actor, null, "activate", note, now, inTransaction);
+            var version = ActivateIn(connection, transaction, kind, name, place, actor, null, "activate", note, now, inTransaction);
             if (version is null) return new ActivationResult(false, progress, null, AlreadyDone: true);
             transaction.Commit();
             return new ActivationResult(true, progress, version);
@@ -272,21 +291,21 @@ public sealed partial class DefinitionPublisher
 
     /// <summary>Points the channel at any stored version (promotion). The same version again changes nothing.</summary>
     public DefinitionVersion Switch(string kind, string name, int version, string by, string channel = DefinitionStore.Production, int? expectedVersion = null, Action<DefinitionChange>? inTransaction = null, string? note = null) =>
-        Run(kind, name, channel, c => SwitchIn(c, kind, name, version, by, channel, expectedVersion, inTransaction, note));
+        Run(kind, name, Target.Of(channel), c => SwitchIn(c, kind, name, version, by, c.Place, expectedVersion, inTransaction, note));
 
-    private DefinitionVersion SwitchIn(Scope c, string kind, string name, int version, string by, string channel, int? expectedVersion, Action<DefinitionChange>? inTransaction, string? note)
+    private DefinitionVersion SwitchIn(Scope c, string kind, string name, int version, string by, Place place, int? expectedVersion, Action<DefinitionChange>? inTransaction, string? note)
     {
-        var head = ReadHead(c.Connection, c.Transaction, kind, name, channel);
+        var head = ReadHead(c.Connection, c.Transaction, kind, name, place);
         CheckExpected(kind, name, expectedVersion, head);
         if (_store.ReadVersion(c.Connection, c.Transaction, kind, name, version) is not { } wanted) throw new DefinitionNotFoundException($"'{name}' has no version {version}.");
         if (head is { Active: > 0 } already && already.Active == version) return wanted;
         CheckInstancesRead(c.Connection, c.Transaction, kind, name, wanted.Version, wanted.Format);
-        if (_kinds is not null) CheckCanBeActive(c.Connection, c.Transaction, kind, name, channel, wanted, wanted.DependsOn);
+        if (_kinds is not null) CheckCanBeActive(c.Connection, c.Transaction, kind, name, place, wanted, wanted.DependsOn);
         var after = new Pointer(version, head is { Active: > 0 } ? head.Active : null, head?.Staged == version ? null : head?.Staged, head?.StagedAt, head?.StagedBy);
-        if (!Save(c.Connection, c.Transaction, kind, name, channel, after, head is not null, activeChanged: true, by, c.Now, head is null ? null : new Guard(head.Active, null, false)))
+        if (!Save(c.Connection, c.Transaction, kind, name, place, after, head is not null, activeChanged: true, by, c.Now, head is null ? null : new Guard(head.Active, null, false)))
             throw new DefinitionConflictException($"The {kind} '{name}' was changed by someone else while this call switched it; read it again.", expectedVersion ?? 0, head?.Active ?? 0);
-        inTransaction?.Invoke(new DefinitionChange(c.Connection, c.Transaction, kind, name, channel, head is { Active: > 0 } ? head.Active : null, version));
-        Log(c.Connection, c.Transaction, "switch", kind, name, channel, version, by, c.Now, note);
+        inTransaction?.Invoke(new DefinitionChange(c.Connection, c.Transaction, kind, name, place.Channel, head is { Active: > 0 } ? head.Active : null, version) { Deployment = place.Deployment });
+        Log(c.Connection, c.Transaction, "switch", kind, name, place, version, by, c.Now, note);
         return wanted;
     }
 
@@ -296,7 +315,7 @@ public sealed partial class DefinitionPublisher
     /// for any promotion). If any step is refused nothing moves. Returns the versions that moved, dependencies first.
     /// </summary>
     public IReadOnlyList<DefinitionVersion> PromoteWithDependencies(string kind, string name, int version, string by, string channel = DefinitionStore.Production, string? note = null) =>
-        Run(kind, name, channel, c =>
+        Run(kind, name, Target.Of(channel), c =>
         {
             var moved = new List<DefinitionVersion>();
             var seen = new HashSet<(string, string)>();
@@ -308,11 +327,11 @@ public sealed partial class DefinitionPublisher
                 {
                     if (Dependency().Match(text) is not { Success: true, Groups: var g } || !g[3].Success) continue;
                     var dk = g[1].Value; var dn = g[2].Value; var dv = int.Parse(g[3].Value, System.Globalization.CultureInfo.InvariantCulture);
-                    if (ReadHead(c.Connection, c.Transaction, dk, dn, channel) is { Active: > 0 } head && head.Active == dv) continue;
+                    if (ReadHead(c.Connection, c.Transaction, dk, dn, c.Place) is { Active: > 0 } head && head.Active == dv) continue;
                     Carry(dk, dn, dv);
                 }
-                var before = ReadHead(c.Connection, c.Transaction, k, n, channel);
-                var done = SwitchIn(c, k, n, v, by, channel, null, null, note);
+                var before = ReadHead(c.Connection, c.Transaction, k, n, c.Place);
+                var done = SwitchIn(c, k, n, v, by, c.Place, null, null, note);
                 if (before is not { Active: > 0 } || before.Active != v) moved.Add(done);
             }
             Carry(kind, name, version);
@@ -321,20 +340,20 @@ public sealed partial class DefinitionPublisher
 
     /// <summary>Returns the channel to the version it had before the current one.</summary>
     public DefinitionVersion Rollback(string kind, string name, string by, string channel = DefinitionStore.Production, int? expectedVersion = null, Action<DefinitionChange>? inTransaction = null, string? note = null) =>
-        Run(kind, name, channel, c => RollbackIn(c, kind, name, by, channel, expectedVersion, inTransaction, note));
+        Run(kind, name, Target.Of(channel), c => RollbackIn(c, kind, name, by, c.Place, expectedVersion, inTransaction, note));
 
-    private DefinitionVersion RollbackIn(Scope c, string kind, string name, string by, string channel, int? expectedVersion, Action<DefinitionChange>? inTransaction, string? note)
+    private DefinitionVersion RollbackIn(Scope c, string kind, string name, string by, Place place, int? expectedVersion, Action<DefinitionChange>? inTransaction, string? note)
     {
-        var head = ReadHead(c.Connection, c.Transaction, kind, name, channel);
+        var head = ReadHead(c.Connection, c.Transaction, kind, name, place);
         CheckExpected(kind, name, expectedVersion, head);
-        var target = head?.Previous ?? throw new DefinitionNotFoundException($"'{name}' on {channel} has no earlier version to return to.");
+        var target = head?.Previous ?? throw new DefinitionNotFoundException($"'{name}' in {place} has no earlier version to return to.");
         var wanted = _store.ReadVersion(c.Connection, c.Transaction, kind, name, target) ?? throw new DefinitionNotFoundException($"'{name}' has no version {target}.");
         CheckInstancesRead(c.Connection, c.Transaction, kind, name, wanted.Version, wanted.Format);
         var after = new Pointer(target, head.Active > 0 ? head.Active : null, head.Staged, head.StagedAt, head.StagedBy);
-        if (!Save(c.Connection, c.Transaction, kind, name, channel, after, true, activeChanged: true, by, c.Now, new Guard(head.Active, null, false)))
+        if (!Save(c.Connection, c.Transaction, kind, name, place, after, true, activeChanged: true, by, c.Now, new Guard(head.Active, null, false)))
             throw new DefinitionConflictException($"The {kind} '{name}' was changed by someone else while this call rolled it back; read it again.", expectedVersion ?? 0, head.Active);
-        inTransaction?.Invoke(new DefinitionChange(c.Connection, c.Transaction, kind, name, channel, head.Active > 0 ? head.Active : null, target));
-        Log(c.Connection, c.Transaction, "rollback", kind, name, channel, target, by, c.Now, note);
+        inTransaction?.Invoke(new DefinitionChange(c.Connection, c.Transaction, kind, name, place.Channel, head.Active > 0 ? head.Active : null, target) { Deployment = place.Deployment });
+        Log(c.Connection, c.Transaction, "rollback", kind, name, place, target, by, c.Now, note);
         return wanted;
     }
 
@@ -343,34 +362,34 @@ public sealed partial class DefinitionPublisher
     /// A dependency that another active definition of the channel pins at the version it has now is not moved (the other would lose what it was published against): the rollback is refused naming that definition.
     /// </summary>
     public IReadOnlyList<DefinitionVersion> RollbackWithDependencies(string kind, string name, string by, string channel = DefinitionStore.Production, string? note = null) =>
-        Run(kind, name, channel, c =>
+        Run(kind, name, Target.Of(channel), c =>
         {
-            var restored = RollbackIn(c, kind, name, by, channel, null, null, note);
+            var restored = RollbackIn(c, kind, name, by, c.Place, null, null, note);
             var moved = new List<DefinitionVersion> { restored };
             foreach (var text in restored.DependsOn)
             {
                 if (Dependency().Match(text) is not { Success: true, Groups: var g } || !g[3].Success) continue;
                 var dk = g[1].Value; var dn = g[2].Value; var dv = int.Parse(g[3].Value, System.Globalization.CultureInfo.InvariantCulture);
-                if (ReadHead(c.Connection, c.Transaction, dk, dn, channel) is not { Active: > 0 } head || head.Active == dv) continue;
-                var pinnedBy = ActiveDependents(c, dk, dn, head.Active, channel).FirstOrDefault(d => d != (kind, name));
+                if (ReadHead(c.Connection, c.Transaction, dk, dn, c.Place) is not { Active: > 0 } head || head.Active == dv) continue;
+                var pinnedBy = ActiveDependents(c, dk, dn, head.Active, c.Place).FirstOrDefault(d => d != (kind, name));
                 if (pinnedBy != default)
-                    throw new PublishRefusedException(PublishRefusal.DependencyNotActive, $"The {kind} '{name}' cannot go back to version {restored.Version} in channel '{channel}': it was published against {dk}:{dn}@{dv}, which is at version {head.Active}, and the {pinnedBy.Kind} '{pinnedBy.Name}' needs that version.");
-                moved.Add(SwitchIn(c, dk, dn, dv, by, channel, null, null, note));
+                    throw new PublishRefusedException(PublishRefusal.DependencyNotActive, $"The {kind} '{name}' cannot go back to version {restored.Version} in {c.Place}: it was published against {dk}:{dn}@{dv}, which is at version {head.Active}, and the {pinnedBy.Kind} '{pinnedBy.Name}' needs that version.");
+                moved.Add(SwitchIn(c, dk, dn, dv, by, c.Place, null, null, note));
             }
             return (IReadOnlyList<DefinitionVersion>)moved;
         });
 
     /// <summary>The active definitions of a channel (of every registered kind) whose version pins <c>kind:name@version</c>.</summary>
-    private List<(string Kind, string Name)> ActiveDependents(Scope c, string kind, string name, int version, string channel)
+    private List<(string Kind, string Name)> ActiveDependents(Scope c, string kind, string name, int version, Place place)
     {
         var pin = $"{kind}:{name}@{version}";
         var found = new List<(string, string)>();
         foreach (var registered in _kinds!.All)
         {
             var names = new List<(string Name, int Version)>();
-            using (var command = _database.Command(Module, c.Connection, c.Transaction, "SELECT name, version FROM {table:definition_serving} WHERE kind = $kind AND channel = $channel ORDER BY name;"))
+            using (var command = _database.Command(Module, c.Connection, c.Transaction, "SELECT name, version FROM {table:deployment_serving} WHERE kind = $kind AND deployment = $deployment ORDER BY name;"))
             {
-                command.Bind(_database, "kind", registered.Name).Bind(_database, "channel", channel);
+                command.Bind(_database, "kind", registered.Name).Bind(_database, "deployment", place.Key);
                 using var reader = command.ExecuteReader();
                 while (reader.Read()) if (reader.Int32(1) > 0) names.Add((reader.GetString(0), reader.Int32(1)));
             }
@@ -381,19 +400,24 @@ public sealed partial class DefinitionPublisher
     }
 
     /// <summary>Stops serving a definition in a channel (and drops what it had staged there); the versions and bindings stay. False when the channel had neither.</summary>
-    public bool Retire(string kind, string name, string by, string channel = DefinitionStore.Production, int? expectedVersion = null)
+    public bool Retire(string kind, string name, string by, string channel = DefinitionStore.Production, int? expectedVersion = null) =>
+        RetireIn(kind, name, by, Target.Of(channel), expectedVersion);
+
+    private bool RetireIn(string kind, string name, string by, Target target, int? expectedVersion)
     {
-        DefinitionStore.Check(kind, name, channel);
+        DefinitionStore.Check(kind, name, target.Channel ?? DefinitionStore.Production);
         var now = _database.Time.GetUtcNow();
         return _database.Retry(() =>
         {
             using var connection = _database.OpenConnection();
             using var transaction = connection.BeginTransaction();
-            if (ReadHead(connection, transaction, kind, name, channel) is not { } head) return false;
+            var found = target.Deployment is { } deployment ? Named(connection, transaction, deployment) : ForRead(connection, transaction, target.Channel!);
+            if (found is not { } place) return false;
+            if (ReadHead(connection, transaction, kind, name, place) is not { } head) return false;
             CheckExpected(kind, name, expectedVersion, head);
-            using var delete = _database.Command(Module, connection, transaction, "DELETE FROM {table:definition_serving} WHERE kind = $kind AND name = $name AND channel = $channel;");
-            delete.Bind(_database, "kind", kind).Bind(_database, "name", name).Bind(_database, "channel", channel).ExecuteNonQuery();
-            Log(connection, transaction, "retire", kind, name, channel, head.Active, by, now);
+            using var delete = _database.Command(Module, connection, transaction, "DELETE FROM {table:deployment_serving} WHERE kind = $kind AND name = $name AND deployment = $deployment;");
+            delete.Bind(_database, "kind", kind).Bind(_database, "name", name).Bind(_database, "deployment", place.Key).ExecuteNonQuery();
+            Log(connection, transaction, "retire", kind, name, place, head.Active, by, now);
             transaction.Commit();
             return true;
         });
@@ -412,7 +436,7 @@ public sealed partial class DefinitionPublisher
             if (IsApproved(connection, transaction, kind, name, version)) return;
             using var update = _database.Command(Module, connection, transaction, "UPDATE {table:definition_version} SET approved_by = $by, approved_at = $now WHERE kind = $kind AND name = $name AND version = $version;");
             update.Bind(_database, "by", by).Bind(_database, "now", now).Bind(_database, "kind", kind).Bind(_database, "name", name).Bind(_database, "version", (long)existing.Version).ExecuteNonQuery();
-            Log(connection, transaction, "approve", kind, name, "-", version, by, now);
+            Log(connection, transaction, "approve", kind, name, new Place(DefinitionDeployments.NoDeployment, DefinitionDeployments.NoDeployment, null), version, by, now);
             transaction.Commit();
         });
     }
@@ -510,8 +534,9 @@ public sealed partial class DefinitionPublisher
         {
             using var connection = _database.OpenConnection();
             using var transaction = connection.BeginTransaction();
-            var active = ReadHead(connection, transaction, kind, name, channel)?.Active ?? 0;
-            Log(connection, transaction, action, kind, name, channel, active, by, now, slots);
+            var place = ForWrite(connection, transaction, channel, now);
+            var active = ReadHead(connection, transaction, kind, name, place)?.Active ?? 0;
+            Log(connection, transaction, action, kind, name, place, active, by, now, slots);
             transaction.Commit();
         });
 
@@ -520,11 +545,11 @@ public sealed partial class DefinitionPublisher
     /// that version staged (another caller activated or replaced it).
     /// </summary>
     public bool HoldStaged(string kind, string name, string channel, int version, string reason, string by) =>
-        Run(kind, name, channel, scope =>
+        Run(kind, name, Target.Of(channel), scope =>
         {
-            if (ReadHead(scope.Connection, scope.Transaction, kind, name, channel)?.Staged != version) return false;
-            PutHold(scope.Connection, scope.Transaction, kind, name, channel, version, reason, by, scope.Now);
-            Log(scope.Connection, scope.Transaction, "hold", kind, name, channel, version, by, scope.Now, "hold: " + reason);
+            if (ReadHead(scope.Connection, scope.Transaction, kind, name, scope.Place)?.Staged != version) return false;
+            PutHold(scope.Connection, scope.Transaction, kind, name, scope.Place, version, reason, by, scope.Now);
+            Log(scope.Connection, scope.Transaction, "hold", kind, name, scope.Place, version, by, scope.Now, "hold: " + reason);
             return true;
         });
 
@@ -535,7 +560,7 @@ public sealed partial class DefinitionPublisher
         _database.Retry(() =>
         {
             using var connection = _database.OpenConnection();
-            return ReadHold(connection, null, kind, name, channel) is { } held && ReadHead(connection, null, kind, name, channel)?.Staged == held.Version ? held : null;
+            return ForRead(connection, null, channel) is { } place && ReadHold(connection, null, kind, name, place) is { } held && ReadHead(connection, null, kind, name, place)?.Staged == held.Version ? held : null;
         });
 
     /// <summary>What a channel has of a definition, or null when it has nothing (neither active nor staged).</summary>
@@ -543,7 +568,7 @@ public sealed partial class DefinitionPublisher
         _database.Retry(() =>
         {
             using var connection = _database.OpenConnection();
-            return ReadHead(connection, null, kind, name, channel) is { } head ? ToHead(kind, name, channel, head) : null;
+            return ForRead(connection, null, channel) is { } place && ReadHead(connection, null, kind, name, place) is { } head ? ToHead(kind, name, place, head) : null;
         });
 
     /// <summary>The heads of every definition of a kind in a channel.</summary>
@@ -551,14 +576,84 @@ public sealed partial class DefinitionPublisher
         _database.Retry(() =>
         {
             using var connection = _database.OpenConnection();
-            using var command = _database.Command(Module, connection, "SELECT name, version, previous_version, staged_version FROM {table:definition_serving} WHERE kind = $kind AND channel = $channel ORDER BY name;");
-            command.Bind(_database, "kind", kind).Bind(_database, "channel", channel);
-            using var reader = command.ExecuteReader();
-            var found = new List<DefinitionHead>();
-            while (reader.Read())
-                found.Add(ToHead(kind, reader.GetString(0), channel, new Pointer(reader.Int32(1), reader.NullableInt32(2), reader.NullableInt32(3), null, null)));
-            return (IReadOnlyList<DefinitionHead>)found;
+            return ForRead(connection, null, channel) is { } place ? HeadsIn(connection, kind, place) : [];
         });
+
+    private IReadOnlyList<DefinitionHead> HeadsIn(DbConnection connection, string kind, Place place)
+    {
+        using var command = _database.Command(Module, connection, "SELECT name, version, previous_version, staged_version FROM {table:deployment_serving} WHERE kind = $kind AND deployment = $deployment ORDER BY name;");
+        command.Bind(_database, "kind", kind).Bind(_database, "deployment", place.Key);
+        using var reader = command.ExecuteReader();
+        var found = new List<DefinitionHead>();
+        while (reader.Read())
+            found.Add(ToHead(kind, reader.GetString(0), place, new Pointer(reader.Int32(1), reader.NullableInt32(2), reader.NullableInt32(3), null, null)));
+        return found;
+    }
+
+    /// <summary>The life cycle of the definitions served in the named deployment <paramref name="deployment"/> (registered with <see cref="DefinitionDeployments.Register"/>).</summary>
+    public DeploymentDefinitions Deployment(string deployment)
+    {
+        DefinitionDeployments.CheckName(deployment, nameof(deployment));
+        return new DeploymentDefinitions(this, deployment);
+    }
+
+    /// <summary>
+    /// What a named deployment serves, and its changes: the same life cycle as a channel's (publish, activate, switch, rollback, retire), kept apart from the channel's own and from every other
+    /// deployment's. The slots a version declares are checked against the bindings of the deployment's channel.
+    /// </summary>
+    public sealed class DeploymentDefinitions
+    {
+        private readonly DefinitionPublisher _publisher;
+
+        internal DeploymentDefinitions(DefinitionPublisher publisher, string name)
+        {
+            _publisher = publisher;
+            Name = name;
+        }
+
+        /// <summary>The deployment's name.</summary>
+        public string Name { get; }
+
+        /// <summary>Stores the next version and serves or stages it in the deployment (<see cref="PublishRequest.Channel"/> is not read).</summary>
+        public PublishResult Publish(PublishRequest request, Func<string, string?>? validate = null) => _publisher.Publish(request with { Deployment = Name }, validate);
+
+        /// <summary>Makes the deployment's staged version active.</summary>
+        public DefinitionVersion Activate(string kind, string name, string by, int? expectedVersion = null, string? note = null) =>
+            _publisher.Run(kind, name, Target.InDeployment(Name), c => _publisher.ActivateIn(c.Connection, c.Transaction, kind, name, c.Place, by, expectedVersion, "activate", note)
+                ?? throw new DefinitionConflictException($"The {kind} '{name}' was activated by someone else while this call was activating it; read it again.", expectedVersion ?? 0, 0));
+
+        /// <summary>Points the deployment at any stored version of the definition.</summary>
+        public DefinitionVersion Switch(string kind, string name, int version, string by, int? expectedVersion = null, string? note = null) =>
+            _publisher.Run(kind, name, Target.InDeployment(Name), c => _publisher.SwitchIn(c, kind, name, version, by, c.Place, expectedVersion, null, note));
+
+        /// <summary>Returns the deployment to the version it had before the current one.</summary>
+        public DefinitionVersion Rollback(string kind, string name, string by, int? expectedVersion = null, string? note = null) =>
+            _publisher.Run(kind, name, Target.InDeployment(Name), c => _publisher.RollbackIn(c, kind, name, by, c.Place, expectedVersion, null, note));
+
+        /// <summary>Stops serving the definition in the deployment; false when it had nothing of it.</summary>
+        public bool Retire(string kind, string name, string by, int? expectedVersion = null) => _publisher.RetireIn(kind, name, by, Target.InDeployment(Name), expectedVersion);
+
+        /// <summary>What the deployment has of a definition, or null when it has nothing.</summary>
+        public DefinitionHead? Head(string kind, string name) =>
+            _publisher._database.Retry(() =>
+            {
+                using var connection = _publisher._database.OpenConnection();
+                var place = _publisher.Named(connection, null, Name);
+                return _publisher.ReadHead(connection, null, kind, name, place) is { } head ? ToHead(kind, name, place, head) : null;
+            });
+
+        /// <summary>The heads of every definition of a kind in the deployment.</summary>
+        public IReadOnlyList<DefinitionHead> Heads(string kind) =>
+            _publisher._database.Retry(() =>
+            {
+                using var connection = _publisher._database.OpenConnection();
+                return _publisher.HeadsIn(connection, kind, _publisher.Named(connection, null, Name));
+            });
+
+        /// <summary>The version the deployment serves of a definition; null when none is active.</summary>
+        public DefinitionVersion? Current(string kind, string name) =>
+            Head(kind, name) is { Active: { } active } ? _publisher._store.Get(kind, name, active) : null;
+    }
 
     /// <summary>The files of a stored version.</summary>
     public IReadOnlyList<DefinitionArtifact> Artifacts(string kind, string name, int version) =>
@@ -595,37 +690,100 @@ public sealed partial class DefinitionPublisher
 
     private sealed record Pointer(int Active, int? Previous, int? Staged, DateTimeOffset? StagedAt, string? StagedBy);
 
-    private readonly record struct Scope(DbConnection Connection, DbTransaction Transaction, DateTimeOffset Now);
+    private readonly record struct Scope(DbConnection Connection, DbTransaction Transaction, DateTimeOffset Now, Place Place);
 
-    private T Run<T>(string kind, string name, string channel, Func<Scope, T> work)
+    private T Run<T>(string kind, string name, Target target, Func<Scope, T> work)
     {
-        DefinitionStore.Check(kind, name, channel);
+        DefinitionStore.Check(kind, name, target.Channel ?? DefinitionStore.Production);
         var now = _database.Time.GetUtcNow();
         return _database.Retry(() =>
         {
             using var connection = _database.OpenConnection();
             using var transaction = connection.BeginTransaction();
-            var result = work(new Scope(connection, transaction, now));
+            var place = target.Deployment is { } deployment ? Named(connection, transaction, deployment) : ForWrite(connection, transaction, target.Channel!, now);
+            var result = work(new Scope(connection, transaction, now, place));
             transaction.Commit();
             return result;
         });
     }
 
+    /// <summary>
+    /// Where a row of the module is: <paramref name="Key"/> is what its <c>deployment</c> column holds (a named deployment's name, a channel's implicit deployment, a storage key,
+    /// or <see cref="DefinitionDeployments.NoDeployment"/>); <paramref name="Channel"/> is the channel's name now, which the bindings, the production rules and the messages use;
+    /// <paramref name="Deployment"/> is the named deployment, null for a channel's own.
+    /// </summary>
+    internal readonly record struct Place(string Key, string Channel, string? Deployment)
+    {
+        public override string ToString() => Deployment is null ? $"channel '{Channel}'" : $"deployment '{Deployment}'";
+    }
+
+    /// <summary>What a call names: a channel (its implicit deployment) or a named deployment.</summary>
+    private readonly record struct Target(string? Channel, string? Deployment)
+    {
+        public static Target Of(string channel) => new(channel, null);
+
+        public static Target InDeployment(string deployment) => new(null, deployment);
+    }
+
+    /// <summary>A storage key and the place of no deployment stay as they are; every other channel name is a channel of the install's lifecycle.</summary>
+    private static bool IsChannelOfLifecycle(string channel) => !DefinitionStore.IsStorageKey(channel) && channel != DefinitionDeployments.NoDeployment;
+
+    /// <summary>The place a write that names <paramref name="channel"/> goes to: its implicit deployment, made with the channel's id the first time.</summary>
+    internal static Place ForWrite(StateDatabase database, DbConnection connection, DbTransaction? transaction, string channel, DateTimeOffset now) =>
+        IsChannelOfLifecycle(channel) ? new(DefinitionDeployments.EnsureImplicit(database, connection, transaction, channel, now), channel, null) : new(channel, channel, null);
+
+    /// <summary>The place a read that names <paramref name="channel"/> looks in; null when the group has never held anything under the channel.</summary>
+    internal static Place? ForRead(StateDatabase database, DbConnection connection, DbTransaction? transaction, string channel) =>
+        !IsChannelOfLifecycle(channel) ? new(channel, channel, null)
+        : DefinitionDeployments.FindImplicit(database, connection, transaction, channel) is { } key ? new(key, channel, null) : null;
+
+    /// <summary>The place of the named deployment <paramref name="deployment"/>; refused when the group has no deployment of that name.</summary>
+    internal static Place Named(StateDatabase database, DbConnection connection, DbTransaction? transaction, string deployment)
+    {
+        DefinitionDeployments.CheckName(deployment, nameof(deployment));
+        return DefinitionDeployments.ReadAll(database, connection, transaction).TryGetValue(deployment, out var found) && !found.Implicit
+            ? new(deployment, found.Channel, deployment)
+            : throw new DefinitionNotFoundException($"This group has no deployment '{deployment}': register it before anything is published to it.");
+    }
+
+    private Place ForWrite(DbConnection connection, DbTransaction? transaction, string channel, DateTimeOffset now) => ForWrite(_database, connection, transaction, channel, now);
+
+    private Place? ForRead(DbConnection connection, DbTransaction? transaction, string channel) => ForRead(_database, connection, transaction, channel);
+
+    private Place Named(DbConnection connection, DbTransaction? transaction, string deployment) => Named(_database, connection, transaction, deployment);
+
+    /// <summary>
+    /// The labels of the module's places for the channel routes: a channel's implicit deployment reads as the channel's name now, a storage key and the place of no deployment as
+    /// themselves; a named deployment is not a channel's, so the channel routes do not see it (null).
+    /// </summary>
+    internal static Func<string, string?> ChannelLabels(StateDatabase database, DbConnection connection, DbTransaction? transaction)
+    {
+        var all = DefinitionDeployments.ReadAll(database, connection, transaction);
+        return key => all.TryGetValue(key, out var found) ? (found.Implicit ? found.Channel : null) : key;
+    }
+
+    /// <summary>Every place's channel name now and its named deployment (null for a channel's own, a storage key and the place of no deployment).</summary>
+    internal static Func<string, (string Channel, string? Deployment)> Labels(StateDatabase database, DbConnection connection, DbTransaction? transaction)
+    {
+        var all = DefinitionDeployments.ReadAll(database, connection, transaction);
+        return key => all.TryGetValue(key, out var found) ? (found.Channel, found.Implicit ? null : found.Name) : (key, null);
+    }
+
     /// <summary>Moves the staged version to active in the caller's transaction; null when another transaction did it first (the pointer is moved only if it is still where this one read it, so work in <paramref name="inTransaction"/> runs once).</summary>
-    private DefinitionVersion? ActivateIn(DbConnection connection, DbTransaction transaction, string kind, string name, string channel, string by, int? expectedVersion, string action, string? note, DateTimeOffset? at = null, Action<DefinitionChange>? inTransaction = null)
+    private DefinitionVersion? ActivateIn(DbConnection connection, DbTransaction transaction, string kind, string name, Place place, string by, int? expectedVersion, string action, string? note, DateTimeOffset? at = null, Action<DefinitionChange>? inTransaction = null)
     {
         var now = at ?? _database.Time.GetUtcNow();
-        var head = ReadHead(connection, transaction, kind, name, channel);
+        var head = ReadHead(connection, transaction, kind, name, place);
         CheckExpected(kind, name, expectedVersion, head);
-        var staged = head?.Staged ?? throw new DefinitionNotFoundException($"The {kind} '{name}' has nothing staged in channel '{channel}'.");
+        var staged = head?.Staged ?? throw new DefinitionNotFoundException($"The {kind} '{name}' has nothing staged in {place}.");
         var version = _store.ReadVersion(connection, transaction, kind, name, staged) ?? throw new DefinitionNotFoundException($"'{name}' has no version {staged}.");
         CheckInstancesRead(connection, transaction, kind, name, version.Version, version.Format);
-        if (_kinds is not null) CheckCanBeActive(connection, transaction, kind, name, channel, version, version.DependsOn);
+        if (_kinds is not null) CheckCanBeActive(connection, transaction, kind, name, place, version, version.DependsOn);
         var after = new Pointer(staged, head!.Active > 0 ? head.Active : null, null, null, null);
-        if (!Save(connection, transaction, kind, name, channel, after, true, activeChanged: true, by, now, new Guard(head.Active, staged, true))) return null;
-        inTransaction?.Invoke(new DefinitionChange(connection, transaction, kind, name, channel, head.Active > 0 ? head.Active : null, staged));
-        Log(connection, transaction, action, kind, name, channel, staged, by, now, note);
-        RemoveHold(connection, transaction, kind, name, channel);
+        if (!Save(connection, transaction, kind, name, place, after, true, activeChanged: true, by, now, new Guard(head.Active, staged, true))) return null;
+        inTransaction?.Invoke(new DefinitionChange(connection, transaction, kind, name, place.Channel, head.Active > 0 ? head.Active : null, staged) { Deployment = place.Deployment });
+        Log(connection, transaction, action, kind, name, place, staged, by, now, note);
+        RemoveHold(connection, transaction, kind, name, place);
         return version;
     }
 
@@ -637,12 +795,12 @@ public sealed partial class DefinitionPublisher
     }
 
     /// <summary>The checks of becoming active in a channel: approval, dependencies, slots.</summary>
-    private void CheckCanBeActive(DbConnection connection, DbTransaction transaction, string kind, string name, string channel, DefinitionVersion version, IReadOnlyList<string> depends)
+    private void CheckCanBeActive(DbConnection connection, DbTransaction transaction, string kind, string name, Place place, DefinitionVersion version, IReadOnlyList<string> depends)
     {
         var definition = _kinds!.Require(kind);
         if (DefinitionFormat.Refusal(kind, name, version.Version, version.Format, definition.Formats, "this server") is { } unreadable) throw new PublishRefusedException(PublishRefusal.Format, unreadable);
         if (definition.RequiresApproval && !IsApproved(connection, transaction, kind, name, version.Version))
-            throw new PublishRefusedException(PublishRefusal.ApprovalRequired, $"The {kind} '{name}' version {version.Version} is trusted code and has not been approved by an administrator, so it cannot become active in channel '{channel}'.");
+            throw new PublishRefusedException(PublishRefusal.ApprovalRequired, $"The {kind} '{name}' version {version.Version} is trusted code and has not been approved by an administrator, so it cannot become active in {place}.");
 
         var missing = new List<string>();
         foreach (var text in depends)
@@ -650,7 +808,7 @@ public sealed partial class DefinitionPublisher
             var match = Dependency().Match(text);
             if (!match.Success)
                 throw new PublishRefusedException(PublishRefusal.Invalid, $"The {kind} '{name}' depends on '{text}', which is not written as kind:name@version.");
-            var head = ReadHead(connection, transaction, match.Groups[1].Value, match.Groups[2].Value, channel);
+            var head = ReadHead(connection, transaction, match.Groups[1].Value, match.Groups[2].Value, place);
             var wanted = match.Groups[3].Success ? int.Parse(match.Groups[3].Value, System.Globalization.CultureInfo.InvariantCulture) : (int?)null;
             if (head is not { Active: > 0 })
                 missing.Add($"{text} (nothing is active)");
@@ -659,9 +817,9 @@ public sealed partial class DefinitionPublisher
         }
 
         if (missing.Count > 0)
-            throw new PublishRefusedException(PublishRefusal.DependencyNotActive, $"The {kind} '{name}' version {version.Version} cannot become active in channel '{channel}': it depends on {string.Join(", ", missing)}.");
+            throw new PublishRefusedException(PublishRefusal.DependencyNotActive, $"The {kind} '{name}' version {version.Version} cannot become active in {place}: it depends on {string.Join(", ", missing)}.");
 
-        CheckSlots(connection, transaction, kind, name, channel, version);
+        CheckSlots(connection, transaction, kind, name, place, version);
     }
 
     /// <summary>The live instances of the group, as its instance rows say (the same source the migration guard asks, 29b U02); none when the layout has no source.</summary>
@@ -737,18 +895,18 @@ public sealed partial class DefinitionPublisher
     private Dictionary<string, string> BoundTo(DbConnection connection, DbTransaction? transaction, string channel, string kind, string name) =>
         new(ChannelBindingsOf(channel, kind, name).Slots, StringComparer.Ordinal);
 
-    private void CheckSlots(DbConnection connection, DbTransaction transaction, string kind, string name, string channel, DefinitionVersion version)
+    private void CheckSlots(DbConnection connection, DbTransaction transaction, string kind, string name, Place place, DefinitionVersion version)
     {
         if (_kinds is null) return;
         var slots = _kinds.Require(kind).SlotsFor(version.Content);
         if (slots.Count == 0) return;
-        var unbound = Resolve(connection, transaction, kind, name, channel, slots).Where(r => r.Source == SlotSource.Missing).ToList();
+        var unbound = Resolve(connection, transaction, kind, name, place.Channel, slots).Where(r => r.Source == SlotSource.Missing).ToList();
         if (unbound.Count == 0) return;
         var names = string.Join(", ", unbound.Select(r => $"'{r.Slot}'"));
-        var message = $"The {kind} '{name}' version {version.Version} needs {(unbound.Count == 1 ? "the slot" : "the slots")} {names} bound in channel '{channel}', and {(unbound.Count == 1 ? "it has" : "they have")} no binding there.";
-        if (_kinds.Require(kind).HowToBind is { } how) throw new PublishRefusedException(PublishRefusal.UnboundSlot, message + " " + how(name, channel, [.. unbound.Select(r => r.Slot)]));
+        var message = $"The {kind} '{name}' version {version.Version} needs {(unbound.Count == 1 ? "the slot" : "the slots")} {names} bound in channel '{place.Channel}', and {(unbound.Count == 1 ? "it has" : "they have")} no binding there.";
+        if (_kinds.Require(kind).HowToBind is { } how) throw new PublishRefusedException(PublishRefusal.UnboundSlot, message + " " + how(name, place.Channel, [.. unbound.Select(r => r.Slot)]));
         // a write slot (and a slot that does not say it is only read) is never inherited from production
-        if (!ReleaseChannels().IsProduction(channel) && unbound.Where(r => r.Access == SlotAccess.Write).Select(r => $"'{r.Slot}'").ToList() is { Count: > 0 } writes)
+        if (!ReleaseChannels().IsProduction(place.Channel) && unbound.Where(r => r.Access == SlotAccess.Write).Select(r => $"'{r.Slot}'").ToList() is { Count: > 0 } writes)
             message += $" No write binding in this channel: {string.Join(", ", writes)} {(writes.Count == 1 ? "is" : "are")} not declared `access: read`, and a write is never inherited from production.";
         throw new PublishRefusedException(PublishRefusal.UnboundSlot, message);
     }
@@ -838,21 +996,21 @@ public sealed partial class DefinitionPublisher
         }
     }
 
-    private Pointer? ReadHead(DbConnection connection, DbTransaction? transaction, string kind, string name, string channel)
+    private Pointer? ReadHead(DbConnection connection, DbTransaction? transaction, string kind, string name, Place place)
     {
-        using var command = _database.Command(Module, connection, transaction, "SELECT version, previous_version, staged_version, staged_at, staged_by FROM {table:definition_serving} WHERE kind = $kind AND name = $name AND channel = $channel;");
-        command.Bind(_database, "kind", kind).Bind(_database, "name", name).Bind(_database, "channel", channel);
+        using var command = _database.Command(Module, connection, transaction, "SELECT version, previous_version, staged_version, staged_at, staged_by FROM {table:deployment_serving} WHERE kind = $kind AND name = $name AND deployment = $deployment;");
+        command.Bind(_database, "kind", kind).Bind(_database, "name", name).Bind(_database, "deployment", place.Key);
         using var reader = command.ExecuteReader();
         return reader.Read() ? new Pointer(reader.Int32(0), reader.NullableInt32(1), reader.NullableInt32(2), reader.NullableTime(3), reader.IsDBNull(4) ? null : reader.GetString(4)) : null;
     }
 
-    private static DefinitionHead ToHead(string kind, string name, string channel, Pointer head) =>
-        new(kind, name, channel, head.Active > 0 ? head.Active : null, head.Previous, head.Staged);
+    private static DefinitionHead ToHead(string kind, string name, Place place, Pointer head) =>
+        new(kind, name, place.Channel, head.Active > 0 ? head.Active : null, head.Previous, head.Staged) { Deployment = place.Deployment };
 
     /// <summary>The pointer as the caller read it: an update that finds it moved changes nothing (the loser of two activations at once).</summary>
     private sealed record Guard(int Active, int? Staged, bool CheckStaged);
 
-    private bool Save(DbConnection connection, DbTransaction transaction, string kind, string name, string channel, Pointer head, bool exists, bool activeChanged, string by, DateTimeOffset now, Guard? guard = null)
+    private bool Save(DbConnection connection, DbTransaction transaction, string kind, string name, Place place, Pointer head, bool exists, bool activeChanged, string by, DateTimeOffset now, Guard? guard = null)
     {
         static string Value(string parameter, bool present) => present ? "$" + parameter : "NULL";
         var previous = Value("previous", head.Previous is not null);
@@ -860,10 +1018,10 @@ public sealed partial class DefinitionPublisher
         var stagedAt = Value("staged_at", head.Staged is not null && head.StagedAt is not null);
         var stagedBy = Value("staged_by", head.Staged is not null && head.StagedBy is not null);
         var sql = exists
-            ? $"UPDATE {{table:definition_serving}} SET version = $version, previous_version = {previous}, staged_version = {staged}, staged_at = {stagedAt}, staged_by = {stagedBy}{(activeChanged ? ", switched_at = $now, switched_by = $by" : "")} WHERE kind = $kind AND name = $name AND channel = $channel{(guard is null ? "" : " AND version = $guard_version")}{(guard is { CheckStaged: true } ? " AND staged_version = $guard_staged" : "")};"
-            : $"INSERT INTO {{table:definition_serving}} (kind, name, channel, version, previous_version, staged_version, staged_at, staged_by, switched_at, switched_by) VALUES ($kind, $name, $channel, $version, {previous}, {staged}, {stagedAt}, {stagedBy}, $now, $by);";
+            ? $"UPDATE {{table:deployment_serving}} SET version = $version, previous_version = {previous}, staged_version = {staged}, staged_at = {stagedAt}, staged_by = {stagedBy}{(activeChanged ? ", switched_at = $now, switched_by = $by" : "")} WHERE kind = $kind AND name = $name AND deployment = $deployment{(guard is null ? "" : " AND version = $guard_version")}{(guard is { CheckStaged: true } ? " AND staged_version = $guard_staged" : "")};"
+            : $"INSERT INTO {{table:deployment_serving}} (deployment, kind, name, version, previous_version, staged_version, staged_at, staged_by, switched_at, switched_by) VALUES ($deployment, $kind, $name, $version, {previous}, {staged}, {stagedAt}, {stagedBy}, $now, $by);";
         using var command = _database.Command(Module, connection, transaction, sql);
-        command.Bind(_database, "kind", kind).Bind(_database, "name", name).Bind(_database, "channel", channel).Bind(_database, "version", (long)head.Active);
+        command.Bind(_database, "kind", kind).Bind(_database, "name", name).Bind(_database, "deployment", place.Key).Bind(_database, "version", (long)head.Active);
         if (activeChanged || !exists) command.Bind(_database, "now", now).Bind(_database, "by", by);
         if (head.Previous is not null) command.Bind(_database, "previous", (long)head.Previous.Value);
         if (head.Staged is not null) command.Bind(_database, "staged", (long)head.Staged.Value);
@@ -878,34 +1036,34 @@ public sealed partial class DefinitionPublisher
         return command.ExecuteNonQuery() == 1;
     }
 
-    private StagedHold? ReadHold(DbConnection connection, DbTransaction? transaction, string kind, string name, string channel)
+    private StagedHold? ReadHold(DbConnection connection, DbTransaction? transaction, string kind, string name, Place place)
     {
-        using var command = _database.Command(Module, connection, transaction, "SELECT version, reason, held_by, held_at FROM {table:definition_staged_hold} WHERE kind = $kind AND name = $name AND channel = $channel;");
-        command.Bind(_database, "kind", kind).Bind(_database, "name", name).Bind(_database, "channel", channel);
+        using var command = _database.Command(Module, connection, transaction, "SELECT version, reason, held_by, held_at FROM {table:deployment_staged_hold} WHERE kind = $kind AND name = $name AND deployment = $deployment;");
+        command.Bind(_database, "kind", kind).Bind(_database, "name", name).Bind(_database, "deployment", place.Key);
         using var reader = command.ExecuteReader();
-        return reader.Read() ? new StagedHold(kind, name, channel, reader.Int32(0), reader.GetString(1), reader.GetString(2), reader.Time(3)) : null;
+        return reader.Read() ? new StagedHold(kind, name, place.Channel, reader.Int32(0), reader.GetString(1), reader.GetString(2), reader.Time(3)) { Deployment = place.Deployment } : null;
     }
 
-    private void PutHold(DbConnection connection, DbTransaction transaction, string kind, string name, string channel, int version, string reason, string by, DateTimeOffset now)
+    private void PutHold(DbConnection connection, DbTransaction transaction, string kind, string name, Place place, int version, string reason, string by, DateTimeOffset now)
     {
-        using var command = _database.Command(Module, connection, transaction, _database.Dialect.Upsert("{table:definition_staged_hold}", "kind, name, channel, version, reason, held_by, held_at", "$kind, $name, $channel, $version, $reason, $by, $now",
-            "kind, name, channel", "version = EXCLUDED.version, reason = EXCLUDED.reason, held_by = EXCLUDED.held_by, held_at = EXCLUDED.held_at"));
-        command.Bind(_database, "kind", kind).Bind(_database, "name", name).Bind(_database, "channel", channel).Bind(_database, "version", (long)version).Bind(_database, "reason", reason).Bind(_database, "by", by).Bind(_database, "now", now);
+        using var command = _database.Command(Module, connection, transaction, _database.Dialect.Upsert("{table:deployment_staged_hold}", "deployment, kind, name, version, reason, held_by, held_at", "$deployment, $kind, $name, $version, $reason, $by, $now",
+            "deployment, kind, name", "version = EXCLUDED.version, reason = EXCLUDED.reason, held_by = EXCLUDED.held_by, held_at = EXCLUDED.held_at"));
+        command.Bind(_database, "kind", kind).Bind(_database, "name", name).Bind(_database, "deployment", place.Key).Bind(_database, "version", (long)version).Bind(_database, "reason", reason).Bind(_database, "by", by).Bind(_database, "now", now);
         command.ExecuteNonQuery();
     }
 
-    private void RemoveHold(DbConnection connection, DbTransaction transaction, string kind, string name, string channel)
+    private void RemoveHold(DbConnection connection, DbTransaction transaction, string kind, string name, Place place)
     {
-        using var command = _database.Command(Module, connection, transaction, "DELETE FROM {table:definition_staged_hold} WHERE kind = $kind AND name = $name AND channel = $channel;");
-        command.Bind(_database, "kind", kind).Bind(_database, "name", name).Bind(_database, "channel", channel);
+        using var command = _database.Command(Module, connection, transaction, "DELETE FROM {table:deployment_staged_hold} WHERE kind = $kind AND name = $name AND deployment = $deployment;");
+        command.Bind(_database, "kind", kind).Bind(_database, "name", name).Bind(_database, "deployment", place.Key);
         command.ExecuteNonQuery();
     }
 
-    private void Log(DbConnection connection, DbTransaction transaction, string action, string kind, string name, string channel, int version, string by, DateTimeOffset now, string? note = null)
+    private void Log(DbConnection connection, DbTransaction transaction, string action, string kind, string name, Place place, int version, string by, DateTimeOffset now, string? note = null)
     {
         using var command = _database.Command(Module, connection, transaction,
-            $"INSERT INTO {{table:definition_event}} (action, kind, name, channel, version, actor_id, happened_at, note) VALUES ($action, $kind, $name, $channel, $version, $by, $now, {(note is null ? "NULL" : "$note")});");
-        command.Bind(_database, "action", action).Bind(_database, "kind", kind).Bind(_database, "name", name).Bind(_database, "channel", channel).Bind(_database, "version", (long)version).Bind(_database, "by", by).Bind(_database, "now", now);
+            $"INSERT INTO {{table:deployment_event}} (action, deployment, kind, name, version, actor_id, happened_at, note) VALUES ($action, $deployment, $kind, $name, $version, $by, $now, {(note is null ? "NULL" : "$note")});");
+        command.Bind(_database, "action", action).Bind(_database, "kind", kind).Bind(_database, "name", name).Bind(_database, "deployment", place.Key).Bind(_database, "version", (long)version).Bind(_database, "by", by).Bind(_database, "now", now);
         if (note is not null) command.Bind(_database, "note", note);
         command.ExecuteNonQuery();
     }

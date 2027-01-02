@@ -2890,6 +2890,22 @@
             ]
           }
         },
+        "mapping_runs": {
+          "description": "The replication mappings run on the Runner before the loads that read their tables, in the order they run; empty when no Runner runs the refresh (the output says which were not run).",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "mapping": { "type": "string" },
+              "model": { "type": "string" },
+              "package": { "type": "string" },
+              "replication": { "type": "string" },
+              "read_by": { "type": "array", "items": { "type": "string" } }
+            },
+            "required": ["mapping", "model", "package", "replication", "read_by"]
+          }
+        },
         "findings": {
           "description": "The codes of what the check found.",
           "type": "array",
@@ -2938,7 +2954,7 @@
           ]
         },
         "results": {
-          "description": "Every load of the run and how it ended.",
+          "description": "Every load of the run and how it ended, and every mapping run on the Runner before the loads that read its table (`load` is `mapping`, `model` the mapped model).",
           "type": "array",
           "items": {
             "type": "object",
@@ -2952,6 +2968,13 @@
               },
               "load": {
                 "type": "string"
+              },
+              "mapping": {
+                "description": "For a mapping run: the mapping (<sync project>/<replication>/<mapping>); null for a load.",
+                "type": [
+                  "string",
+                  "null"
+                ]
               },
               "state": {
                 "description": "done, failed, skipped or not run",

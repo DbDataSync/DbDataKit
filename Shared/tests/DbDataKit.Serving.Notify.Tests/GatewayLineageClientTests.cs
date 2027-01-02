@@ -38,8 +38,8 @@ public sealed class GatewayLineageClientTests
     // the Gateway's lineage with the nodes it serves: a semantic model that reads the price, and a page that reads the model, both in test
     private static HttpResponseMessage Graph()
     {
-        var model = new DependencyNode(Model, new PackageNode(new PackageNodeKey("sales-dw", "semantic-model", "sales"), [new TableRead(Table, ["price"])], [], NodeReports.None));
-        var page = new DependencyNode(Page, new PackageNode(new PackageNodeKey("sales-dw", "page", "overview"), [], [], NodeReports.None, [new EntityModelRead(Model, ["orders.total"])]));
+        var model = new DependencyNode(Model, new PackageNode(new PackageNodeKey("sales-dw", NodeKinds.SemanticModel, "sales"), [new TableRead(Table, ["price"])], [], NodeReports.None));
+        var page = new DependencyNode(Page, new PackageNode(new PackageNodeKey("sales-dw", NodeKinds.Page, "overview"), [], [], NodeReports.None, [new EntityModelRead(Model, ["orders.total"])]));
         var document = LineageJson.Write(LineageGraph.Empty);
         document["definitions"] = LineageJson.WriteDefinitions([model, page]);
         return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(document.ToJsonString(), System.Text.Encoding.UTF8, "application/json") };
