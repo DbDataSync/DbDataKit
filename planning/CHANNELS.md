@@ -14,7 +14,7 @@ build, moved to [RELEASES, "Slim dev and test environments"](RELEASES.md#slim-de
 - The Store's draft layer; idle previews expire with a notice; when the console relays a draft's merge or abandon, it retires the draft's previews and their draft layers as the person (`ConsolePreviewRetirement`; `docs/publishing.md`, "Channels").
 - Production is a setting of the install's channels list (`channels.yaml`, `channels/1`; `ReleaseChannelList`), edited on the console's Channels page and copied to every Gateway and Runner; `scripts/check_production_channel.py` keeps code from deciding production by a channel's name (`docs/publishing.md`, "The channels list").
 - The Channels page's list of what is left under a channel off the list, where an administrator moves or removes each item (`ConsoleChannelOrphans`; `docs/publishing.md`, "What is left under a channel off the list").
-- The contract guard over the lineage graph and its callers.
+- The compatibility check of a step that drops columns, over the nodes of every channel (`CompatibilityCheck`; `docs/lineage.md`, "The compatibility check").
 - The Runner's connection copies and the console's Bindings page; a back end cannot put a connection on a Runner by itself (the console only). The
   console puts a login, a copy and a channel's bind of a package's slot on a Runner as the signed-in person (`RunnerChannelConnections`,
   `ConsoleChannelConnections`; `docs/channel-bindings.md`, "Putting a connection on a Runner for a channel from code").

@@ -56,19 +56,19 @@ export interface DeployRecord {
 /** A run started through the console on what a deploy put on a Runner (`POST /api/deploys/{id}/runs`). */
 export interface DeployRunAnswer { steps: string[]; run: StagedRunStarted }
 
-/** What a person approves of a Store model's contract: the run that read the plan, its hash, its statements as that run reported them, and the consumers allowed by name. */
+/** What a person approves of a Store model's contract: the run that read the plan, its hash, its statements as that run reported them, and the readers confirmed to lose a column. */
 export interface ContractBody { planRun: string; approve: string; statements: string; allowConsumer: string[] }
 
 /**
  * How a run of a deploy's staged version starts: as a dry run (a task that declares one), or with the exact statements the person read and approved (a task that creates, alters or drops tables). Build's `apply_plan` with
- * statements also names `checkedRun`, its dry run of the same plan, from which the console reads the columns the plan takes away and asks the linked Gateways who reads them.
+ * statements also names `checkedRun`, its dry run of the same plan, from which the console reads the columns the plan takes away and asks which nodes read them.
  */
 export interface StagedRunOptions { dryRun?: boolean; statements?: string; checkedRun?: string }
 
-/** A published consumer, or a Gateway that did not answer, that refused an apply: `allow` is what the person gives to go on (`<name>@<channel>`, `gateway:<name>`), `gateways` where it is published. */
+/** A reader, or a server that did not answer, that holds an apply: `allow` is the confirmation the person gives to go on (the reader's node id, `server:<name>`), `gateways` the servers that serve it. */
 export interface RefusedConsumer { allow: string; change: string; gateways: string[]; name?: string | null; kind?: string | null; channel?: string | null }
 
-/** The consumers the console's refusal of an apply named (`consumers` of a 409); none for any other error. */
+/** The readers the console's hold of an apply named (`consumers` of a 409); none for any other error. */
 export function refusedConsumersOf(error: unknown): RefusedConsumer[] {
   if (!(error instanceof ApiError) || error.status !== 409 || typeof error.body !== 'object' || error.body === null) return []
   const consumers = (error.body as { consumers?: unknown }).consumers

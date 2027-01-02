@@ -314,5 +314,5 @@ Done and no longer copies: the write side (`MutationGate` is the front of the sh
 
 ## Left by the deletion of the Build server (plan 33 SC23)
 
-- **The contract guard has no Gateway to ask outside a test** (`BuildContractGuard`). A Runner's `apply_plan` asking the Gateways its `runner.yaml` links it with (`GatewayLineageClient` over `GatewayLinkList`) is not built; until it is, an apply says it asked nobody.
+- **The command line's compatibility check has no serving group to ask outside a test** (`BuildCompatibility`). On a Runner the console asks before `apply_plan` is queued; the command line run by hand is given no `GatewayLineageClient`, so its apply says it asked nobody.
 - **No screen for what reads or writes a target outside a Runner task**: the project's tests, `connection status`, `compare`, `init` and writing and reviewing a deploy plan against a target were the Build server's screens.

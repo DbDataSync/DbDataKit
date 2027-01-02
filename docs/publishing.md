@@ -454,11 +454,13 @@ A Store model's contract step removes what the model no longer has. It runs in t
 1. **Plan the contract** runs a dry run of the task `contract`. The run records the plan, its hash, its statements (`statementText`) and the
    columns it drops (the step `contract-report`).
 2. **Contract** sends `{"planRun": "<that run>", "approve": "<its hash>", "statements": "<its statementText>", "allowConsumer": [...]}`. The console
-   checks that the run read a plan with that hash and those statements. It then reads the lineage of every Gateway it manages, as the person. A
-   published dashboard, report, app or model member that reads a dropped column refuses the step and is named, until it is published without the
-   column or the person allows it as `<name>@<channel>`. A server that does not answer and is a Gateway, or whose product the console does not know
-   yet, refuses the step too; `gateway:<name>` allows it. Then the console runs `contract` with the hash and the statements through `task run`, and
-   the Runner runs exactly that plan or nothing.
+   checks that the run read a plan with that hash and those statements. It then asks the compatibility check
+   ([lineage.md](lineage.md#the-compatibility-check)) with the nodes the Runner's group serves in every channel and those of every Gateway it
+   manages, read as the person. A node that reads a dropped column, or reads the model's attribute, holds the step with a warning naming it (409,
+   code `compatibility`), until it is published without the column or the person confirms it in `allowConsumer` (its node id, `<name>@<channel>`
+   or its name). A server that does not answer and is a Gateway, or whose product the console does not know yet, is a line of the warning,
+   confirmed as `server:<name>`. Then the console runs `contract` with the hash and the statements through `task run`, and the Runner runs exactly
+   that plan or nothing.
 
 Example: Ana deployed build `4f1c...` of the Sync project `orders` to `jobs` in `dev` (deploy `01a2...`). On the Provisioning tab she applies the
 setup of the mapping `orders`. **Apply on the Runner** first starts the dry run:
@@ -483,30 +485,36 @@ A change to a semantic model or an entity model a Gateway serves is held the sam
 
 ### A Build plan that drops a column a Gateway serves
 
-Before Build's `apply_plan` is queued, the console asks the Gateways linked with the Runner's group who reads the columns the plan takes away. A
-drop, a rename away or a retype of a column a published consumer reads refuses the apply, naming the consumer, its channel and the Gateway that
-serves it, until the consumer is published without the column or the person allows it by name.
+Before Build's `apply_plan` is queued, the console asks the compatibility check which nodes read the columns the plan takes away: the nodes the
+Runner's group serves in every channel, and those of each Gateway group linked with it. A drop, a rename away or a retype of a column another node
+reads holds the apply with a warning naming each reader, its project, its channel and the server that serves it, until the reader is published without
+the column or the person confirms it. Nothing that can work is refused: a confirmed apply goes ahead.
 
 1. **Dry run** of `apply_plan` reads the plan as the run would apply it. Its result (`operation-result`) holds `contract`: whether it was a dry run, the
    plan's SHA-256 (`planDigest`, the digest of the statements a person approves) and `dropped`, each column the plan takes away named as the lineage
-   graph names it. Only the Runner can name them: the name holds the address of the connection the channel binds.
+   graph names it (`change` is `retyped` for a retype). Only the Runner can name them: the name holds the address of the connection the channel binds.
 2. **Apply** sends the plan's text as `statements` and the dry run as `checkedRun`. The console reads that run and refuses the apply (409) when it is
-   not a dry run of `apply_plan` of the deploy's package that read the same plan. When the plan drops a column, the console reads the lineage of
-   each Gateway group linked with the Runner's group ([A Runner group and a Gateway group](suite-trust.md#a-runner-group-and-a-gateway-group)), as the person, and checks each dropped column against it. The
-   check is the Store contract step's (`ContractGuard` in `DbDataKit.Lineage`), with the task input `allow_consumers` as the consumers allowed
-   (`<name>@<channel>`, comma separated, or `gateway:<name>` for a linked Gateway that did not answer).
-3. A refusal answers 409 with `consumers_refused` (the sentences) and `consumers`, one entry for each allowance that would let the apply go on:
-   `allow`, `change`, `gateways`, and the consumer's `name`, `kind` and `channel`. Nothing is queued. The Runs tab shows each with **Allow**, which
-   adds it to `allow_consumers`; allowing needs no new dry run. An allowance that let an apply go on is audited as `build.contract.allow_consumer`.
+   not a dry run of `apply_plan` of the deploy's package that read the same plan. When the plan takes a column away, the console reads the nodes the
+   Runner serves (`GET /api/v1/lineage`, `definitions`) and those of each Gateway group linked with the Runner's group
+   ([A Runner group and a Gateway group](suite-trust.md#a-runner-group-and-a-gateway-group)), as the person, and asks the compatibility check
+   ([lineage.md](lineage.md#the-compatibility-check)). The nodes of the package being applied, in the deploy's channel, are left out: the apply replaces
+   them. The task input `allow_consumers` holds the confirmations, comma separated: a reader's node id, `<name>@<channel>`, its name for every channel,
+   or `server:<name>` for a server that did not answer.
+3. A held apply answers 409 with code `compatibility`, the warning as `error`, `findings` (as a held move's), `not_checked`, `confirm` (the
+   confirmation each reader or server needs) and `consumers`, one entry for each: `allow`, `change`, `gateways` (the servers that serve it), and the
+   reader's `name`, `kind`, `channel` and `project`. Nothing is queued. The Runs tab shows each with **Confirm**, which adds it to `allow_consumers`;
+   confirming needs no new dry run. A confirmation that let an apply go on is audited as `build.contract.allow_consumer`.
 
-A Runner whose group is linked with no Gateway group has nobody to ask: the apply goes on, and its steps say so. The Gateways the console manages
-but does not link with the Runner are not asked, as a Runner reaches only its linked Gateways.
+A Runner whose group is linked with no Gateway group still asks its own nodes. The Gateways the console manages but does not link with the Runner
+are not asked, as a Runner reaches only its linked Gateways.
 
-Example: Ana's plan for `wh` drops the column `region` of `sales.orders`. The Runner `jobs` is in the group `eu`, linked with the Gateway group
-`edge`, where the dashboard `sales` in channel `test` reads `region`. **Dry run** records the column; **Apply** is refused before it is queued with
-"Cannot drop the column 'region' of 'sales.orders' (step 1, connection wh): the lineage graph shows the dashboard 'sales' published in channel 'test'
-on 'Edge gateway' (...)", and the Runs tab offers **Allow sales@test**. Ana clicks it and **Apply** again: the console audits the allowance and starts
-the run.
+Example: Ana's plan for `wh` drops the column `region` of `sales.orders`. The Runner `jobs` serves the Sync package `erp-copy`, whose mapping
+`erp/orders` reads `region`, and its group is linked with the Gateway group `edge`, whose semantic model `sales` in `test` reads it too, with the page
+`overview` over the model. **Dry run** records the column; **Apply** is held before it is queued with "Taking away the column of the step (drop the
+column 'region' of 'sales.orders' (step 1, connection wh)) would break what other definitions read: the sync-mapping 'erp/orders' of 'erp-copy' (...)
+reads 'region' of 'dwh.sales.orders', which the change removes; ...; the page 'overview' of 'sales-dw' (...) reads the semantic-model 'sales', which
+reads 'region' of 'dwh.sales.orders', ...", and the Runs tab offers **Confirm** for each of the three. Ana confirms them and **Apply** again: the
+console audits each confirmation and starts the run.
 
 The console audits each call under the person, with the deploy and the Runner: `build.run`, `build.binding_test`, `build.contract` and
 `build.contract.allow_consumer`, refused calls included. An activation after a preflight is `build.activate`, and a confirmation of its errors
@@ -741,8 +749,8 @@ then empty.
   ([apps.md](apps.md#what-an-instance-writes)). Lineage will show a dataset reached
   through an override as its own node, marked with the channel; today it shows the dataset of the binding.
 - **Expand, then contract.** Channels share databases, so a change to a shared structure goes in three steps: add, move the consumers, remove later. Where
-  the suite sees the consumers it refuses the contract step, naming the package and the channel (a Build plan that drops a column a published package in
-  any channel still reads).
+  the suite sees the readers it holds the contract step with a warning, naming each reader and its channel (a Build plan that drops a column a node in
+  any channel still reads), until a person confirms it.
 - **A preview's Store writes go to its own draft layer**, and only while its setting `preview.writes` is on (off by default); the draft is seen by that
   preview only, and its reads show the draft on top of the data it reads ([apps.md](apps.md), "Previews"). Drafts are never promoted: "submit as
   change requests" turns draft rows into ordinary change requests in production. A preview lives with its workspace and expires after 30 idle days (configurable) with a notice first. An app instance that is no preview can keep its writes in a draft too, one binding at a time
