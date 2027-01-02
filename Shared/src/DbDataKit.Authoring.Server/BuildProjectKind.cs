@@ -94,7 +94,7 @@ public sealed partial class BuildProjectKind(IBuildEngine? engine, TimeSpan? tim
         if (hasPlans || !hasModels) package = await ProducePackageAsync(root, projectId, outputFolder, cancellationToken);
         // the person-driven writes go with the refresh package they act on: the same connections, deployed to the same channel
         if (package is { Succeeded: true }) operations = await ProduceOperationsAsync(root, package.Info!["package"], Path.Combine(outputFolder, DbDataKit.Deploy.BuildContents.OperationsFolder), cancellationToken);
-        if (hasModels && package is not { Succeeded: false } && operations is not { Succeeded: false }) models = await ProduceModelsAsync(root, Path.Combine(outputFolder, "gateway"), cancellationToken);
+        if (hasModels && package is not { Succeeded: false } && operations is not { Succeeded: false }) models = await ProduceModelsAsync(root, PackageArtifacts.NameOf(projectId), Path.Combine(outputFolder, "gateway"), cancellationToken);
         if (package is { Succeeded: false }) return package;
         if (operations is { Succeeded: false }) return operations;
         if (models is { Succeeded: false }) return models;
@@ -110,7 +110,7 @@ public sealed partial class BuildProjectKind(IBuildEngine? engine, TimeSpan? tim
     }
 
     /// <summary>The models a Gateway publish sends (Build's <c>project publish --to gateway --out</c>, SC20e): no database login is read, nothing is sent.</summary>
-    private async Task<ProjectArtifact> ProduceModelsAsync(string root, string folder, CancellationToken cancellationToken)
+    private async Task<ProjectArtifact> ProduceModelsAsync(string root, string project, string folder, CancellationToken cancellationToken)
     {
         BuildAnswer result;
         try { result = await RunAsync((e, stop) => e.ModelsForGateway(root, folder, stop), cancellationToken); }
@@ -134,8 +134,12 @@ public sealed partial class BuildProjectKind(IBuildEngine? engine, TimeSpan? tim
         }
         catch (JsonException) { return new(false, "gateway.json of the models is not a document.", [new("error", "DBD-WS-PACKAGE", "gateway.json of the models is not a document.")]); }
         // the dashboards and reports of the project (plan 33 SC20n) travel with the models they query: copied as the draft has them into views/, published after the models
-        var views = CopyViews(root, folder);
+        var views = CopyViews(root, folder, project);
+        // each model's node of the dependency graph, sent with its version (docs/lineage.md, "Nodes of what a Gateway serves")
+        var notes = new List<string>();
+        DbDataKit.Deploy.GatewayBuildNodes.WriteModels(folder, project, notes);
         var info = new Dictionary<string, string> { ["models"] = string.Join(", ", models), ["data_sources"] = string.Join(", ", dataSources) };
+        if (notes.Count > 0) info["lineage"] = string.Join(" ", notes);
         if (views.Count > 0) info["views"] = string.Join(", ", views);
         return new(true, $"The models: {string.Join(", ", models)}." + (views.Count > 0 ? $" The views: {string.Join(", ", views)}." : ""), [], info);
     }
@@ -143,8 +147,11 @@ public sealed partial class BuildProjectKind(IBuildEngine? engine, TimeSpan? tim
     /// <summary>The folders of a project's dashboards and reports, as the Views tab and Build's `dashboard`/`report` commands keep them.</summary>
     public static IReadOnlyList<(string Folder, string Kind)> ViewFolders => DbDataKit.Deploy.BuildContents.ViewFolders;
 
-    /// <summary>Copies <c>dashboards/*.yaml</c> and <c>reports/*.yaml</c> of the draft into <c>views/</c> of the models' folder; returns them as <c>kind:name</c>.</summary>
-    internal static List<string> CopyViews(string root, string folder)
+    /// <summary>
+    /// Copies <c>dashboards/*.yaml</c> and <c>reports/*.yaml</c> of the draft into <c>views/</c> of the models' folder, each with its node in <paramref name="project"/> (<see cref="DbDataKit.Deploy.GatewayBuildNodes"/>);
+    /// returns them as <c>kind:name</c>.
+    /// </summary>
+    internal static List<string> CopyViews(string root, string folder, string project)
     {
         var copied = new List<string>();
         foreach (var (name, kind) in ViewFolders)
@@ -156,6 +163,7 @@ public sealed partial class BuildProjectKind(IBuildEngine? engine, TimeSpan? tim
                 var target = Path.Combine(folder, "views", name, Path.GetFileName(file));
                 Directory.CreateDirectory(Path.GetDirectoryName(target)!);
                 File.Copy(file, target, overwrite: true);
+                DbDataKit.Deploy.GatewayBuildNodes.WritePage(folder, project, Path.GetFileNameWithoutExtension(file), File.ReadAllText(file));
                 copied.Add($"{kind}:{Path.GetFileNameWithoutExtension(file)}");
             }
         }

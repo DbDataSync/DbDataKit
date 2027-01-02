@@ -64,8 +64,8 @@ public sealed class WorkspaceIsolationTests
         finally { Directory.Delete(directory, recursive: true); }
     }
 
-    // what a build hands the console is described with these; every other type of the deploy library calls a Runner or a Gateway
-    private static readonly HashSet<string> DeployTypesAllowed = ["BuildContents", "BuildItem", "BuildFile", "BuildRecord"];
+    // what a build hands the console is described with these (GatewayBuildNodes writes the lineage files a build holds); every other type of the deploy library calls a Runner or a Gateway
+    private static readonly HashSet<string> DeployTypesAllowed = ["BuildContents", "BuildItem", "BuildFile", "BuildRecord", "GatewayBuildNodes"];
 
     [Theory]
     [InlineData(typeof(WorkspaceManagement))]                     // DbDataKit.Authoring.Server
