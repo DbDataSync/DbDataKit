@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.RegularExpressions;
 using DbDataKit.Config.Yaml;
+using DbDataKit.Releases;
 
 namespace DbDataKit.Authoring;
 
@@ -16,19 +17,24 @@ public sealed class WorkspaceLayoutException(string message, Exception? inner = 
 
 /// <summary>
 /// The workspace file (the layout of a workspace), <c>workspace.yaml</c> at the root of a workspace's git repository (format <c>workspace/1</c>): the projects the repository holds, each by name, with its
-/// kind and its folder.
+/// kind and its folder, and the paths of the workspace's release files.
 /// <code>
 /// schema: workspace/1
 /// projects:
 ///   models: {kind: build, path: models}
 ///   portal: {kind: app, path: apps/portal}
+/// releases:
+///   - releases/sales.release.yaml
 /// </code>
 /// A repository without the file is not a workspace and is refused, naming the file. The reader is strict: an unknown key, a name or folder that is not valid, a folder inside
-/// another project's folder, and a second <c>schema:</c> number fail, naming the file and the line. Whether the server knows a kind is the server's check, not the file's.
+/// another project's folder, a release path that is not a file of the repository or is listed twice, and a second <c>schema:</c> number fail, naming the file and the line. Whether the server knows a kind is the server's check, not the file's.
 /// Design: DbDataWorkspace/README.md#workspaces-and-projects
 /// </summary>
 public sealed partial record WorkspaceLayout(IReadOnlyList<WorkspaceProject> Projects)
 {
+    /// <summary>The release files the workspace lists under <c>releases:</c>, each with the line that lists it (0 for one added in code).</summary>
+    public IReadOnlyList<ReleaseFileReference> Releases { get; init; } = [];
+
     /// <summary>The file's name, at the root of the repository.</summary>
     public const string FileName = "workspace.yaml";
 
@@ -70,7 +76,7 @@ public sealed partial record WorkspaceLayout(IReadOnlyList<WorkspaceProject> Pro
         if (diagnostics.Count > 0) throw new WorkspaceLayoutException(string.Join(" ", diagnostics.Select(d => $"{FileName}:{d.Line}: {d.Message}")));
         if (root is not YamlMapping top) throw new WorkspaceLayoutException($"{FileName} is not a mapping with 'schema: {Format}' and 'projects:'.");
         foreach (var entry in top.Entries)
-            if (entry.Key.Value is not ("schema" or "projects")) throw Problem(entry.Key, $"'{entry.Key.Value}' is not a key of {Format} (it has schema and projects).");
+            if (entry.Key.Value is not ("schema" or "projects" or "releases")) throw Problem(entry.Key, $"'{entry.Key.Value}' is not a key of {Format} (it has schema, projects and releases).");
         var schema = top.Get("schema") as YamlScalar;
         if (schema is null) throw new WorkspaceLayoutException($"{FileName} has no 'schema: {Format}' line.");
         if (schema.Value != Format) throw Problem(schema, $"the file says 'schema: {schema.Value}'; this server reads '{Format}'.");
@@ -87,10 +93,33 @@ public sealed partial record WorkspaceLayout(IReadOnlyList<WorkspaceProject> Pro
             case var other:
                 throw Problem(other, "'projects' is a mapping of each project's name to its kind and path.");
         }
-        var file = new WorkspaceLayout(projects);
+        var file = new WorkspaceLayout(projects) { Releases = ReleasesOf(top.Get("releases")) };
         file.CheckFolders();
         return file;
     }
+
+    private static List<ReleaseFileReference> ReleasesOf(YamlNode? node)
+    {
+        var releases = new List<ReleaseFileReference>();
+        if (node is null or YamlScalar { Value: "" or "null" or "~", Quoted: false }) return releases;
+        if (node is not YamlSequence paths) throw Problem(node, "'releases' is a list of the paths of the workspace's release files, such as releases/sales.release.yaml.");
+        foreach (var item in paths.Items)
+        {
+            if (item is not YamlScalar { Value.Length: > 0 } text) throw Problem(item, "each entry of 'releases' is the path of a release file.");
+            var path = NormalFolder(text.Value);
+            if (path is null or RootFolder) throw Problem(text, $"'{text.Value}' is not a file of the repository: a relative path with '/' between the parts, no '..' and no '.git'.");
+            if (releases.Any(r => r.Path == path)) throw Problem(text, $"'{path}' is listed twice under 'releases'.");
+            releases.Add(new ReleaseFileReference(path, text.Line));
+        }
+        return releases;
+    }
+
+    /// <summary>
+    /// Reads every release file this workspace file lists, under <paramref name="repositoryRoot"/>. Throws <see cref="ReleaseFileException"/> naming the file and
+    /// the line: a path with no file names this file and the line that lists it.
+    /// </summary>
+    public IReadOnlyList<ReleaseFile> ReadReleases(string repositoryRoot) =>
+        WorkspaceReleases.Read(repositoryRoot, FileName, Releases, [.. Projects.Select(p => p.Name)]);
 
     private static WorkspaceProject ProjectOf(YamlEntry entry)
     {
@@ -135,7 +164,7 @@ public sealed partial record WorkspaceLayout(IReadOnlyList<WorkspaceProject> Pro
         if (!IsValidName(project.Name)) throw new WorkspaceLayoutException($"'{project.Name}' is not a project name: lower-case letters, digits, '-' and '_', starting with a letter or digit, at most 32.");
         if (Find(project.Name) is not null) throw new WorkspaceLayoutException($"The workspace already has a project called '{project.Name}'.");
         var folder = NormalFolder(project.Path) ?? throw new WorkspaceLayoutException($"'{project.Path}' is not a folder of the repository: a relative path with '/' between the parts, no '..', no '.git', or '{RootFolder}' for the root.");
-        var added = new WorkspaceLayout([.. Projects, project with { Path = folder }]);
+        var added = this with { Projects = [.. Projects, project with { Path = folder }] };
         added.CheckFolders();
         return added;
     }
@@ -144,15 +173,23 @@ public sealed partial record WorkspaceLayout(IReadOnlyList<WorkspaceProject> Pro
     public WorkspaceLayout Without(string name) =>
         Find(name) is null
             ? throw new WorkspaceLayoutException($"The workspace has no project called '{name}'.")
-            : new WorkspaceLayout([.. Projects.Where(p => p.Name != name)]);
+            : this with { Projects = [.. Projects.Where(p => p.Name != name)] };
 
-    /// <summary>The file's text: the <c>schema:</c> line, then each project on a line of its own.</summary>
+    /// <summary>The file's text: the <c>schema:</c> line, each project on a line of its own, then each release file's path.</summary>
     public string Text()
     {
         var text = new StringBuilder($"schema: {Format}\n");
-        if (Projects.Count == 0) return text.Append("projects: {}\n").ToString();
-        text.Append("projects:\n");
-        foreach (var p in Projects) text.Append($"  {p.Name}: {{kind: {p.Kind}, path: {p.Path}}}\n");
+        if (Projects.Count == 0) text.Append("projects: {}\n");
+        else
+        {
+            text.Append("projects:\n");
+            foreach (var p in Projects) text.Append($"  {p.Name}: {{kind: {p.Kind}, path: {p.Path}}}\n");
+        }
+        if (Releases.Count > 0)
+        {
+            text.Append("releases:\n");
+            foreach (var r in Releases) text.Append($"  - {r.Path}\n");
+        }
         return text.ToString();
     }
 
