@@ -31,6 +31,9 @@ public sealed record ViewPublishingSources(Func<string, int, string?> Model, Fun
     }
 }
 
+/// <summary>A model a page's widgets read: its kind (<c>semantic-model</c> or <c>entity-model</c>), its name, and the members they use (<c>orders.total</c>, or <c>territory.name</c> of a Store model), or null when the page does not say which.</summary>
+public sealed record ModelUse(string Kind, string Model, IReadOnlyList<string>? Members);
+
 /// <summary>
 /// The kind <c>page</c> in plan 30's registry: every page, whatever its own <c>kind</c> (<see cref="PageKinds"/>), is a definition of this one registry kind, so a page's name is unique among the
 /// pages of a group. Design: docs/views.md#publishing-the-kind-page
@@ -88,6 +91,88 @@ public static partial class ViewDefinitions
     /// <summary>The models a document's widgets query, in document order, once each.</summary>
     public static IReadOnlyList<string> Models(ViewDocument document) =>
         [.. document.Widgets.Select(w => w.Query?.Model).Where(m => m is not null).Select(m => m!).Distinct(StringComparer.OrdinalIgnoreCase)];
+
+    /// <summary>
+    /// What a document's widgets read of each model, for its node of the dependency graph: each semantic model with the members its widgets ask for (the encoded fields, a group's levels, the attributes and measures its filters
+    /// name, or a written request's <c>measures</c>, <c>attributes</c> and <c>filters</c>), and each Store model a <c>store</c> query reads with the <c>entity.column</c> of its outputs and its filter. A semantic model's name is lower case, as its
+    /// definition is named. <see cref="ModelUse.Members"/> is null when some widget's use of the model cannot be told from the document: semantic SQL, or a Store query with no <c>columns</c>.
+    /// Design: docs/lineage.md#nodes-of-what-a-gateway-serves
+    /// </summary>
+    public static IReadOnlyList<ModelUse> Uses(ViewDocument document)
+    {
+        var uses = new Dictionary<(string Kind, string Model), SortedSet<string>?>();
+        void Add(string kind, string model, IEnumerable<string>? members)
+        {
+            var key = (kind, model);
+            if (members is null) { uses[key] = null; return; }
+            if (!uses.TryGetValue(key, out var known)) uses[key] = known = new SortedSet<string>(StringComparer.Ordinal);
+            known?.UnionWith(members.Where(m => m.Length > 0));
+        }
+        foreach (var widget in document.Widgets)
+        {
+            if (widget.Query is not { Model: { } model } query) continue;
+            switch (query.Form)
+            {
+                case "derived":
+                {
+                    var members = new List<string>();
+                    foreach (var field in widget.Fields)
+                        if (widget.Groups is { } groups && groups.TryGetValue(field.Field, out var group)) members.AddRange(group.Levels.Select(l => l.Field));
+                        else members.Add(field.Field);
+                    Named(widget.Raw["encodings"], members);
+                    Named(query.Raw["filters"], members);
+                    Add(ModelKind, model.ToLowerInvariant(), members);
+                    break;
+                }
+                case "semantic" when WrittenRequest(query) is { } request:
+                {
+                    var members = new List<string>();
+                    foreach (var key in new[] { "measures", "attributes" })
+                        foreach (var entry in request[key] as System.Text.Json.Nodes.JsonArray ?? [])
+                            if (Text(entry) is { } name) members.Add(name);
+                            else if (Text(entry?["measure"]) is { } measure) { members.Add(measure); Named(entry!["filters"], members); }
+                    Named(request["filters"], members);
+                    Add(ModelKind, model.ToLowerInvariant(), members);
+                    break;
+                }
+                case "semantic_sql":
+                    Add(ModelKind, model.ToLowerInvariant(), null);
+                    break;
+                case "store":
+                {
+                    var store = query.Raw["store"];
+                    var entity = Text(store?["entity"]);
+                    var columns = store?["columns"] as System.Text.Json.Nodes.JsonArray;
+                    var filtered = store?["filter"] as System.Text.Json.Nodes.JsonObject;
+                    Add(DefinitionKindNames.EntityModel, model, entity is null || columns is null ? null
+                        : columns.Select(Text).OfType<string>().Concat(filtered?.Select(f => f.Key) ?? []).Select(c => $"{entity}.{c}"));
+                    break;
+                }
+            }
+        }
+        return [.. uses.OrderBy(u => u.Key.Kind, StringComparer.Ordinal).ThenBy(u => u.Key.Model, StringComparer.Ordinal).Select(u => new ModelUse(u.Key.Kind, u.Key.Model, u.Value?.ToList()))];
+
+        static System.Text.Json.Nodes.JsonObject? WrittenRequest(WidgetQuery query) =>
+            query.Raw["semantic"] is System.Text.Json.Nodes.JsonObject semantic ? semantic["request"] as System.Text.Json.Nodes.JsonObject : null;
+
+        static string? Text(System.Text.Json.Nodes.JsonNode? node) => node is System.Text.Json.Nodes.JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
+
+        // the members a filter names, at any depth: the `attribute` and `measure` of each filter, a measure entry's own `filters` included
+        static void Named(System.Text.Json.Nodes.JsonNode? node, List<string> members)
+        {
+            switch (node)
+            {
+                case System.Text.Json.Nodes.JsonArray list:
+                    foreach (var item in list) Named(item, members);
+                    break;
+                case System.Text.Json.Nodes.JsonObject o:
+                    foreach (var (key, value) in o)
+                        if (key is "attribute" or "measure" && Text(value) is { } name) members.Add(name);
+                        else if (value is System.Text.Json.Nodes.JsonObject or System.Text.Json.Nodes.JsonArray) Named(value, members);
+                    break;
+            }
+        }
+    }
 
     /// <summary>
     /// The <c>depends_on</c> of a document: <c>semantic-model:name@version</c> for each model its widgets query, at the version <paramref name="versionOf"/> gives (the one a channel serves, say). A model it has

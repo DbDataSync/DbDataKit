@@ -37,7 +37,7 @@
       "current": 1,
       "previous": 1,
       "status": "open",
-      "note": "registered with AP19, which added the operation `change request` beside read and write (additive: a manifest from before reads as it did); a newer one is refused naming both numbers; the loader is the definition",
+      "note": "registered with AP19, which added the operation `change request` beside read and write (additive: a manifest from before reads as it did); a newer one is refused naming both numbers; the loader is the definition; a built app's package also holds `lineage/design.json`, the app's node of the dependency graph (`package-lineage/1`, docs/lineage.md, \"Nodes of what a Gateway serves\"), written by the Workspace's build: the manifest format is unchanged",
       "version_source": { "file": "Shared/src/DbDataKit.Apps.Manifest/AppManifestLoader.cs", "pattern": "public const int Version = (\\d+);" },
       "files": [ { "path": "Shared/src/DbDataKit.Apps.Manifest/AppManifestLoader.cs", "sha256": null } ]
     },
@@ -67,7 +67,7 @@
       "current": 1,
       "previous": 1,
       "status": "open",
-      "note": "Replaces dashboard/1 and report/1: one header `schema: page/1`, one loader, and the document's `kind` (`dashboard`, `report`) says which it is. One number, ViewsFormat.Current, for both kinds and the widget vocabulary of the shared core. A file with `schemaVersion` and no `schema` (a dashboard/1 or report/1 file) is refused naming the file and what to write instead (DBD-VIEW-067); a newer header is refused naming the file and both formats; a file with both keys is refused at the key. The widget type `embed` of dashboard/1 is `external` here (dashboards only; a report refuses it, DBD-VIEW-038). Published under the one definition kind `page` (`page/<name>.yaml`), so a name is one page whichever its kind. Open until the first release that holds it. Design: docs/pages.md#one-format-with-a-kind",
+      "note": "Replaces dashboard/1 and report/1: one header `schema: page/1`, one loader, and the document's `kind` (`dashboard`, `report`) says which it is. One number, ViewsFormat.Current, for both kinds and the widget vocabulary of the shared core. A file with `schemaVersion` and no `schema` (a dashboard/1 or report/1 file) is refused naming the file and what to write instead (DBD-VIEW-067); a newer header is refused naming the file and both formats; a file with both keys is refused at the key. The widget type `embed` of dashboard/1 is `external` here (dashboards only; a report refuses it, DBD-VIEW-038). Published under the one definition kind `page` (`page/<name>.yaml`), so a name is one page whichever its kind. Open until the first release that holds it. Design: docs/pages.md#one-format-with-a-kind. A published version also carries `lineage/design.json`, the page's node of the dependency graph (`package-lineage/1`), written by the Workspace's build: the page format is unchanged",
       "version_source": { "file": "Shared/src/DbDataKit.Views/ViewsFormat.cs", "pattern": "public const int Current = (\\d+);" },
       "files": [ { "path": "Shared/web/visuals/schemas/core.schema.json", "sha256": null }, { "path": "Shared/web/visuals/schemas/dashboard.schema.json", "sha256": null }, { "path": "Shared/web/visuals/schemas/report.schema.json", "sha256": null } ]
     },
@@ -77,7 +77,7 @@
       "current": 2,
       "previous": 1,
       "status": "open",
-      "note": "gains cache, access (22a GP01: access rules as data, QG2) and checks; open until the first release that holds any of them (24a D5)",
+      "note": "gains cache, access (22a GP01: access rules as data, QG2) and checks; open until the first release that holds any of them (24a D5); a published version also carries `lineage/design.json`, the model's node of the dependency graph (`package-lineage/1`), written by the Workspace's build from the compiled catalog: the catalog format is unchanged",
       "version_source": { "file": "Shared/src/DbDataKit.Semantic/Catalog.cs", "pattern": "Source\\[\"checks\"\\] is not null \\? (\\d+) : 1;" },
       "files": [ { "path": "Shared/src/DbDataKit.Semantic/schemas/catalog.schema.json", "sha256": null } ]
     },
@@ -349,7 +349,7 @@
       "current": 1,
       "previous": 1,
       "status": "open",
-      "note": "new with plan 18 G18 (2026-11-16): written by Build's `project publish` and Sync's `package publish` beside the package's files, read by the Runner's `GET /api/v1/lineage`; a table named by its slot (host `@<slot>`) is named again by the connection the channel binds; another schema is refused naming the file and the version, and that package's lineage is left out with the reason in `problems`. Changed in place (2027-01-01): the suite's objects are `dbdatakit://<deployment>/<kind>/...` and a node of the package's own project is `<project>/<kind>:<name>`, which the Runner names in the deployment that serves the package; a file with a `suite://` id is refused naming it; an edge may name the node it belongs to (`node`); and the optional `project` and `nodes` sections describe each definition as a node of the dependency graph (`reads`, `writes`, `reports`; docs/lineage.md, \"The node description\"), written by Build for each model and by a Store model's deploy package, and read strictly",
+      "note": "new with plan 18 G18 (2026-11-16): written by Build's `project publish` and Sync's `package publish` beside the package's files, read by the Runner's `GET /api/v1/lineage`; a table named by its slot (host `@<slot>`) is named again by the connection the channel binds; another schema is refused naming the file and the version, and that package's lineage is left out with the reason in `problems`. Changed in place (2027-01-01): the suite's objects are `dbdatakit://<deployment>/<kind>/...` and a node of the package's own project is `<project>/<kind>:<name>`, which the Runner names in the deployment that serves the package; a file with a `suite://` id is refused naming it; an edge may name the node it belongs to (`node`); and the optional `project` and `nodes` sections describe each definition as a node of the dependency graph (`reads`, `writes`, `reports`; docs/lineage.md, \"The node description\"), written by Build for each model and by a Store model's deploy package, and read strictly. Changed in place (2027-01-01, nodes of what a Gateway serves): a semantic model's, an app's and a page's version carries a file with an empty graph and its one node (`semantic-model:<name>`, `app:<name>`, `page:<name>`), and a node published to a Gateway names what it reads of that Gateway as `<kind>:<name>`, with the members it uses as `attributes` and, where the build knows them, their catalog types as the optional `types` object; a read or write that is neither a table, a node nor such a name is refused, naming it; the Gateway serves these nodes as the `definitions` of its lineage",
       "version_source": { "file": "Shared/src/DbDataKit.Lineage/PackageLineage.cs", "pattern": "Schema = \"package-lineage/(\\d+)\";" },
       "files": [ { "path": "Shared/src/DbDataKit.Lineage/PackageLineage.cs", "sha256": null } ]
     },

@@ -160,9 +160,10 @@ public sealed class GatewayLineageTests : IDisposable
         var notes = new List<string>();
         var graph = GatewayLineageGraph.Design("gw1", Sources(), [Model()], Resolve, [], readers: false, notes);
 
-        var model = graph.Node("dbdatakit://gw1/semantic-model/sales_catalog")!;
+        // a model whose version carries no node has no project: it is named in production, the channel the Gateway serves it from
+        var model = graph.Node("dbdatakit://gw1~prod/semantic-model/sales_catalog")!;
         Assert.Equal(("semantic-model", "3"), (model.PropertyMap["serving"], model.PropertyMap["version"]));
-        var revenue = graph.Node("dbdatakit://gw1/semantic/sales_catalog/" + graph.Nodes.Where(n => n.Kind == NodeKind.SemanticMember && n.PropertyMap["member_kind"] == "measure").Select(n => n.PropertyMap["member"]).First())!;
+        var revenue = graph.Node("dbdatakit://gw1~prod/semantic/sales_catalog/" + graph.Nodes.Where(n => n.Kind == NodeKind.SemanticMember && n.PropertyMap["member_kind"] == "measure").Select(n => n.PropertyMap["member"]).First())!;
         Assert.Equal(NodeKind.SemanticMember, revenue.Kind);
         // each member reads a column (a column edge), which is a column of a table on the data source under the shared identity
         var bound = Assert.Single(graph.Upstream(revenue.Id));
@@ -213,7 +214,7 @@ public sealed class GatewayLineageTests : IDisposable
         Assert.Equal("dbdatakit://gw1~prod/entity-model/model-territories/territories", Assert.Single(graph.Downstream(table), e => e.Kind == EdgeKind.Serves).To);
         var dashboard = graph.Node("dbdatakit://gw1~prod/page/sales_overview")!;
         Assert.Equal(NodeKind.Consumer, dashboard.Kind);
-        Assert.Equal("dbdatakit://gw1/semantic-model/sales_catalog", Assert.Single(graph.Upstream(dashboard.Id)).From);
+        Assert.Equal("dbdatakit://gw1~prod/semantic-model/sales_catalog", Assert.Single(graph.Upstream(dashboard.Id)).From);
         Assert.Null(graph.Node("dbdatakit://gw1~prod/page/orphan_report"));
         // the impact of a source column reaches the dashboard through the model
         var column = graph.Edges.First(e => e.Kind == EdgeKind.Binds).From;
@@ -234,12 +235,29 @@ public sealed class GatewayLineageTests : IDisposable
 
         Assert.Equal("prod", graph.Node("dbdatakit://gw1~prod/page/sales_overview")!.PropertyMap["channel"]);
         Assert.Equal("test", graph.Node("dbdatakit://gw1~test/page/sales_overview")!.PropertyMap["channel"]);
-        // what belongs to no channel is in the group's own implicit deployment
-        Assert.All(graph.Nodes.Where(n => n.Kind is NodeKind.Serving or NodeKind.SemanticMember), n => Assert.StartsWith("dbdatakit://gw1/", n.Id));
+        // a data source belongs to no channel and is in the group's own implicit deployment; a semantic model and its members are in production's, where the Gateway serves them
+        Assert.All(graph.Nodes.Where(n => n.Kind == NodeKind.Serving && n.PropertyMap["serving"] == "data-source"), n => Assert.StartsWith("dbdatakit://gw1/", n.Id));
+        Assert.All(graph.Nodes.Where(n => n.Kind == NodeKind.SemanticMember || n.Kind == NodeKind.Serving && n.PropertyMap["serving"] == "semantic-model"), n => Assert.StartsWith("dbdatakit://gw1~prod/", n.Id));
         // the column the model's measures read is read by the dashboard in both channels
         var column = graph.Edges.First(e => e.Kind == EdgeKind.Binds).From;
         var found = ContractGuard.Consumers(graph, [column]);
         Assert.Equal([("sales_overview", "prod"), ("sales_overview", "test")], found.Where(c => c.Kind == "page").Select(c => (c.Name, c.Channel)));
         Assert.Contains("published in channel 'test'", ContractGuard.Refusal("drop the column", found));
+    }
+
+    /// <summary>A served semantic model is one node: the graph names it in the project its version's node gives, as the Gateway's <c>definitions</c> do, so a dashboard's read and the model's tables meet on one id.</summary>
+    [Fact]
+    public void A_served_model_whose_version_carries_a_node_is_named_in_its_project_and_channel_with_its_members_beside_it()
+    {
+        var graph = GatewayLineageGraph.Design("gw1", Sources(), [Model()], Resolve, [], readers: false,
+            consumers: [new GatewayConsumer("page", "sales_overview", ["semantic-model:sales_catalog"])], projectOf: m => m.Name == "sales_catalog" ? "sales-dw" : null);
+
+        var id = LineageIdentity.SemanticModel("gw1", "prod", "sales-dw", "sales_catalog");
+        Assert.Equal("dbdatakit://gw1~prod/semantic-model/sales-dw/sales_catalog", id);
+        Assert.Equal("sales-dw", graph.Node(id)!.PropertyMap["project"]);
+        Assert.Null(graph.Node("dbdatakit://gw1~prod/semantic-model/sales_catalog"));
+        // each member is named as Build's design lineage names it, in the Gateway group's production
+        Assert.All(graph.Nodes.Where(n => n.Kind == NodeKind.SemanticMember), n => Assert.StartsWith("dbdatakit://gw1~prod/semantic/sales-dw/sales_catalog/", n.Id));
+        Assert.Equal(id, Assert.Single(graph.Upstream("dbdatakit://gw1~prod/page/sales_overview")).From);
     }
 }
