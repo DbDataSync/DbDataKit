@@ -17,4 +17,9 @@ public interface ITaskStarter
 }
 
 /// <summary>A start of a task a run may not make, in words that name the run's package, the task it asked for and why.</summary>
-public sealed class TaskStartRefusedException(string message) : Exception(message);
+public sealed class TaskStartRefusedException : Exception
+{
+    public TaskStartRefusedException(string message) : base(message) { }
+
+    public TaskStartRefusedException(string message, Exception inner) : base(message, inner) { }
+}

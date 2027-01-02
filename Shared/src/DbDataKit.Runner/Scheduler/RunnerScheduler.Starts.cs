@@ -52,7 +52,7 @@ public sealed partial class RunnerScheduler
                 : $"the package '{package}' is not served in the channel '{caller.Channel}'"));
         Served served;
         try { served = Find(target); }
-        catch (InvalidOperationException ex) { throw new TaskStartRefusedException(Refused(ex.Message)); }
+        catch (InvalidOperationException ex) { throw new TaskStartRefusedException(Refused(ex.Message), ex); }
 
         // a start is a link of the chain a trigger is: the same guard bounds both, so a loop of starts ends
         var depth = payload.TriggerDepth + 1;
